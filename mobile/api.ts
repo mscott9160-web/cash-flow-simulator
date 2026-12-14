@@ -97,6 +97,11 @@ export async function restoreSession() {
   return token ? { token, accountId: accountId ? Number(accountId) : null } : null;
 }
 
+// Guards against a slow response for one user landing after another has signed in.
+export async function isActiveSession(token: string) {
+  return (await SecureStore.getItemAsync(TOKEN_KEY)) === token;
+}
+
 export async function signOut() {
   await SecureStore.deleteItemAsync(TOKEN_KEY);
   await SecureStore.deleteItemAsync(ACCOUNT_KEY);
@@ -109,7 +114,7 @@ export async function createAccount(token: string, startingBalance: string, asOf
     token,
   );
   const account = (await response.json()) as { id: number };
-  await SecureStore.setItemAsync(ACCOUNT_KEY, String(account.id));
+  if (await isActiveSession(token)) await SecureStore.setItemAsync(ACCOUNT_KEY, String(account.id));
   return account.id;
 }
 
@@ -273,7 +278,10 @@ export async function exportAccount(token: string, accountId: number) {
   return (await response.json()) as AccountExport;
 }
 
+/** Returns false if this session had already ended on the device. */
 export async function deleteAccount(token: string) {
   await request("/api/v1/users/me", { method: "DELETE" }, token);
+  if (!(await isActiveSession(token))) return false;
   await signOut();
+  return true;
 }

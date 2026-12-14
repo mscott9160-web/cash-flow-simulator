@@ -472,22 +472,12 @@ function App() {
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
 
-  function clearSession() {
+  function endSession() {
     localStorage.removeItem("cashflow-access-token");
     localStorage.removeItem("cashflow-account-id");
-    setToken("");
-    setAccountId(null);
-    setActiveView("Projection");
-    // Nothing from this user may remain on screen for the next person to sign in.
-    setDays(sampleDays);
-    setItems([]);
-    setOptimization(null);
-    setOverrides([]);
-    setSelectedNegative(null);
-    setEditingItem(null);
-    setShowForm(false);
-    setNotice("Sample projection");
-    setError("");
+    // Reloading drops all of this user's on-screen data and any request still in flight,
+    // so nothing can reach the next person to sign in on this tab.
+    window.location.reload();
   }
 
   const refreshAccount = useCallback(async (id: number) => {
@@ -500,8 +490,6 @@ function App() {
         getOptimization(id),
         getOverrides(id),
       ]);
-      // Ignore a response that arrives after signing out.
-      if (localStorage.getItem("cashflow-account-id") !== String(id)) return;
       setDays(projection);
       setItems([...incomes, ...bills]);
       setOptimization(savedOptimization);
@@ -665,8 +653,8 @@ function App() {
     setError("");
     setNotice("Deleting your account...");
     try {
-      await deleteAccount();
-      clearSession();
+      if (token !== "demo-local") await deleteAccount();
+      endSession();
     } catch (deleteError) {
       setError(
         deleteError instanceof Error ? deleteError.message : "Could not delete your account.",
@@ -777,7 +765,7 @@ function App() {
           ))}
         </nav>
         {accountId && (
-          <button className="profile" onClick={clearSession} aria-label="Sign out">
+          <button className="profile" onClick={endSession} aria-label="Sign out">
             Sign out <span>↗</span>
           </button>
         )}
@@ -888,7 +876,7 @@ function App() {
           <SettingsPanel
             onExport={handleExport}
             onDelete={handleDeleteAccount}
-            onLogout={clearSession}
+            onLogout={endSession}
             loading={loading}
           />
         ) : activeView === "Assumptions" ? (

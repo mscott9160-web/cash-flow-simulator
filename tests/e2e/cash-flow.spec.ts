@@ -69,8 +69,23 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
 
   // A new user on the same tab must not see the previous user's data, and can leave without saving any.
+  // Leave an edited form and a slow export behind when signing out.
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Card payment" }).click();
+  await page
+    .locator("form.item-form")
+    .getByRole("button", { name: /Cancel|Close/ })
+    .first()
+    .click();
+  let downloads = 0;
+  page.on("download", () => (downloads += 1));
+  await page.route("**/export", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue().catch(() => undefined);
+  });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.locator(".settings-panel").getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: /Export data/ }).click();
+  await page.getByRole("button", { name: "Sign out" }).first().click();
   await page.getByRole("tab", { name: "Create account" }).click();
   await page.getByLabel("Email address").fill(`second-${email}`);
   await page.getByLabel("Password").fill(password);
@@ -78,6 +93,16 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await page.getByRole("button", { name: "Bills", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bills", exact: true })).toBeVisible();
   await expect(page.getByText("Card payment")).toHaveCount(0);
+  await page.getByRole("button", { name: /Add item/ }).click();
+  await expect(page.locator("form.item-form").getByLabel("Name")).toHaveValue("");
+  await page
+    .locator("form.item-form")
+    .getByRole("button", { name: /Cancel|Close/ })
+    .first()
+    .click();
+  await page.waitForTimeout(2000);
+  expect(downloads).toBe(0);
+  await page.unroute("**/export");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Delete account" }).click();

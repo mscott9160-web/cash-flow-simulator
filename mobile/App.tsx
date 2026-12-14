@@ -24,6 +24,7 @@ import {
   createAccount,
   createOverride,
   deleteAccount,
+  isActiveSession,
   deleteItem,
   deleteOverride,
   exportAccount,
@@ -161,12 +162,14 @@ export default function App() {
           getIncomes(token, accountId),
           getBills(token, accountId),
         ]);
+      if (!(await isActiveSession(token))) return;
       setProjection(nextProjection);
       setOptimization(nextOptimization);
       setOverrides(nextOverrides);
       setIncomes(nextIncomes);
       setBills(nextBills);
     } catch (caught) {
+      if (!(await isActiveSession(token))) return;
       setError(caught instanceof Error ? caught.message : "Could not load your plan");
     } finally {
       setLoading(false);
@@ -187,7 +190,11 @@ export default function App() {
     return (
       <AccountSetup
         token={session.token}
-        onCreated={(id) => setSession({ ...session, accountId: id })}
+        onCreated={(id) =>
+          setSession((current) =>
+            current?.token === session.token ? { ...current, accountId: id } : current,
+          )
+        }
         onLogout={logout}
       />
     );
@@ -318,6 +325,7 @@ function AccountSetup({
       <Pressable
         accessibilityRole="button"
         onPress={() => confirmDeleteAccount(token, onLogout)}
+        disabled={busy}
         style={accountActionStyles.deleteAction}
       >
         <Text style={itemStyles.deleteText}>Delete account</Text>
@@ -329,8 +337,7 @@ function AccountSetup({
 function confirmDeleteAccount(token: string, onDeleted: () => void) {
   async function remove() {
     try {
-      await deleteAccount(token);
-      onDeleted();
+      if (await deleteAccount(token)) onDeleted();
     } catch (caught) {
       Alert.alert(
         "Delete failed",
