@@ -9,7 +9,7 @@
 
 **Owner:** Product owner + technical lead
 **Priority:** Critical
-**Status:** In progress: recovery rehearsed, RPO/RTO and procedure approved 2026-12-14; backup checksum pending
+**Status:** In progress: recovery rehearsed, RPO/RTO and procedure approved 2026-12-14; backup checksum recorded; two-factor sign-in on Render and final verification pending
 
 **Story**
 

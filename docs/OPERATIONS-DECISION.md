@@ -79,16 +79,19 @@ Passed. Render's point-in-time recovery created a separate database, `cash-flow-
 
 - **RPO: 15 minutes.** Render cannot restore to a time within the last 10 minutes.
 - **RTO: 1 hour**, measured from starting recovery. Time to notice an outage is not included.
-- **Recovery access:** the owner (MScott) only, with two-factor sign-in on the Render account. The owner has not yet confirmed that two-factor sign-in is enabled.
+- **Recovery access:** the owner (MScott) only, with two-factor sign-in on the Render account. On 2026-12-14 the owner reported that it was not yet enabled.
 - **Procedure:** [Render point-in-time recovery](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery).
 
 **After data loss or corruption:** while the database instance still exists, the owner restores a copy from the last 3 days, verifies it, and points the API at it. Older data cannot be restored this way, so these targets depend on the Story 2 alerts reaching the owner in time.
 
 **After the database instance is deleted:** point-in-time recovery is not available, because [Render keeps no backups of a deleted instance](https://render.com/docs/postgresql-creating-connecting#deleting-your-database). The only recovery is a logical backup downloaded beforehand. Without one, the data is lost and staging is rebuilt empty, as it was on 2026-12-14. The RPO and RTO above do not cover this case. Regular off-Render backups are needed before real data is accepted.
 
-**Still to do**
+**Logical backup (2026-12-14)**
 
-- Download one logical backup and record its SHA-256 checksum. No checksum was recorded for the earlier rehearsal.
+- The owner created an export in Render at 17:31 UTC and downloaded it. Size: 3,439 bytes.
+- SHA-256: `EED2D5499160F0F78005F4F3F531969F17B493C070D525D985768AF32C6352AB`
+- It restored without errors into a disposable local PostgreSQL 18 database at Alembic revision `20260816_0001`: 6 users, 0 accounts, 0 items, 0 overrides. Every email address was a synthetic `example.com` address.
+- The file is kept privately by the owner, not in this repository. No checksum was recorded for the September rehearsal.
 
 **Cleanup and access (2026-12-14)**
 
