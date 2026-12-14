@@ -23,7 +23,7 @@
 - Web and mobile navigation should intentionally represent the same v1 concepts.
 - Assumptions disclosure should match across clients.
 - Negative rows should identify when an event crosses the balance below zero.
-- Demo and staging data must remain isolated and synthetic.
+- Demo and staging data must remain synthetic, and each demo visitor's copy must stay private to them.
 
 ## Approved Direction
 

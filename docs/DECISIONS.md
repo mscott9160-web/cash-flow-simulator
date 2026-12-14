@@ -23,12 +23,12 @@ The demo should use fictional data, synthetic accounts, and a resettable environ
 
 ### Demo And Staging Separation
 
-Maintain two isolated experiences:
+The portfolio demo runs on staging (owner decision, 2026-12-14, replacing the earlier rule that they must not share a database):
 
-- **Portfolio demo:** synthetic data, resettable, clearly labeled as demo data.
+- **Portfolio demo:** each visitor gets a private copy of a synthetic plan, clearly labeled, resettable, and deleted after 24 hours.
 - **Staging:** empty or disposable test data for invited technical testers and deployment verification.
 
-They must not share a database, credentials, backups, or account records.
+This is acceptable only while staging holds synthetic data. Before any real financial data is stored, the demo must move to its own service, database, credentials, and backups.
 
 ### Product Contract
 

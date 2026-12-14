@@ -40,3 +40,40 @@ test("a visitor can explore, fix, and reset the sample plan without an account",
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("cashflow-demo"))).toBeNull();
 });
+
+test("registering after the sample was opened in another tab is not treated as sample data", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Create account" }).click();
+  await page.evaluate(() => {
+    localStorage.setItem("cashflow-demo", "1");
+    localStorage.setItem("cashflow-account-id", "999999");
+  });
+  await page.getByLabel("Email address").fill(`e2e-${crypto.randomUUID()}@example.com`);
+  await page.getByLabel("Password").fill("correct-horse-battery-staple");
+  await page.getByRole("button", { name: /Create my workspace/ }).click();
+  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await expect(page.getByText("Sample data:")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await expect(page.getByText(/could not be loaded/)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+});
+
+test.describe("far ahead of UTC", () => {
+  test.use({ timezoneId: "Pacific/Kiritimati" });
+
+  test("the sample plan starts on the visitor's own date", async ({ page }) => {
+    await page.goto("/");
+    const request = page.waitForRequest("**/api/v1/auth/demo");
+    await page.getByRole("button", { name: "Try with sample data" }).click();
+    const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+    expect((await request).postDataJSON()).toEqual({ as_of: today });
+    await expect(page.getByText(/3 negative days/).first()).toBeVisible();
+  });
+});

@@ -101,10 +101,24 @@ class ScenarioStore:
         with self._connect() as connection:
             connection.execute(text("SELECT 1")).scalar_one()
 
-    def create_user(self, email: str, password_hash: str, expires_at: datetime | None = None) -> int:
+    def create_user(self, email: str, password_hash: str) -> int:
         with self._connect() as connection:
-            result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at) VALUES (:email, :password_hash, :expires_at) RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": self._timestamp(expires_at) if expires_at else None})
-            return int(result.scalar_one())
+            return self._insert_user(connection, email, password_hash)
+
+    @staticmethod
+    def _insert_user(connection: Connection, email: str, password_hash: str, expires_at: str | None = None) -> int:
+        result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at) VALUES (:email, :password_hash, :expires_at) RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": expires_at})
+        return int(result.scalar_one())
+
+    def create_sample_user(self, email: str, expires_at: datetime, account: Account, incomes: list[IncomeSource], bills: list[Bill]) -> tuple[int, int]:
+        """Create a temporary user with a complete plan, or nothing at all."""
+        with self._connect() as connection:
+            # An empty password hash means nobody can sign in to this user.
+            user_id = self._insert_user(connection, email, "", self._timestamp(expires_at))
+            account_id = self._insert_account(connection, account, user_id)
+            for item in [*incomes, *bills]:
+                self._insert_item(connection, account_id, item)
+        return user_id, account_id
 
     @staticmethod
     def _timestamp(moment: datetime) -> str:
@@ -131,8 +145,12 @@ class ScenarioStore:
 
     def create_account(self, account: Account, user_id: int | None = None) -> int:
         with self._connect() as connection:
-            result = connection.execute(text("INSERT INTO accounts (user_id, starting_balance, as_of) VALUES (:user_id, :starting_balance, :as_of) RETURNING id"), {"user_id": user_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat()})
-            return int(result.scalar_one())
+            return self._insert_account(connection, account, user_id)
+
+    @staticmethod
+    def _insert_account(connection: Connection, account: Account, user_id: int | None) -> int:
+        result = connection.execute(text("INSERT INTO accounts (user_id, starting_balance, as_of) VALUES (:user_id, :starting_balance, :as_of) RETURNING id"), {"user_id": user_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat()})
+        return int(result.scalar_one())
 
     def get_account(self, account_id: int, user_id: int | None = None) -> Account | None:
         query = "SELECT starting_balance, as_of FROM accounts WHERE id = :account_id"
@@ -155,17 +173,21 @@ class ScenarioStore:
             connection.execute(text("DELETE FROM users WHERE id = :user_id"), {"user_id": user_id})
 
     def create_income(self, account_id: int, income: IncomeSource, enabled: bool = True) -> int:
-        return self._create_item(account_id, "income", income.name, income.amount, income.variance_pct, income.recurrence, None, enabled)
+        with self._connect() as connection:
+            return self._insert_item(connection, account_id, income, enabled)
 
     def create_bill(self, account_id: int, bill: Bill, enabled: bool = True) -> int:
-        return self._create_item(account_id, "bill", bill.name, bill.amount, bill.variance_pct, bill.recurrence, bill, enabled)
-
-    def _create_item(self, account_id: int, kind: str, name: str, amount: Decimal, variance_pct: Decimal, recurrence: RecurrenceRule, bill: Bill | None, enabled: bool) -> int:
-        values = {"account_id": account_id, "kind": kind, "name": name, "amount": str(amount), "variance_pct": str(variance_pct), "recurrence_kind": recurrence.kind.value, "recurrence_anchor": recurrence.anchor.isoformat(), "day_of_month": recurrence.day_of_month, "second_day_of_month": recurrence.second_day_of_month, "flexibility": bill.flexibility.value if bill else None, "window_start": bill.window_start if bill else None, "window_end": bill.window_end if bill else None, "enabled": int(enabled)}
         with self._connect() as connection:
-            result = connection.execute(text("""INSERT INTO items (account_id, kind, name, amount, variance_pct, recurrence_kind, recurrence_anchor, day_of_month, second_day_of_month, flexibility, window_start, window_end, enabled)
-                VALUES (:account_id, :kind, :name, :amount, :variance_pct, :recurrence_kind, :recurrence_anchor, :day_of_month, :second_day_of_month, :flexibility, :window_start, :window_end, :enabled) RETURNING id"""), values)
-            return int(result.scalar_one())
+            return self._insert_item(connection, account_id, bill, enabled)
+
+    @staticmethod
+    def _insert_item(connection: Connection, account_id: int, item: IncomeSource | Bill, enabled: bool = True) -> int:
+        bill = item if isinstance(item, Bill) else None
+        recurrence = item.recurrence
+        values = {"account_id": account_id, "kind": "bill" if bill else "income", "name": item.name, "amount": str(item.amount), "variance_pct": str(item.variance_pct), "recurrence_kind": recurrence.kind.value, "recurrence_anchor": recurrence.anchor.isoformat(), "day_of_month": recurrence.day_of_month, "second_day_of_month": recurrence.second_day_of_month, "flexibility": bill.flexibility.value if bill else None, "window_start": bill.window_start if bill else None, "window_end": bill.window_end if bill else None, "enabled": int(enabled)}
+        result = connection.execute(text("""INSERT INTO items (account_id, kind, name, amount, variance_pct, recurrence_kind, recurrence_anchor, day_of_month, second_day_of_month, flexibility, window_start, window_end, enabled)
+            VALUES (:account_id, :kind, :name, :amount, :variance_pct, :recurrence_kind, :recurrence_anchor, :day_of_month, :second_day_of_month, :flexibility, :window_start, :window_end, :enabled) RETURNING id"""), values)
+        return int(result.scalar_one())
 
     def get_items(self, account_id: int, kind: str) -> list[IncomeSource] | list[Bill]:
         return [record.item for record in self.list_items(account_id, kind) if record.enabled]

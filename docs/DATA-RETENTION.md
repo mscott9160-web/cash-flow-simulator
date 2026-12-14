@@ -1,7 +1,7 @@
 # Data Retention Draft
 
 **Status:** Owner review and provider configuration required.
-**Last updated:** 2026-09-11
+**Last updated:** 2026-12-14
 
 ## Application Data
 

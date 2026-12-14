@@ -11,6 +11,9 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # The API adds this column itself when it opens an older SQLite database first.
+    if "expires_at" in {column["name"] for column in sa.inspect(op.get_bind()).get_columns("users")}:
+        return
     op.add_column("users", sa.Column("expires_at", sa.Text(), nullable=True))
 
 

@@ -31,7 +31,9 @@ function relativeDate(daysFromToday: number) {
   const date = new Date();
   date.setHours(12, 0, 0, 0);
   date.setDate(date.getDate() + daysFromToday);
-  return date.toISOString().slice(0, 10);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("-");
 }
 async function openDemo() {
   const result = await startDemo(relativeDate(0));
@@ -232,6 +234,9 @@ function AuthScreen({
         mode === "login"
           ? await login(normalizedEmail, password)
           : await register(normalizedEmail, password);
+      // Another tab may have opened the sample while this one was on the sign-in screen.
+      localStorage.removeItem("cashflow-demo");
+      localStorage.removeItem("cashflow-account-id");
       localStorage.setItem("cashflow-access-token", result.access_token);
       if (result.account_id) localStorage.setItem("cashflow-account-id", String(result.account_id));
       onAuthenticated(result.access_token, result.account_id);
@@ -352,9 +357,7 @@ function AuthScreen({
                 : "Create my workspace →"}
           </button>
         </form>
-        <p className="auth-footnote">
-          Your projection stays tied to your account and is never sent anonymously.
-        </p>
+        <p className="auth-footnote">Your projection stays private to your account.</p>
         <button className="demo-button" type="button" onClick={handleDemo} disabled={loading}>
           Try with sample data
         </button>
@@ -919,10 +922,12 @@ function App() {
           />
         ) : activeView === "Assumptions" ? (
           <AssumptionsPanel />
-        ) : accountId && !optimization && !error ? (
-          <p className="empty-state" role="status">
-            Loading your plan…
-          </p>
+        ) : accountId && !optimization ? (
+          !error && (
+            <p className="empty-state" role="status">
+              Loading your plan…
+            </p>
+          )
         ) : (
           <>
             {activeView === "Projection" && (

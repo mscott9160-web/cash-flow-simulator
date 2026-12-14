@@ -10,7 +10,7 @@ Daily cash-flow projection for people who have enough money across the month but
 
 ![Opening the sample plan, seeing three negative days, then applying and undoing the recommended bill move](docs/images/demo.gif)
 
-**Try it:** choose **Try with sample data** on the sign-in page. No sign-up is needed, and the income and bills are made up.
+**Try it:** open the [live demo](https://cash-flow-simulator-staging-web.onrender.com) and choose **Try with sample data**. No sign-up is needed, and the income and bills are made up.
 
 | A shortfall before payday | After moving one bill |
 | --- | --- |
@@ -125,7 +125,7 @@ npx expo-doctor
 npm run export
 ```
 
-The current checkpoint has 58 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
+The current checkpoint has 60 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
 
 Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` for a public `/health` check. Each run registers and logs in with a unique synthetic `example.com` account, then uses fictional bill and income values. Never enter real credentials or financial data. The current Render staging URLs are `https://cash-flow-simulator-staging-web.onrender.com` (web) and `https://cash-flow-simulator-staging-api.onrender.com` (API).
 

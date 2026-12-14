@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -78,9 +79,24 @@ def test_oldest_copies_make_room_when_the_limit_is_reached(store, monkeypatch):
     assert store.user_exists(regular_id)
 
 
+def test_simultaneous_visitors_stay_within_the_limit(store, monkeypatch):
+    monkeypatch.setattr(api, "MAX_DEMO_USERS", 3)
+    monkeypatch.setattr(api, "settings", replace(api.settings, auth_rate_limit_max_attempts=100))
+    with ThreadPoolExecutor(8) as pool:
+        accounts = [account_id for account_id, _ in pool.map(lambda _: _start(), range(24))]
+    assert sum(store.get_account(account_id) is not None for account_id in accounts) == 3
+
+
+def test_a_failed_copy_leaves_nothing_behind(store):
+    account, incomes, bills = sample_plan(TODAY)
+    with pytest.raises(AttributeError):
+        store.create_sample_user("broken@demo.invalid", datetime.now(timezone.utc), account, incomes, [*bills, None])
+    assert store.get_user_by_email("broken@demo.invalid") is None
+
+
 def test_demo_rejects_other_dates_password_sign_in_and_floods(store, monkeypatch):
     assert web.post("/api/v1/auth/demo", json={"as_of": "2020-01-01"}).status_code == 422
-    store.create_user("sample@demo.invalid", "", datetime.now(timezone.utc) + timedelta(hours=1))
+    store.create_sample_user("sample@demo.invalid", datetime.now(timezone.utc) + timedelta(hours=1), *sample_plan(TODAY))
     assert web.post("/api/v1/auth/login", json={"email": "sample@demo.invalid", "password": "any-password"}).status_code == 401
     auth_rate_limiter.clear()
     monkeypatch.setattr(api, "settings", replace(api.settings, auth_rate_limit_max_attempts=1))
@@ -89,7 +105,7 @@ def test_demo_rejects_other_dates_password_sign_in_and_floods(store, monkeypatch
 
 
 def test_expired_copies_are_deleted_at_startup(store):
-    user_id = store.create_user("old@demo.invalid", "", datetime.now(timezone.utc) - timedelta(minutes=1))
+    user_id, _ = store.create_sample_user("old@demo.invalid", datetime.now(timezone.utc) - timedelta(minutes=1), *sample_plan(TODAY))
     with TestClient(api.app) as running:
         for _ in range(100):
             running.get("/health")

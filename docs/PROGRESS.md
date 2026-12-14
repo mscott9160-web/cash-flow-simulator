@@ -23,14 +23,14 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
-| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 58 backend tests |
+| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 60 backend tests |
 | 2. FastAPI and persistence | Complete | Auth, ownership, CRUD, SQLite, Alembic, SQLAlchemy, PostgreSQL URL support |
 | 3. Web product workflow | Complete | Login, setup, projection, item CRUD, pause/resume, optimizer, Apply/Undo |
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
 | 5. Automated quality gates | Complete | Backend tests, Playwright E2E, web lint/build, mobile typecheck/Expo Doctor/export |
 | 6. Production persistence | Decided for current audience | PostgreSQL 18 backup/restore rehearsal passed locally; staging moved to paid Render PostgreSQL on 2026-12-14 and remains synthetic-only until every real-data gate is complete |
 | 7. Production operations | Complete for current audience | Render + GitHub Actions monitoring, one API instance, 7-day log retention, one owner-assigned alert per problem with email delivery confirmed, daily hosted E2E, and a passed staging failure drill |
-| 8. Public release | Deferred | App Store/TestFlight metadata, public demo decision, and provider-level production controls |
+| 8. Public release | Deferred | App Store/TestFlight metadata and provider-level production controls |
 
 ## Approved Release Audience
 
@@ -56,7 +56,7 @@ The executable team stories for these gates are tracked in [RELEASE-READINESS-BA
 
 - Hosting: Render Web Service, Static Site, and PostgreSQL.
 - Audience: portfolio demo for recruiters and managers first.
-- Data: separate synthetic demo environment and isolated staging environment.
+- Data: the synthetic demo runs on staging until real data is stored, then moves to its own environment.
 - Contract: US/USD, cents, US federal holidays, America/New_York, 90-day horizon.
 - Recommendations: advisory hypothetical bill-date changes with explicit Apply/Undo.
 
@@ -64,7 +64,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 
 ## Verified Quality Gates
 
-- Backend: `58` tests passing, including auth abuse-limit coverage.
+- Backend: `60` tests passing, including auth abuse-limit coverage.
 - Web: ESLint passing.
 - Web: production build passing.
 - Browser: Playwright critical workflow passing locally and enforced in GitHub Actions; separate staging mode targets the Render URLs with synthetic accounts and no local servers.
@@ -133,7 +133,7 @@ npm run e2e:staging
 - Broader real-device regression testing beyond the completed iOS staging acceptance pass.
 - Account-level export and deletion workflow is implemented and covered by local and hosted E2E.
 - Owner review and publication of privacy, terms, retention, and support drafts.
-- Public demo hosting and repository visibility decision.
+- Repository visibility decision.
 
 ## Scope Guardrails
 

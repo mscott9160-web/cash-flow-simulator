@@ -5,6 +5,7 @@ from decimal import Decimal
 from enum import Enum
 import logging
 import sqlite3
+from threading import Lock
 from time import perf_counter
 from uuid import uuid4
 
@@ -161,6 +162,7 @@ class OptimizationResponse(BaseModel):
 
 settings = Settings.from_environment()
 logger = logging.getLogger("cashflow.api")
+_demo_lock = Lock()
 
 
 async def _delete_expired_demos() -> None:
@@ -265,14 +267,11 @@ def start_demo(request: DemoRequest, http_request: Request) -> LoginResponse:
     # The visitor's own date can differ from UTC by a day.
     if abs(request.as_of - now.date()) > timedelta(days=1):
         raise HTTPException(status_code=422, detail="as_of must be today's date")
-    store.delete_expired_users(now, MAX_DEMO_USERS - 1)
-    user_id = store.create_user(f"{uuid4()}@demo.invalid", "", now + DEMO_LIFETIME)
-    account, incomes, bills = sample_plan(request.as_of)
-    account_id = store.create_account(account, user_id)
-    for income in incomes:
-        store.create_income(account_id, income)
-    for bill in bills:
-        store.create_bill(account_id, bill)
+    plan = sample_plan(request.as_of)
+    # One at a time, so simultaneous visitors cannot exceed the limit. This relies on running a single API instance.
+    with _demo_lock:
+        store.delete_expired_users(now, MAX_DEMO_USERS - 1)
+        user_id, account_id = store.create_sample_user(f"{uuid4()}@demo.invalid", now + DEMO_LIFETIME, *plan)
     return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=account_id)
 
 

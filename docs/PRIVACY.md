@@ -1,7 +1,7 @@
 # Privacy Notice Draft
 
 **Status:** Owner review required before invited real-data testing.
-**Last updated:** 2026-09-11
+**Last updated:** 2026-12-14
 
 Cashflow Simulator is a planning tool. It accepts the income, bills, balances, dates, and scheduling assumptions that a user chooses to enter. It does not connect to a bank, import transactions, move money, or execute payments.
 
