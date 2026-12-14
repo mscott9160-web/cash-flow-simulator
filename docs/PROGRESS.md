@@ -95,7 +95,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 ## Next Three Deliverables
 
 1. Keep the stable portfolio deployment available for review and synthetic staging use.
-2. Finalize privacy, terms, support, and retention details (Story 4). Stories 2 and 3 are in QA.
+2. Finalize privacy, terms, support, and retention details (Story 4). Story 2 is complete, and Story 3 is in QA.
 3. Complete Android/TestFlight release work only if public or broader internal distribution is desired and the required devices/accounts are available.
 
 ## Staging Preparation Checkpoint

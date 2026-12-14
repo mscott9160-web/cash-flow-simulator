@@ -74,6 +74,7 @@ Passed. The owner suspended the staging API in Render. No check was started by h
 
 | Time (UTC) | Event | Source |
 | --- | --- | --- |
+| 18:37:36 | [Last scheduled check](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/49362477256) before the drill passed, including `/health` and `/ready` | GitHub |
 | 18:58:08 | `/ready` healthy | Direct check |
 | 19:01:32 | `/health` and `/ready` confirmed at 503; web origin at 200 | Direct check |
 | 19:03:39 | [Scheduled check](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/49367808554) started | GitHub |
@@ -88,7 +89,7 @@ Passed. The owner suspended the staging API in Render. No check was started by h
 - **Time to recover:** under 6 minutes from the alert, including the owner's response. Within the 1-hour RTO, which does not count time to notice.
 - **RPO:** not tested here, because the database kept running. See the [recovery rehearsal](OPERATIONS-DECISION.md).
 - **False positives:** none. No temporary monitors or routing were added.
-- **Found and changed:** the alert email said only that the owner was assigned. The alert now also posts a comment, whose email includes what failed and a link to the response steps.
+- **Found and changed:** the alert email said only that the owner was assigned. The alert now also posts a comment with what failed and a link to the response steps, because GitHub includes comment text in its emails.
 
 ## Render Configuration Inputs
 
