@@ -9,7 +9,7 @@
 
 **Owner:** Product owner + technical lead
 **Priority:** Critical
-**Status:** In progress: paid Render PostgreSQL selected 2026-12-14; provisioning and recovery evidence pending
+**Status:** In progress: paid Render PostgreSQL provisioned 2026-12-14; recovery rehearsal, RPO, and RTO pending
 
 **Story**
 
@@ -35,7 +35,7 @@ The release decision is written down and a reviewer can identify exactly what ha
 
 **Decision record**
 
-See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner chose a paid Render PostgreSQL instance after the Free database became unavailable. Staging remains synthetic-only until the new database, its recovery window, RPO, and RTO are verified and recorded.
+See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner chose a paid Render PostgreSQL instance after the Free database became unavailable. Staging remains synthetic-only until a recovery rehearsal is complete and RPO and RTO are recorded.
 
 ## Story 2: Configure Monitoring and Alert Ownership
 

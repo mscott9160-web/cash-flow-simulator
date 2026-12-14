@@ -3,16 +3,16 @@
 ## Update 2026-12-14: Paid Staging Database
 
 **Decision owner:** MScott
-**Status:** Selected; not yet provisioned or verified
+**Status:** Provisioned; staging restored; recovery not yet rehearsed
 **Supersedes:** the Free-plan database choice, and the deferral of paid recovery costs, in the 2026-09-13 decision below. The rest of that decision, including synthetic-only data, still applies.
 
 Replace the Free staging database with the smallest paid Render PostgreSQL plan (`0.1c-256mb`, 1 GB storage, PostgreSQL 18).
 
 **Why**
 
-- The staging database is unavailable. The scheduled health check last passed on 2026-09-24 at 01:33 UTC and first failed at [06:59 UTC](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/35967202211).
+- The staging database was unavailable. The scheduled health check last passed on 2026-09-24 at 01:33 UTC and first failed at [06:59 UTC](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/35967202211).
 - On 2026-12-14, `/health` returned 200, `/ready` returned 503, registration returned 500, and the hosted E2E failed at registration.
-- The likely cause is Render's 30-day Free database expiry. The staging Blueprint was committed on 2026-08-24. This has not been confirmed in the Render dashboard.
+- The likely cause is Render's 30-day Free database expiry. The staging Blueprint was committed on 2026-08-24. The dashboard no longer listed the database on 2026-12-14, which is consistent with expiry but does not prove it.
 - Render deletes expired Free databases after a 14-day grace period, so the previous synthetic data is presumed lost.
 
 **Published Render terms, checked 2026-12-14**
@@ -21,11 +21,36 @@ Replace the Free staging database with the smallest paid Render PostgreSQL plan 
 - Point-in-time recovery window: 3 days on a Hobby workspace, 7 days on Pro or higher ([backups](https://render.com/docs/postgresql-backups)).
 - Logical backups are kept for 7 days after creation.
 
-**To record after provisioning**
+**Provisioned configuration (Render dashboard, 2026-12-14)**
 
-- Workspace plan and actual recovery window.
-- Region, database version, and access owners.
-- RPO and RTO, measured by a recovery rehearsal rather than taken from published terms.
+- Database: `cash-flow-simulator-staging-db`, plan `0.1c-256mb`, 1 GB, PostgreSQL 18.7, Oregon.
+- Workspace: Hobby. Recovery window: 3 days. Recovery was still initializing when checked.
+- API: Starter plan, one instance, Oregon.
+- Blueprint: linked to `master`, Auto Sync off. `render.yaml` changes need a manual sync.
+
+**Restoration (UTC, 2026-12-14)**
+
+| Time | Event | Source |
+| --- | --- | --- |
+| About 16:23:23 | Blueprint sync approved | Dashboard operator |
+| 16:23:57 | First API deploy failed before the database was available | GitHub deployment record |
+| 16:24:11 | Database creation reported successful | GitHub deployment record |
+| 16:24:38 | Second API deploy reported successful | GitHub deployment record |
+| 16:24:47 | `/ready` first observed returning 200 | Dashboard operator |
+| 16:28:27 | `/health` and `/ready` independently confirmed at 200 | Direct check |
+| 16:28:44 | [Staging Health workflow](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/49335234591) started and passed | GitHub Actions |
+
+The hosted E2E also passed, covering registration, projection, optimizer Apply/Undo, export, and account deletion.
+
+The dashboard showed both services on `6d7886e`. The served web assets match a local build of that commit. GitHub's deployment records label both deploys `682596c`, and the API's commit could not be confirmed from outside Render.
+
+These times describe replacing a lost database with an empty one. They are not an RTO for recovering data.
+
+**Still to do**
+
+- Confirm point-in-time recovery has finished initializing.
+- Rehearse a recovery with synthetic data, then record RPO, RTO, and access owners.
+- Decide whether to restrict database network access. It currently allows connections from any IP address, with credentials.
 
 ## Original Decision (2026-09-13)
 
