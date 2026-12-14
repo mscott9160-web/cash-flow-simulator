@@ -26,12 +26,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Run the hosted workflow with a synthetic account
         id: e2e
+        continue-on-error: true # The issue is the alert; see staging-health.yml.
         run: npm run e2e:staging
         env:
           STAGING_WEB_URL: https://cash-flow-simulator-staging-web.onrender.com
           STAGING_API_URL: https://cash-flow-simulator-staging-api.onrender.com
       - name: Update alert
-        if: always() && steps.e2e.outcome != 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
           STATUS: ${{ steps.e2e.outcome == 'success' && 'ok' || 'failed' }}

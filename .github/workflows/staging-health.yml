@@ -49,12 +49,11 @@ jobs:
           else
             echo "status=ok" >> "$GITHUB_OUTPUT"
           fi
+      # The issue is the alert. The run itself fails only if alerting breaks, because
+      # an email for every failed run buried the September 2026 outage.
       - name: Update alert
         env:
           GH_TOKEN: ${{ github.token }}
           STATUS: ${{ steps.check.outputs.status }}
           DETAILS: ${{ steps.check.outputs.details }}
         run: bash scripts/staging_alert.sh staging-health "Staging health check is failing" "$STATUS" "$DETAILS"
-      - name: Fail the run if staging is unhealthy
-        if: steps.check.outputs.status != 'ok'
-        run: exit 1

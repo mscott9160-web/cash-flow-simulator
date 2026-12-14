@@ -14,7 +14,7 @@ Expected response: HTTP `200` with `{"status":"ok"}` or `{"status":"ready"}`. Ea
 
 ## Alert Coverage
 
-Every alert below is owned by MScott and is meant to reach the owner's private email. Delivery has not been proven yet; see the failure drill.
+Every alert below is owned by MScott and is meant to reach the owner's private email. On 2026-12-14 a test alert created [issue #8](https://github.com/mscott9160-web/cash-flow-simulator/issues/8) at 18:28 UTC, and the owner confirmed receiving the email. Render emails have not been tested.
 
 | Problem | Detected by | Alert |
 | --- | --- | --- |
@@ -23,14 +23,14 @@ Every alert below is owned by MScott and is meant to reach the owner's private e
 | Failed deploy, including a failed migration or container startup | Render | Render failure email |
 | API process unhealthy | Render, using `/health` | Render failure email |
 
-Each workflow keeps one open issue per problem. It opens and assigns the issue on the first failure, stays quiet while the problem continues, and closes the issue with a comment on recovery. The repository is public, so issues must never contain secrets or user data.
+Each workflow keeps one open issue per problem. It opens and assigns the issue on the first failure, adds a reminder at most once a day while the problem continues, and closes the issue with a comment on recovery. A workflow run can be green while staging is down, so check for an open issue, not the run color. A red run means the check or the alert itself broke. During the September to December 2026 outage the owner received an email for every failed run, and the volume hid the problem. The repository is public, so issues must never contain secrets or user data.
 
 **Not covered on the current plan**
 
 - **Elevated 5xx rate and authentication abuse.** Render documents no alert on error rate or log patterns. The daily E2E catches broken workflows, and the API limits repeated sign-in attempts, but neither raises an alert about unusual traffic.
 - **Database and backup events.** Render documents no notification for these. The health workflow detects an unavailable database, not a failed backup.
 
-These gaps need a decision before real data is accepted.
+On 2026-12-14 the owner accepted these gaps while staging holds only synthetic data. They need a new decision before real data is accepted.
 
 **If the checks stop running, nothing alerts.** GitHub can delay scheduled runs, and it [disables schedules in public repositories](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) after 60 days without repository activity. Once a month, confirm that Staging Health has run in the past day. Re-enable it with `gh workflow enable "Staging Health"` if needed.
 
