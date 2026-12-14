@@ -83,13 +83,14 @@ Passed. The owner suspended the staging API in Render. No check was started by h
 | 19:13:31 | `/health` and `/ready` first seen healthy after the owner resumed the API | Direct check |
 | 19:13:55 | Hosted E2E passed | Direct check |
 | 19:32:35 | Issue closed by the next [scheduled check](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/49373784406) | GitHub |
+| 19:32 | Recovery email received, including the comment text | Owner |
 
 - **Outage:** about 12 minutes from the first confirmed failure. The exact suspend time was not recorded.
 - **Time to alert:** about 6 minutes. This was lucky timing, because a check started 2 minutes into the outage. Over the latest 100 scheduled runs, the usual gap was 30 minutes and the longest was 48. Retries add about 4 minutes, so allow up to an hour.
 - **Time to recover:** under 6 minutes from the alert, including the owner's response. Within the 1-hour RTO, which does not count time to notice.
 - **RPO:** not tested here, because the database kept running. See the [recovery rehearsal](OPERATIONS-DECISION.md).
 - **False positives:** none. No temporary monitors or routing were added.
-- **Found and changed:** the alert email said only that the owner was assigned. The alert now also posts a comment with what failed and a link to the response steps, because GitHub includes comment text in its emails.
+- **Found and changed:** the alert email said only that the owner was assigned. The alert now also posts a comment with what failed and a link to the response steps, because GitHub includes comment text in its emails, as the recovery email showed.
 
 ## Render Configuration Inputs
 

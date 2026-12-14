@@ -79,7 +79,7 @@ Render plus GitHub Actions, one API instance, seven-day retention, no request-bo
 
 **Owner:** Operations owner + QA
 **Priority:** High
-**Status:** In QA: drill passed 2026-12-14; owner confirmation of the recovery email pending; see the [drill record](OBSERVABILITY.md#drill-record-2026-12-14)
+**Status:** Done 2026-12-14: outage detected, owner alerted, and service recovered; see the [drill record](OBSERVABILITY.md#drill-record-2026-12-14)
 
 **Story**
 
