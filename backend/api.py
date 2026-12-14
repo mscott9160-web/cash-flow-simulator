@@ -165,18 +165,30 @@ logger = logging.getLogger("cashflow.api")
 _demo_lock = Lock()
 
 
-async def _delete_expired_demos() -> None:
+# Published in docs/DATA-RETENTION.md. Change both together.
+INACTIVE_USER_RETENTION = timedelta(days=365)
+
+
+def _delete_old_data() -> None:
+    now = datetime.now(timezone.utc)
+    store.delete_expired_users(now, MAX_DEMO_USERS)
+    inactive = store.delete_inactive_users(now - INACTIVE_USER_RETENTION)
+    if inactive:
+        logger.warning("deleted %s inactive users", inactive)
+
+
+async def _delete_old_data_hourly() -> None:
     while True:
         try:
-            await asyncio.to_thread(store.delete_expired_users, datetime.now(timezone.utc), MAX_DEMO_USERS)
+            await asyncio.to_thread(_delete_old_data)
         except Exception:
-            logger.exception("sample data cleanup failed")
+            logger.exception("data cleanup failed")
         await asyncio.sleep(3600)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    cleanup = asyncio.create_task(_delete_expired_demos())
+    cleanup = asyncio.create_task(_delete_old_data_hourly())
     yield
     cleanup.cancel()
 
@@ -253,7 +265,7 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
 def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     enforce_auth_rate_limit(http_request, "login", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     user = store.get_user_by_email(request.email.strip().lower())
-    if user is None or not verify_password(request.password, user["password_hash"]):
+    if user is None or not verify_password(request.password, user["password_hash"]) or not store.record_sign_in(int(user["id"])):
         raise HTTPException(status_code=401, detail="Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
     user_id = int(user["id"])
     return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=store.latest_account_id(user_id))

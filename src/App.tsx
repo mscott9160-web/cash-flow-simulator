@@ -359,6 +359,7 @@ function AuthScreen({
         <p className="demo-note">
           No sign-up needed. You get your own copy of a made-up plan, deleted after 24 hours.
         </p>
+        <PolicyLinks />
       </section>
     </main>
   );
@@ -415,6 +416,26 @@ function AssumptionsPanel() {
   );
 }
 
+const POLICY_BASE = "https://github.com/mscott9160-web/cash-flow-simulator/blob/master/docs";
+const POLICIES = [
+  ["Privacy", "PRIVACY"],
+  ["Terms", "TERMS"],
+  ["Data retention", "DATA-RETENTION"],
+  ["Support", "SUPPORT"],
+];
+
+function PolicyLinks() {
+  return (
+    <nav className="policy-links" aria-label="Policies">
+      {POLICIES.map(([label, file]) => (
+        <a key={file} href={`${POLICY_BASE}/${file}.md`} target="_blank" rel="noreferrer">
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 function SettingsPanel({
   onExport,
   onDelete,
@@ -446,6 +467,15 @@ function SettingsPanel({
         <button className="text-button" onClick={onLogout} disabled={loading}>
           Sign out <span>↗</span>
         </button>
+      </div>
+      <div className="settings-policies">
+        {!getSession().isDemo && (
+          <p>
+            Accounts are deleted after 12 months without a sign-in. Export anything you want to
+            keep.
+          </p>
+        )}
+        <PolicyLinks />
       </div>
       <div className="danger-section">
         <p className="eyebrow">Destructive action</p>

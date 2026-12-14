@@ -23,7 +23,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
-| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 60 backend tests |
+| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 64 backend tests |
 | 2. FastAPI and persistence | Complete | Auth, ownership, CRUD, SQLite, Alembic, SQLAlchemy, PostgreSQL URL support |
 | 3. Web product workflow | Complete | Login, setup, projection, item CRUD, pause/resume, optimizer, Apply/Undo |
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
@@ -64,7 +64,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 
 ## Verified Quality Gates
 
-- Backend: `60` tests passing, including auth abuse-limit coverage.
+- Backend: `64` tests passing, including auth abuse-limit coverage.
 - Web: ESLint passing.
 - Web: production build passing.
 - Browser: Playwright critical workflow passing locally and enforced in GitHub Actions; separate staging mode targets the Render URLs with synthetic accounts and no local servers.
@@ -132,7 +132,7 @@ npm run e2e:staging
 - The API is limited to one instance in `render.yaml`, because sign-in limits are kept in memory. Adding instances needs a shared limiter first.
 - Broader real-device regression testing beyond the completed iOS staging acceptance pass.
 - Account-level export and deletion workflow is implemented and covered by local and hosted E2E.
-- Owner review and publication of privacy, terms, retention, and support drafts.
+- Privacy, terms, retention, and support pages are written. They need the operator name, support email, governing state, and effective date.
 - Repository visibility decision.
 
 ## Scope Guardrails

@@ -1,18 +1,27 @@
-# Support Draft
+# Support
 
-**Status:** Owner review required before invited real-data testing.
-**Last updated:** 2026-09-11
+**Status:** Draft. Not in effect until the owner adds a support address.
+**Last updated:** 2026-12-14
 
-## What To Include In A Support Request
+**Email:** [SUPPORT EMAIL]
+**Reply time:** within 5 business days
 
-Report the screen or workflow, approximate time, device/browser, and a short description of what happened. Do not include passwords, access tokens, bank credentials, full account numbers, or unnecessary financial details.
+## Asking For Help
 
-For projection questions, include the relevant rule shape rather than private account information, such as whether the item was a fixed, window, or flexible bill and the intended date range.
+Tell us the screen you were on, roughly when it happened, your device and browser, and what went wrong. For projection questions, describe the kind of bill (fixed, window, or flexible) and its dates.
 
-## Account Recovery and Data Requests
+Never send passwords, bank logins, account numbers, or private financial details.
 
-The published support channel must explain how to request help with account access, export, deletion, or suspected unauthorized access. Account deletion is available from Settings after authentication.
+## Your Account and Data
 
-## Owner Review Items
+- **Export or delete:** use **Settings** while signed in.
+- **Forgotten password:** the app has no password reset yet. Email us from the address on the account.
+- **Other data requests:** email us from the address on the account so we can confirm it is yours.
 
-Before publication, add the support email or ticket URL, expected response window, security-reporting path, outage-status URL if one exists, and escalation owner. Do not publish a personal address without confirming that it is intended for support use.
+## Security Problems
+
+If you think someone has accessed your account, or you have found a security flaw, email us with "Security" in the subject. Please do not post details publicly until we have replied.
+
+## Who Handles Requests
+
+[OPERATOR NAME] handles all support and security requests. There is no separate status page.

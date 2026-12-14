@@ -72,7 +72,7 @@ class ScenarioStore:
         # SQLite otherwise reuses a deleted user's id, which would let their unexpired token reach the next user's data.
         user_id_suffix = " AUTOINCREMENT" if engine.dialect.name == "sqlite" else ""
         with engine.begin() as connection:
-            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, expires_at TEXT)"))
+            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, expires_at TEXT, last_sign_in_at TEXT)"))
             connection.execute(text(f"CREATE TABLE IF NOT EXISTS accounts (id {id_type} PRIMARY KEY, user_id INTEGER, starting_balance TEXT NOT NULL, as_of TEXT NOT NULL)"))
             connection.execute(text(f"""CREATE TABLE IF NOT EXISTS items (
                 id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -92,6 +92,10 @@ class ScenarioStore:
                 user_columns = {column["name"] for column in inspect(connection).get_columns("users")}
                 if "expires_at" not in user_columns:
                     connection.execute(text("ALTER TABLE users ADD COLUMN expires_at TEXT"))
+                if "last_sign_in_at" not in user_columns:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN last_sign_in_at TEXT"))
+                    # Existing users get a full retention period from now.
+                    connection.execute(text("UPDATE users SET last_sign_in_at = :now WHERE expires_at IS NULL"), {"now": self._timestamp(datetime.now(timezone.utc))})
                 account_columns = {column["name"] for column in inspect(connection).get_columns("accounts")}
                 if "user_id" not in account_columns:
                     connection.execute(text("ALTER TABLE accounts ADD COLUMN user_id INTEGER"))
@@ -103,11 +107,11 @@ class ScenarioStore:
 
     def create_user(self, email: str, password_hash: str) -> int:
         with self._connect() as connection:
-            return self._insert_user(connection, email, password_hash)
+            return self._insert_user(connection, email, password_hash, last_sign_in_at=self._timestamp(datetime.now(timezone.utc)))
 
     @staticmethod
-    def _insert_user(connection: Connection, email: str, password_hash: str, expires_at: str | None = None) -> int:
-        result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at) VALUES (:email, :password_hash, :expires_at) RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": expires_at})
+    def _insert_user(connection: Connection, email: str, password_hash: str, expires_at: str | None = None, last_sign_in_at: str | None = None) -> int:
+        result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at, last_sign_in_at) VALUES (:email, :password_hash, :expires_at, :last_sign_in_at) RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": expires_at, "last_sign_in_at": last_sign_in_at})
         return int(result.scalar_one())
 
     def create_sample_user(self, email: str, expires_at: datetime, account: Account, incomes: list[IncomeSource], bills: list[Bill]) -> tuple[int, int]:
@@ -129,11 +133,32 @@ class ScenarioStore:
         doomed = """SELECT id FROM users WHERE expires_at IS NOT NULL AND (expires_at <= :now
             OR id <= (SELECT id FROM users WHERE expires_at IS NOT NULL ORDER BY id DESC LIMIT 1 OFFSET :keep))"""
         with self._connect() as connection:
-            user_ids = [{"user_id": row[0]} for row in connection.execute(text(doomed), {"now": self._timestamp(now), "keep": keep})]
-            if user_ids:
-                connection.execute(text("DELETE FROM accounts WHERE user_id = :user_id"), user_ids)
-                connection.execute(text("DELETE FROM users WHERE id = :user_id"), user_ids)
+            return self._delete_users(connection, doomed, {"now": self._timestamp(now), "keep": keep})
+
+    def delete_inactive_users(self, last_sign_in_before: datetime) -> int:
+        """Delete regular users who have not signed in since the given time, with all their data.
+
+        Sample users and users without a recorded sign-in are never touched.
+        """
+        doomed = "SELECT id FROM users WHERE expires_at IS NULL AND last_sign_in_at IS NOT NULL AND last_sign_in_at < :cutoff"
+        with self._connect() as connection:
+            if connection.dialect.name == "postgresql":
+                doomed += " FOR UPDATE"  # Someone signing in right now is either kept or turned away, never half deleted.
+            return self._delete_users(connection, doomed, {"cutoff": self._timestamp(last_sign_in_before)})
+
+    @staticmethod
+    def _delete_users(connection: Connection, query: str, params: dict) -> int:
+        user_ids = [{"user_id": row[0]} for row in connection.execute(text(query), params)]
+        if user_ids:
+            connection.execute(text("DELETE FROM accounts WHERE user_id = :user_id"), user_ids)
+            connection.execute(text("DELETE FROM users WHERE id = :user_id"), user_ids)
         return len(user_ids)
+
+    def record_sign_in(self, user_id: int) -> bool:
+        """Restart the user's retention period. Returns False if the user no longer exists."""
+        with self._connect() as connection:
+            result = connection.execute(text("UPDATE users SET last_sign_in_at = :now WHERE id = :user_id"), {"now": self._timestamp(datetime.now(timezone.utc)), "user_id": user_id})
+            return result.rowcount == 1
 
     def get_user_by_email(self, email: str) -> Mapping | None:
         with self._connect() as connection:

@@ -15,7 +15,7 @@ updates:
     groups:
       web:
         update-types: [minor, patch]
-    # Keep Node's types on the major version CI runs.
+    # Major updates would describe a newer Node than CI runs.
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

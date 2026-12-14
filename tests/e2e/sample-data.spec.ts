@@ -7,6 +7,10 @@ test("a visitor can explore, fix, and reset the sample plan without an account",
 }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto("/");
+  await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+    "href",
+    /docs\/PRIVACY\.md$/,
+  );
   await page.getByRole("button", { name: "Try with sample data" }).click();
 
   const apply = page.getByRole("button", { name: "Apply recommendation" }).first();

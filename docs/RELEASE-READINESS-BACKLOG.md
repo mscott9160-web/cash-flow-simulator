@@ -109,7 +109,7 @@ The team can detect, communicate, and recover from a staging failure using a doc
 
 **Owner:** Product owner
 **Priority:** Critical for real-data testing
-**Status:** Blocked by owner inputs
+**Status:** In progress. Retention periods, support reply time, and policy text are done. Still needs the operator name, support email, governing state, and effective date.
 
 **Story**
 
