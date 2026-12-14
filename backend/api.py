@@ -211,7 +211,7 @@ def ready() -> dict[str, str]:
 
 @app.post("/api/v1/auth/register")
 def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
-    enforce_auth_rate_limit(http_request, "register", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds)
+    enforce_auth_rate_limit(http_request, "register", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     email = request.email.strip().lower()
     if store.get_user_by_email(email) is not None:
         raise HTTPException(status_code=409, detail="Email is already registered")
@@ -224,7 +224,7 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
 
 @app.post("/api/v1/auth/login", response_model_exclude_none=True)
 def login(request: AuthRequest, http_request: Request) -> LoginResponse:
-    enforce_auth_rate_limit(http_request, "login", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds)
+    enforce_auth_rate_limit(http_request, "login", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     user = store.get_user_by_email(request.email.strip().lower())
     if user is None or not verify_password(request.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password", headers={"WWW-Authenticate": "Bearer"})

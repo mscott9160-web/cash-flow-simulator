@@ -23,7 +23,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
-| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 48 backend tests |
+| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 52 backend tests |
 | 2. FastAPI and persistence | Complete | Auth, ownership, CRUD, SQLite, Alembic, SQLAlchemy, PostgreSQL URL support |
 | 3. Web product workflow | Complete | Login, setup, projection, item CRUD, pause/resume, optimizer, Apply/Undo |
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
@@ -64,7 +64,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 
 ## Verified Quality Gates
 
-- Backend: `48` tests passing, including auth abuse-limit coverage.
+- Backend: `52` tests passing, including auth abuse-limit coverage.
 - Web: ESLint passing.
 - Web: production build passing.
 - Browser: Playwright critical workflow passing locally and enforced in GitHub Actions; separate staging mode targets the Render URLs with synthetic accounts and no local servers.
@@ -129,7 +129,7 @@ npm run e2e:staging
 - Hosted PostgreSQL backup/restore rehearsal passed against a local PostgreSQL 18 restore target; Render point-in-time recovery was rehearsed on 2026-12-14.
 - Operations decision: staging uses a paid Render database and remains synthetic-only; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 - Monitoring decision: Render + GitHub Actions, one API instance, 7-day retention, no request bodies, owner-private-email alerts; see [OPERATIONS-INPUTS.md](OPERATIONS-INPUTS.md).
-- Render runs one API instance (dashboard, 2026-12-14). Process-local rate limiting is sufficient only while that remains true.
+- The API is limited to one instance in `render.yaml`, because sign-in limits are kept in memory. Adding instances needs a shared limiter first.
 - Broader real-device regression testing beyond the completed iOS staging acceptance pass.
 - Account-level export and deletion workflow is implemented and covered by local and hosted E2E.
 - Owner review and publication of privacy, terms, retention, and support drafts.

@@ -146,6 +146,6 @@ Before real-data use, record:
 - Alert destination: the owner's private email configured in the provider account; the address is not stored in Git.
 - Retention: 7 days for logs and error events. Alert history is kept as GitHub issues, which contain no user data (updated 2026-12-14).
 - Capture policy: no request-body capture; do not retain passwords, bearer tokens, database URLs, email addresses, financial amounts, or export payloads.
-- API scale: one instance. The current process-local auth limiter is not approved for horizontal scaling.
+- API scale: one instance, set in `render.yaml` (owner decision, 2026-12-14). The auth limiter is process-local and not approved for horizontal scaling. It identifies visitors by `CF-Connecting-IP`, because the API's direct connection comes from Render's proxy. On 2026-12-14, staging rejected a request that supplied its own value for that header with a 403.
 
 On 2026-12-14 the owner reported setting Render notifications to email, failures only. Alert delivery and the staging failure drill are recorded in [OBSERVABILITY.md](OBSERVABILITY.md). Render's own failure emails have not been tested.

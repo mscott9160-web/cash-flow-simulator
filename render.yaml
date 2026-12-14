@@ -4,6 +4,8 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
+    # Sign-in limits are kept in memory, so a second instance would weaken them.
+    numInstances: 1
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -15,6 +17,9 @@ services:
         value: https://cash-flow-simulator-staging-web.onrender.com
       - key: ENVIRONMENT
         value: staging
+      # Visitor address from the Cloudflare edge, which rejects requests that send their own value.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
 
   - type: web
     runtime: static

@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
+from ipaddress import ip_address, ip_network
 from threading import Lock
 from time import monotonic
 
@@ -17,15 +18,20 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 class AuthRateLimiter:
+    MAX_TRACKED = 10_000
+
     def __init__(self) -> None:
-        self._attempts: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+        self._attempts: OrderedDict[tuple[str, str], deque[float]] = OrderedDict()
         self._lock = Lock()
 
     def allow(self, key: str, action: str, maximum: int, window_seconds: int) -> bool:
         now = monotonic()
         cutoff = now - window_seconds
         with self._lock:
-            attempts = self._attempts[(key, action)]
+            attempts = self._attempts.setdefault((key, action), deque())
+            self._attempts.move_to_end((key, action))
+            if len(self._attempts) > self.MAX_TRACKED:
+                self._attempts.popitem(last=False)  # Least recently seen, so memory stays bounded.
             while attempts and attempts[0] <= cutoff:
                 attempts.popleft()
             if len(attempts) >= maximum:
@@ -41,9 +47,23 @@ class AuthRateLimiter:
 auth_rate_limiter = AuthRateLimiter()
 
 
-def enforce_auth_rate_limit(request: Request, action: str, maximum: int, window_seconds: int) -> None:
-    client_host = request.client.host if request.client else "unknown"
-    if not auth_rate_limiter.allow(client_host, action, maximum, window_seconds):
+def client_key(request: Request, ip_header: str | None) -> str:
+    """Identify a visitor. Behind a proxy the socket address is the proxy's, which every visitor shares."""
+    peer = request.client.host if request.client else "unknown"
+    try:
+        address = ip_address(request.headers.get(ip_header, "").strip() if ip_header else peer)
+    except ValueError:
+        return peer
+    if address.version == 6 and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    if address.version == 6:
+        # One IPv6 visitor usually controls a whole /64, so limit the network rather than the address.
+        return str(ip_network((address, 64), strict=False))
+    return str(address)
+
+
+def enforce_auth_rate_limit(request: Request, action: str, maximum: int, window_seconds: int, ip_header: str | None = None) -> None:
+    if not auth_rate_limiter.allow(client_key(request, ip_header), action, maximum, window_seconds):
         raise HTTPException(status_code=429, detail="Too many authentication attempts", headers={"Retry-After": str(window_seconds)})
 
 
