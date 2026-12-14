@@ -49,7 +49,7 @@ class ScenarioStore:
         if self._engine is None or self._engine_url != url:
             if self._engine is not None:
                 self._engine.dispose()
-            self._engine = create_engine(url, pool_pre_ping=True)
+            self._engine = create_engine(url, pool_pre_ping=True, hide_parameters=True)  # Keep user data out of logged errors.
             self._engine_url = url
             if url.startswith("sqlite:"):
                 event.listen(self._engine, "connect", self._enable_sqlite_foreign_keys)
@@ -138,12 +138,13 @@ class ScenarioStore:
     def delete_inactive_users(self, last_sign_in_before: datetime) -> int:
         """Delete regular users who have not signed in since the given time, with all their data.
 
-        Sample users and users without a recorded sign-in are never touched.
+        Sample users are never touched.
         """
-        doomed = "SELECT id FROM users WHERE expires_at IS NULL AND last_sign_in_at IS NOT NULL AND last_sign_in_at < :cutoff"
+        # Writing to the rows locks them, so someone signing in right now is either kept or turned away, never half deleted.
+        doomed = "UPDATE users SET last_sign_in_at = last_sign_in_at WHERE expires_at IS NULL AND last_sign_in_at < :cutoff RETURNING id"
         with self._connect() as connection:
-            if connection.dialect.name == "postgresql":
-                doomed += " FOR UPDATE"  # Someone signing in right now is either kept or turned away, never half deleted.
+            # Users with no recorded sign-in start a full period now.
+            connection.execute(text("UPDATE users SET last_sign_in_at = :now WHERE expires_at IS NULL AND last_sign_in_at IS NULL"), {"now": self._timestamp(datetime.now(timezone.utc))})
             return self._delete_users(connection, doomed, {"cutoff": self._timestamp(last_sign_in_before)})
 
     @staticmethod

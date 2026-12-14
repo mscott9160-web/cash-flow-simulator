@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import sqlite3
@@ -5,6 +6,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import StatementError
 
 import backend.api as api
 from backend.auth import auth_rate_limiter
@@ -43,6 +45,41 @@ def test_only_users_unused_for_a_year_are_deleted(store):
     assert not store.user_exists(unused) and store.get_account(unused_account) is None
     assert all(store.user_exists(user) and store.get_account(account) for user, account in kept)
     assert store.user_exists(sample)
+
+
+def test_users_without_a_recorded_sign_in_get_a_full_period(store):
+    user_id, _ = _user(store, "unknown@example.com", None)
+    assert store.delete_inactive_users(NOW - timedelta(days=365)) == 0
+    assert store.delete_inactive_users(NOW - timedelta(minutes=1)) == 0
+    assert store.delete_inactive_users(NOW + timedelta(days=366)) == 1
+    assert not store.user_exists(user_id)
+
+
+def test_cleanup_locks_out_a_simultaneous_sign_in(store, monkeypatch):
+    user_id, _ = _user(store, "racing@example.com", NOW - timedelta(days=366))
+    results = []
+
+    def sign_in_during_cleanup(connection, query, params):
+        rows = connection.execute(text(query), params).all()
+        with ThreadPoolExecutor(1) as pool:
+            attempt = pool.submit(store.record_sign_in, user_id)
+            with pytest.raises(FutureTimeout):
+                attempt.result(timeout=0.5)  # Blocked until the cleanup finishes.
+            connection.execute(text("DELETE FROM accounts WHERE user_id = :id"), {"id": rows[0][0]})
+            connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": rows[0][0]})
+            connection.commit()
+            results.append(attempt.result(timeout=10))
+        return len(rows)
+
+    monkeypatch.setattr(ScenarioStore, "_delete_users", staticmethod(sign_in_during_cleanup))
+    assert store.delete_inactive_users(NOW - timedelta(days=365)) == 1
+    assert results == [False]
+
+
+def test_database_errors_do_not_reveal_user_data(store):
+    with pytest.raises(StatementError) as error:
+        store.create_user("private@example.com", object())  # A value the database driver rejects.
+    assert "private@example.com" not in str(error.value)
 
 
 def test_signing_in_restarts_the_retention_period(store):
