@@ -131,7 +131,6 @@ npm run e2e:staging
 - Operations decision: staging uses a paid Render database and remains synthetic-only; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 - Monitoring decision: Render + GitHub Actions, one API instance, 7-day retention, no request bodies, owner-private-email alerts; see [OPERATIONS-INPUTS.md](OPERATIONS-INPUTS.md).
 - Render runs one API instance (dashboard, 2026-12-14). Process-local rate limiting is sufficient only while that remains true.
-- Deployment observability and alerting integration.
 - Broader real-device regression testing beyond the completed iOS staging acceptance pass.
 - Account-level export and deletion workflow is implemented and covered by local and hosted E2E.
 - Owner review and publication of privacy, terms, retention, and support drafts.
