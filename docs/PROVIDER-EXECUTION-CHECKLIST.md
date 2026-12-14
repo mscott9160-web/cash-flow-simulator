@@ -13,6 +13,8 @@ This checklist covers the remaining manual stories after the stable portfolio re
 3. Set **Default Service Notifications** to **Only failure notifications**.
 4. Confirm that `cash-flow-simulator-staging-api` and `cash-flow-simulator-staging-web` use the workspace default under **Settings > Notifications**.
 
+5. Confirm that recent API logs contain no request bodies, passwords, bearer tokens, database URLs, or financial amounts.
+
 Render sends recovery notices only to Slack, so recovery emails come from GitHub.
 
 **GitHub**

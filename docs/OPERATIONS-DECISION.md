@@ -144,7 +144,7 @@ Before real-data use, record:
 
 - Provider: Render health checks plus the repository's scheduled GitHub Actions staging health workflow.
 - Alert destination: the owner's private email configured in the provider account; the address is not stored in Git.
-- Retention: 7 days for logs, error events, and alert history.
+- Retention: 7 days for logs and error events. Alert history is kept as GitHub issues, which contain no user data (updated 2026-12-14).
 - Capture policy: no request-body capture; do not retain passwords, bearer tokens, database URLs, email addresses, financial amounts, or export payloads.
 - API scale: one instance. The current process-local auth limiter is not approved for horizontal scaling.
 

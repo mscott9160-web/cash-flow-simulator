@@ -41,7 +41,7 @@ See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner ch
 
 **Owner:** Technical lead + operations owner
 **Priority:** Critical
-**Status:** In progress: alert workflows and runbook written; notification settings reported done, issue email confirmed, and uncovered alerts accepted for synthetic data on 2026-12-14; recovery email and final verification pending
+**Status:** In progress: alert workflows and runbook written; notification settings reported done, alert and recovery emails confirmed, and uncovered alerts accepted for synthetic data on 2026-12-14; API log check, first daily E2E run, and final verification pending
 
 **Story**
 
