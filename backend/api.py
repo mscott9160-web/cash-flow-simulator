@@ -1,4 +1,6 @@
-from datetime import date
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 import logging
@@ -15,6 +17,7 @@ from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRul
 from .core.optimizer import OptimizationResult, optimize_schedule
 from .core.projection import project
 from .auth import create_access_token, current_user_id, enforce_auth_rate_limit, hash_password, verify_password
+from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .storage import ItemRecord, ScenarioStore
 from .settings import Settings
 
@@ -40,6 +43,10 @@ class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     account_id: int | None = None
+
+
+class DemoRequest(BaseModel):
+    as_of: date
 
 
 class IncomeRequest(BaseModel):
@@ -153,8 +160,26 @@ class OptimizationResponse(BaseModel):
 
 
 settings = Settings.from_environment()
-app = FastAPI(title="Cashflow Simulator API", version="0.1.0")
 logger = logging.getLogger("cashflow.api")
+
+
+async def _delete_expired_demos() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(store.delete_expired_users, datetime.now(timezone.utc), MAX_DEMO_USERS)
+        except Exception:
+            logger.exception("sample data cleanup failed")
+        await asyncio.sleep(3600)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    cleanup = asyncio.create_task(_delete_expired_demos())
+    yield
+    cleanup.cancel()
+
+
+app = FastAPI(title="Cashflow Simulator API", version="0.1.0", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -230,6 +255,25 @@ def login(request: AuthRequest, http_request: Request) -> LoginResponse:
         raise HTTPException(status_code=401, detail="Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
     user_id = int(user["id"])
     return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=store.latest_account_id(user_id))
+
+
+@app.post("/api/v1/auth/demo")
+def start_demo(request: DemoRequest, http_request: Request) -> LoginResponse:
+    """Give a visitor a private, temporary copy of the synthetic sample plan."""
+    enforce_auth_rate_limit(http_request, "demo", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
+    now = datetime.now(timezone.utc)
+    # The visitor's own date can differ from UTC by a day.
+    if abs(request.as_of - now.date()) > timedelta(days=1):
+        raise HTTPException(status_code=422, detail="as_of must be today's date")
+    store.delete_expired_users(now, MAX_DEMO_USERS - 1)
+    user_id = store.create_user(f"{uuid4()}@demo.invalid", "", now + DEMO_LIFETIME)
+    account, incomes, bills = sample_plan(request.as_of)
+    account_id = store.create_account(account, user_id)
+    for income in incomes:
+        store.create_income(account_id, income)
+    for bill in bills:
+        store.create_bill(account_id, bill)
+    return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=account_id)
 
 
 @app.post("/api/v1/accounts")

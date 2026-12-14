@@ -64,7 +64,7 @@ def _recommendation(moves: tuple[BillMove, ...], before: Decimal, after: Decimal
         for move in moves
     )
     return (
-        f"Recommendation: {move_text}. This changes the minimum closing balance from {before} to {after} "
+        f"Recommendation: {move_text}. This changes the minimum closing balance from {before:.2f} to {after:.2f} "
         f"and negative days from {before_negative} to {after_negative}."
     )
 

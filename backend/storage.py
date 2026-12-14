@@ -1,5 +1,5 @@
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime, timezone
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Iterator, Mapping
@@ -72,7 +72,7 @@ class ScenarioStore:
         # SQLite otherwise reuses a deleted user's id, which would let their unexpired token reach the next user's data.
         user_id_suffix = " AUTOINCREMENT" if engine.dialect.name == "sqlite" else ""
         with engine.begin() as connection:
-            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL)"))
+            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, expires_at TEXT)"))
             connection.execute(text(f"CREATE TABLE IF NOT EXISTS accounts (id {id_type} PRIMARY KEY, user_id INTEGER, starting_balance TEXT NOT NULL, as_of TEXT NOT NULL)"))
             connection.execute(text(f"""CREATE TABLE IF NOT EXISTS items (
                 id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -89,6 +89,9 @@ class ScenarioStore:
                 columns = {column["name"] for column in inspect(connection).get_columns("items")}
                 if "enabled" not in columns:
                     connection.execute(text("ALTER TABLE items ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1"))
+                user_columns = {column["name"] for column in inspect(connection).get_columns("users")}
+                if "expires_at" not in user_columns:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN expires_at TEXT"))
                 account_columns = {column["name"] for column in inspect(connection).get_columns("accounts")}
                 if "user_id" not in account_columns:
                     connection.execute(text("ALTER TABLE accounts ADD COLUMN user_id INTEGER"))
@@ -98,10 +101,25 @@ class ScenarioStore:
         with self._connect() as connection:
             connection.execute(text("SELECT 1")).scalar_one()
 
-    def create_user(self, email: str, password_hash: str) -> int:
+    def create_user(self, email: str, password_hash: str, expires_at: datetime | None = None) -> int:
         with self._connect() as connection:
-            result = connection.execute(text("INSERT INTO users (email, password_hash) VALUES (:email, :password_hash) RETURNING id"), {"email": email, "password_hash": password_hash})
+            result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at) VALUES (:email, :password_hash, :expires_at) RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": self._timestamp(expires_at) if expires_at else None})
             return int(result.scalar_one())
+
+    @staticmethod
+    def _timestamp(moment: datetime) -> str:
+        return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def delete_expired_users(self, now: datetime, keep: int) -> int:
+        """Delete expired sample users and their data, plus the oldest ones beyond `keep`. Users without an expiry are never touched."""
+        doomed = """SELECT id FROM users WHERE expires_at IS NOT NULL AND (expires_at <= :now
+            OR id <= (SELECT id FROM users WHERE expires_at IS NOT NULL ORDER BY id DESC LIMIT 1 OFFSET :keep))"""
+        with self._connect() as connection:
+            user_ids = [{"user_id": row[0]} for row in connection.execute(text(doomed), {"now": self._timestamp(now), "keep": keep})]
+            if user_ids:
+                connection.execute(text("DELETE FROM accounts WHERE user_id = :user_id"), user_ids)
+                connection.execute(text("DELETE FROM users WHERE id = :user_id"), user_ids)
+        return len(user_ids)
 
     def get_user_by_email(self, email: str) -> Mapping | None:
         with self._connect() as connection:

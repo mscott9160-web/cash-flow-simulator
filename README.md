@@ -8,6 +8,14 @@ Daily cash-flow projection for people who have enough money across the month but
 
 > Given what you make and what you owe, show which days go negative and what single scheduling change could improve them.
 
+![Opening the sample plan, seeing three negative days, then applying and undoing the recommended bill move](docs/images/demo.gif)
+
+**Try it:** choose **Try with sample data** on the sign-in page. No sign-up is needed, and the income and bills are made up.
+
+| A shortfall before payday | After moving one bill |
+| --- | --- |
+| ![Projection with a low point of -$475 and three negative days](docs/images/projection.png) | ![The same plan with a low point of $85 and no negative days](docs/images/after-apply.png) |
+
 ## Why This Project
 
 Monthly budgets hide timing risk. Cashflow models the account balance day by day, applies real settlement behavior, and searches only the obligations that are actually movable. A mortgage should never appear as an optimizer suggestion just because moving it would improve a chart.
@@ -117,7 +125,7 @@ npx expo-doctor
 npm run export
 ```
 
-The current checkpoint has 44 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
+The current checkpoint has 58 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
 
 Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` for a public `/health` check. Each run registers and logs in with a unique synthetic `example.com` account, then uses fictional bill and income values. Never enter real credentials or financial data. The current Render staging URLs are `https://cash-flow-simulator-staging-web.onrender.com` (web) and `https://cash-flow-simulator-staging-api.onrender.com` (API).
 
@@ -125,7 +133,8 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 
 - `POST /api/v1/auth/register`
 - `POST /api/v1/auth/login`
-- Auth registration and login apply configurable per-IP rate limits through `AUTH_RATE_LIMIT_MAX_ATTEMPTS` and `AUTH_RATE_LIMIT_WINDOW_SECONDS`. Behind a proxy, set `CLIENT_IP_HEADER` to the header that carries the visitor's address, or every visitor shares one limit. Only use a header that the proxy sets itself and clients cannot forge.
+- `POST /api/v1/auth/demo` (creates a private sample plan, deleted after 24 hours)
+- Auth registration, login, and sample-plan creation apply configurable per-IP rate limits through `AUTH_RATE_LIMIT_MAX_ATTEMPTS` and `AUTH_RATE_LIMIT_WINDOW_SECONDS`. Behind a proxy, set `CLIENT_IP_HEADER` to the header that carries the visitor's address, or every visitor shares one limit. Only use a header that the proxy sets itself and clients cannot forge.
 - Account, income, and bill CRUD under `/api/v1/accounts`
 - `GET /api/v1/accounts/{account_id}/export` (authenticated account-level data export)
 - `DELETE /api/v1/accounts/{account_id}` (authenticated account-level cascade delete)

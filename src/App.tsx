@@ -16,6 +16,7 @@ import {
   login,
   register,
   setItemEnabled,
+  startDemo,
   updateBill,
   updateIncome,
 } from "./api";
@@ -32,6 +33,14 @@ function relativeDate(daysFromToday: number) {
   date.setDate(date.getDate() + daysFromToday);
   return date.toISOString().slice(0, 10);
 }
+async function openDemo() {
+  const result = await startDemo(relativeDate(0));
+  localStorage.setItem("cashflow-access-token", result.access_token);
+  localStorage.setItem("cashflow-account-id", String(result.account_id));
+  localStorage.setItem("cashflow-demo", "1");
+  return result;
+}
+
 const demoDate = relativeDate;
 const sampleDays: ProjectedDay[] = [
   { date: demoDate(0), opening_balance: "1860", closing_balance: "1860", events: [] },
@@ -233,6 +242,19 @@ function AuthScreen({
     }
   }
 
+  async function handleDemo() {
+    setError("");
+    setLoading(true);
+    try {
+      const result = await openDemo();
+      onAuthenticated(result.access_token, result.account_id);
+    } catch (demoError) {
+      setError(demoError instanceof Error ? demoError.message : "Could not open the sample.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <main className="auth-shell">
       <section className="auth-intro">
@@ -333,11 +355,11 @@ function AuthScreen({
         <p className="auth-footnote">
           Your projection stays tied to your account and is never sent anonymously.
         </p>
-        <button className="demo-button" type="button" onClick={() => onAuthenticated("demo-local")}>
-          Explore demo projection
+        <button className="demo-button" type="button" onClick={handleDemo} disabled={loading}>
+          Try with sample data
         </button>
         <p className="demo-note">
-          Synthetic demo data only. It never creates an account or uses your data.
+          No sign-up needed. You get your own copy of a made-up plan, deleted after 24 hours.
         </p>
       </section>
     </main>
@@ -443,6 +465,7 @@ function SettingsPanel({
 
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem("cashflow-access-token") ?? "");
+  const [isDemo, setIsDemo] = useState(() => localStorage.getItem("cashflow-demo") !== null);
   const [activeView, setActiveView] = useState<View>("Projection");
   const [days, setDays] = useState(sampleDays);
   const [items, setItems] = useState<SavedItem[]>([]);
@@ -472,7 +495,20 @@ function App() {
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
 
+  async function handleRestartDemo() {
+    setLoading(true);
+    setError("");
+    try {
+      await openDemo();
+      window.location.reload();
+    } catch (demoError) {
+      setError(demoError instanceof Error ? demoError.message : "Could not start over.");
+      setLoading(false);
+    }
+  }
+
   function endSession() {
+    localStorage.removeItem("cashflow-demo");
     localStorage.removeItem("cashflow-access-token");
     localStorage.removeItem("cashflow-account-id");
     // Reloading drops all of this user's on-screen data and any request still in flight,
@@ -508,8 +544,14 @@ function App() {
         setNotice("Synced from your account");
         setError("");
       })
-      .catch(() => setError("The saved projection could not be loaded."));
-  }, [accountId, refreshAccount]);
+      .catch(() =>
+        setError(
+          isDemo
+            ? "Your sample plan could not be loaded. If it has expired, choose Start over."
+            : "The saved projection could not be loaded.",
+        ),
+      );
+  }, [accountId, isDemo, refreshAccount]);
 
   const lowest = days.reduce(
     (current, day) => Math.min(current, amount(day.closing_balance)),
@@ -653,7 +695,7 @@ function App() {
     setError("");
     setNotice("Deleting your account...");
     try {
-      if (token !== "demo-local") await deleteAccount();
+      await deleteAccount();
       endSession();
     } catch (deleteError) {
       setError(
@@ -741,7 +783,8 @@ function App() {
         onAuthenticated={(newToken, newAccountId) => {
           setToken(newToken);
           setAccountId(newAccountId ?? null);
-          setNotice(newToken === "demo-local" ? "Demo data" : "Sample projection");
+          setIsDemo(localStorage.getItem("cashflow-demo") !== null);
+          setNotice("Sample projection");
         }}
       />
     );
@@ -843,21 +886,16 @@ function App() {
             </button>
           </div>
         )}
-        {token === "demo-local" && (
+        {isDemo && (
           <div className="notice">
-            Demo data: synthetic dates and transactions, stored only in this browser.{" "}
+            Sample data: this income and these bills are made up. Your copy is deleted after 24
+            hours.{" "}
             <button
-              className="text-button"
-              onClick={() => {
-                setToken("");
-                setAccountId(null);
-                setDays([]);
-                setItems([]);
-                setOptimization(null);
-                setNotice("");
-              }}
+              className="text-button demo-restart"
+              onClick={handleRestartDemo}
+              disabled={loading}
             >
-              Reset demo
+              Start over
             </button>
           </div>
         )}
@@ -881,6 +919,10 @@ function App() {
           />
         ) : activeView === "Assumptions" ? (
           <AssumptionsPanel />
+        ) : accountId && !optimization && !error ? (
+          <p className="empty-state" role="status">
+            Loading your plan…
+          </p>
         ) : (
           <>
             {activeView === "Projection" && (
@@ -1145,7 +1187,9 @@ function App() {
                       {loading
                         ? "Updating projection and advisory…"
                         : accountId
-                          ? "Advisory only. No changes have been applied."
+                          ? appliedOverride
+                            ? "Advisory only. No real payment has been changed."
+                            : "Advisory only. No changes have been applied."
                           : "Sample projection fallback"}
                     </p>
                   </aside>

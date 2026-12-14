@@ -87,6 +87,14 @@ export async function login(email: string, password: string) {
   return (await response.json()) as AuthResponse;
 }
 
+export async function startDemo(asOf: string) {
+  const response = await request("/api/v1/auth/demo", {
+    method: "POST",
+    body: JSON.stringify({ as_of: asOf }),
+  });
+  return (await response.json()) as AuthResponse;
+}
+
 export async function createAccount(startingBalance: string, asOf: string) {
   const response = await request("/api/v1/accounts", {
     method: "POST",

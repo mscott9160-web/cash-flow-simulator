@@ -926,6 +926,9 @@ footer {
   cursor: pointer;
   font: 700 12px var(--sans);
 }
+.demo-restart {
+  text-decoration: underline;
+}
 .demo-note {
   margin-top: 9px;
   color: var(--muted);
