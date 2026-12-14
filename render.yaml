@@ -17,7 +17,7 @@ services:
         value: https://cash-flow-simulator-staging-web.onrender.com
       - key: ENVIRONMENT
         value: staging
-      # Render's edge sets this to the visitor's address and rejects requests that send their own.
+      # Visitor address from the Cloudflare edge, which rejects requests that send their own value.
       - key: CLIENT_IP_HEADER
         value: CF-Connecting-IP
 

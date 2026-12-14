@@ -116,14 +116,23 @@ def test_rate_limit_ignores_ip_headers_unless_configured(tmp_path, monkeypatch):
     _reset_auth_rate_limit()
 
 
-def test_rate_limiter_forgets_expired_visitors(monkeypatch):
+def test_rate_limit_handles_unusable_and_mapped_addresses(tmp_path, monkeypatch):
+    _reset_auth_rate_limit()
+    monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "odd-addresses.sqlite")))
+    monkeypatch.setattr(api, "settings", replace(api.settings, auth_rate_limit_max_attempts=2, client_ip_header="CF-Connecting-IP"))
+    web = TestClient(api.app)
+
+    # Unusable values share the connection's limit instead of each getting a fresh one.
+    assert _attempt_logins(web, "CF-Connecting-IP", ["", "not-an-ip", "203.0.113.1, 203.0.113.2"]) == [401, 401, 429]
+    assert _attempt_logins(web, "CF-Connecting-IP", ["203.0.113.7", "::ffff:203.0.113.7", "203.0.113.7", "::ffff:203.0.113.8"]) == [401, 401, 429, 401]
+    _reset_auth_rate_limit()
+
+
+def test_rate_limiter_memory_is_bounded_by_dropping_the_least_recent_visitor(monkeypatch):
     limiter = AuthRateLimiter()
     monkeypatch.setattr(limiter, "MAX_TRACKED", 2)
-    clock = [1000.0]
-    monkeypatch.setattr("backend.auth.monotonic", lambda: clock[0])
     assert limiter.allow("a", "login", 1, 60) and limiter.allow("b", "login", 1, 60)
-    clock[0] += 30
     assert not limiter.allow("a", "login", 1, 60)
-    clock[0] += 31
     assert limiter.allow("c", "login", 1, 60)
-    assert set(limiter._attempts) == {("c", "login")}
+    assert set(limiter._attempts) == {("a", "login"), ("c", "login")}
+    assert not limiter.allow("a", "login", 1, 60)

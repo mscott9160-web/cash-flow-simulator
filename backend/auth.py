@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 from ipaddress import ip_address, ip_network
 from threading import Lock
 from time import monotonic
@@ -21,17 +21,17 @@ class AuthRateLimiter:
     MAX_TRACKED = 10_000
 
     def __init__(self) -> None:
-        self._attempts: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+        self._attempts: OrderedDict[tuple[str, str], deque[float]] = OrderedDict()
         self._lock = Lock()
 
     def allow(self, key: str, action: str, maximum: int, window_seconds: int) -> bool:
         now = monotonic()
         cutoff = now - window_seconds
         with self._lock:
-            if len(self._attempts) >= self.MAX_TRACKED:
-                # Forget visitors with no recent attempts so the table cannot grow without limit.
-                self._attempts = defaultdict(deque, {k: v for k, v in self._attempts.items() if v and v[-1] > cutoff})
-            attempts = self._attempts[(key, action)]
+            attempts = self._attempts.setdefault((key, action), deque())
+            self._attempts.move_to_end((key, action))
+            if len(self._attempts) > self.MAX_TRACKED:
+                self._attempts.popitem(last=False)  # Least recently seen, so memory stays bounded.
             while attempts and attempts[0] <= cutoff:
                 attempts.popleft()
             if len(attempts) >= maximum:
@@ -54,6 +54,8 @@ def client_key(request: Request, ip_header: str | None) -> str:
         address = ip_address(request.headers.get(ip_header, "").strip() if ip_header else peer)
     except ValueError:
         return peer
+    if address.version == 6 and address.ipv4_mapped:
+        address = address.ipv4_mapped
     if address.version == 6:
         # One IPv6 visitor usually controls a whole /64, so limit the network rather than the address.
         return str(ip_network((address, 64), strict=False))
