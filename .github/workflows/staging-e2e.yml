@@ -1,0 +1,40 @@
+name: Staging E2E
+
+on:
+  schedule:
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: staging-e2e
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run the hosted workflow with a synthetic account
+        id: e2e
+        run: npm run e2e:staging
+        env:
+          STAGING_WEB_URL: https://cash-flow-simulator-staging-web.onrender.com
+          STAGING_API_URL: https://cash-flow-simulator-staging-api.onrender.com
+      - name: Update alert
+        if: always() && steps.e2e.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.e2e.outcome == 'success' && 'ok' || 'failed' }}
+        run: >-
+          bash scripts/staging_alert.sh staging-e2e "Staging E2E is failing" "$STATUS"
+          "The hosted E2E failed. It covers registration, sign-in, projection, optimizer, export, and account deletion."

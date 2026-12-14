@@ -41,7 +41,7 @@ See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner ch
 
 **Owner:** Technical lead + operations owner
 **Priority:** Critical
-**Status:** Decided for current audience; provider setup remains
+**Status:** In progress: alert workflows and runbook written; notification settings, delivery test, and a decision on uncovered alerts pending
 
 **Story**
 

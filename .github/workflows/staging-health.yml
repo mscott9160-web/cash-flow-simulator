@@ -4,27 +4,57 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+    inputs:
+      test_alert:
+        description: Send a test alert. The next normal run closes it.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: staging-health
 
 jobs:
   health:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Check API liveness
+      - uses: actions/checkout@v4
+      - name: Check staging
+        id: check
+        env:
+          API: https://cash-flow-simulator-staging-api.onrender.com
+          WEB: https://cash-flow-simulator-staging-web.onrender.com
+          TEST_ALERT: ${{ inputs.test_alert }}
         run: |
-          set -euo pipefail
-          body=$(curl --fail --silent --show-error --retry 3 --retry-delay 5 \
-            --connect-timeout 10 --max-time 30 \
-            https://cash-flow-simulator-staging-api.onrender.com/health)
-          test "$body" = '{"status":"ok"}'
-      - name: Check API readiness
-        run: |
-          set -euo pipefail
-          body=$(curl --fail --silent --show-error --retry 3 --retry-delay 5 \
-            --connect-timeout 10 --max-time 30 \
-            https://cash-flow-simulator-staging-api.onrender.com/ready)
-          test "$body" = '{"status":"ready"}'
-      - name: Check web origin
-        run: |
-          curl --fail --silent --show-error --retry 3 --retry-delay 5 \
-            --connect-timeout 10 --max-time 30 \
-            https://cash-flow-simulator-staging-web.onrender.com/ > /dev/null
+          failures=()
+          # Retries for about two minutes, so a restart or deploy does not raise an alert.
+          fetch() {
+            curl --fail --silent --show-error --retry 8 --retry-delay 15 --retry-max-time 120 --retry-all-errors \
+              --connect-timeout 10 --max-time 30 "$1"
+          }
+          [[ $(fetch "$API/health") == '{"status":"ok"}' ]] || failures+=("API /health")
+          [[ $(fetch "$API/ready") == '{"status":"ready"}' ]] || failures+=("API /ready (database)")
+          fetch "$WEB/" > /dev/null || failures+=("Web origin")
+          if [[ $TEST_ALERT == true ]]; then failures+=("Test alert only; staging may be healthy"); fi
+
+          if (( ${#failures[@]} )); then
+            echo "status=failed" >> "$GITHUB_OUTPUT"
+            printf -v list '%s; ' "${failures[@]}"
+            echo "details=Failing: ${list%; }" >> "$GITHUB_OUTPUT"
+            printf '::error::%s\n' "${failures[@]}"
+          else
+            echo "status=ok" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Update alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.check.outputs.status }}
+          DETAILS: ${{ steps.check.outputs.details }}
+        run: bash scripts/staging_alert.sh staging-health "Staging health check is failing" "$STATUS" "$DETAILS"
+      - name: Fail the run if staging is unhealthy
+        if: steps.check.outputs.status != 'ok'
+        run: exit 1
