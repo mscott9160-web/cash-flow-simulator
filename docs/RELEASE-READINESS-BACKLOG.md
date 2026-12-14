@@ -9,7 +9,7 @@
 
 **Owner:** Product owner + technical lead
 **Priority:** Critical
-**Status:** In progress: recovery rehearsed, RPO/RTO and procedure approved 2026-12-14; backup checksum recorded; two-factor sign-in on Render and final verification pending
+**Status:** Done 2026-12-14: paid Render PostgreSQL, recovery rehearsed, RPO/RTO and procedure approved. Staging remains synthetic-only until every real-data gate is complete
 
 **Story**
 
@@ -122,7 +122,7 @@ As a user, I need to understand who operates the service, what data is stored, h
 - Add jurisdiction and governing-law decisions where required.
 - Set exact application, backup, log, and error-tracking retention periods.
 - Document export and account deletion timing, including backup implications.
-- Resolve the known gap that account deletion leaves the user's email and password hash in place.
+- Account deletion removes the login and all owned data (fixed 2026-12-14 in #4 and #5). State how long deleted data can remain in backups.
 - Document hosting/subprocessors required for the intended audience.
 - Publish or link the reviewed policies from the web Settings surface and release documentation.
 - Do not permit real financial data until owner review is complete.
