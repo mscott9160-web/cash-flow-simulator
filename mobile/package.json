@@ -26,9 +26,9 @@
     "react-native-web": "^0.21.0"
   },
   "devDependencies": {
-    "@types/node": "^26.2.0",
+    "@types/node": "^26.6.12",
     "@types/react": "~19.2.2",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.2",
     "typescript": "~6.0.3"
   },
   "overrides": {
