@@ -1,6 +1,6 @@
 # Observability and Alerting Runbook
 
-**Status:** Repository configuration complete for synthetic staging; GitHub alerts tested on 2026-12-14; failure drill remains.
+**Status:** Repository configuration complete for synthetic staging; GitHub alerts tested on 2026-12-14; failure drill passed the same day.
 **Last updated:** 2026-12-14
 
 ## Service Checks
@@ -47,7 +47,7 @@ On 2026-12-14 the owner accepted these gaps while staging holds only synthetic d
 
 The API emits an `X-Request-ID` response header and logs method, path, status, duration, and request ID. Monitoring must retain these fields so a user-visible error can be traced without storing account payloads.
 
-Checked 2026-12-14: the API's own log line has no body, query, or headers, and a backend test confirms that tokens are not logged. Uvicorn's access log adds the client IP address and the full path. Render's captures were not inspected.
+Checked 2026-12-14: the API's own log line has no body, query, or headers, and a backend test confirms that tokens are not logged. Uvicorn's access log adds the client IP address and the full path. The owner inspected recent Render logs the same day and reported them clean.
 
 Never forward passwords, bearer tokens, database URLs, request bodies, financial amounts, email addresses, or exported account data to an observability provider. Review provider default request logging and disable body capture.
 
@@ -67,6 +67,28 @@ Use synthetic staging data only:
 6. Remove temporary monitors or test routing after the drill.
 
 Do not induce failures in a production database or expose credentials in monitor definitions.
+
+### Drill Record: 2026-12-14
+
+Passed. The owner suspended the staging API in Render. No check was started by hand, and the database was not touched.
+
+| Time (UTC) | Event | Source |
+| --- | --- | --- |
+| 18:58:08 | `/ready` healthy | Direct check |
+| 19:01:32 | `/health` and `/ready` confirmed at 503; web origin at 200 | Direct check |
+| 19:03:39 | [Scheduled check](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/49367808554) started | GitHub |
+| 19:07:50 | [Issue #9](https://github.com/mscott9160-web/cash-flow-simulator/issues/9) opened, naming both API checks | GitHub |
+| 19:08 | Alert email received | Owner |
+| 19:13:31 | `/health` and `/ready` first seen healthy after the owner resumed the API | Direct check |
+| 19:13:55 | Hosted E2E passed | Direct check |
+| 19:32:35 | Issue closed by the next [scheduled check](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/49373784406) | GitHub |
+
+- **Outage:** about 12 minutes from the first confirmed failure. The exact suspend time was not recorded.
+- **Time to alert:** about 6 minutes. This was lucky timing, because a check started 2 minutes into the outage. Over the latest 100 scheduled runs, the usual gap was 30 minutes and the longest was 48. Retries add about 4 minutes, so allow up to an hour.
+- **Time to recover:** under 6 minutes from the alert, including the owner's response. Within the 1-hour RTO, which does not count time to notice.
+- **RPO:** not tested here, because the database kept running. See the [recovery rehearsal](OPERATIONS-DECISION.md).
+- **False positives:** none. No temporary monitors or routing were added.
+- **Found and changed:** the alert email said only that the owner was assigned. The alert now also posts a comment, whose email includes what failed and a link to the response steps.
 
 ## Render Configuration Inputs
 

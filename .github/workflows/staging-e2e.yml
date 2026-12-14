@@ -37,4 +37,4 @@ jobs:
           STATUS: ${{ steps.e2e.outcome == 'success' && 'ok' || 'failed' }}
         run: >-
           bash scripts/staging_alert.sh staging-e2e "Staging E2E is failing" "$STATUS"
-          "The hosted E2E failed. It covers registration, sign-in, projection, optimizer, export, and account deletion."
+          "The hosted E2E failed. It covers registration, sign-in, projection, optimizer, export, and account deletion"

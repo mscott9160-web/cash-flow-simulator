@@ -148,4 +148,4 @@ Before real-data use, record:
 - Capture policy: no request-body capture; do not retain passwords, bearer tokens, database URLs, email addresses, financial amounts, or export payloads.
 - API scale: one instance. The current process-local auth limiter is not approved for horizontal scaling.
 
-Render notification toggles, email routing, retention controls, and the staging failure drill remain manual dashboard actions.
+On 2026-12-14 the owner reported setting Render notifications to email, failures only. Alert delivery and the staging failure drill are recorded in [OBSERVABILITY.md](OBSERVABILITY.md). Render's own failure emails have not been tested.

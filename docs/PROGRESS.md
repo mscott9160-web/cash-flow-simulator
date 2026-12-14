@@ -29,7 +29,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
 | 5. Automated quality gates | Complete | Backend tests, Playwright E2E, web lint/build, mobile typecheck/Expo Doctor/export |
 | 6. Production persistence | Decided for current audience | PostgreSQL 18 backup/restore rehearsal passed locally; staging moved to paid Render PostgreSQL on 2026-12-14 and remains synthetic-only until every real-data gate is complete |
-| 7. Production operations | Decided for current audience | Render + GitHub Actions monitoring, one API instance, 7-day redacted retention, owner-email alerting, auth rate limiting, and scheduled health checks; provider drill remains |
+| 7. Production operations | Complete for current audience | Render + GitHub Actions monitoring, one API instance, 7-day log retention, one owner-assigned alert per problem with email delivery confirmed, daily hosted E2E, and a passed staging failure drill |
 | 8. Public release | Deferred | App Store/TestFlight metadata, public demo decision, and provider-level production controls |
 
 ## Approved Release Audience
@@ -45,8 +45,7 @@ The current release is ready for:
 The current release is not approved for real financial data or broad public production until these provider-level gates are complete:
 
 - Off-Render database backups. Point-in-time recovery is in place and rehearsed, but it does not survive deletion of the database.
-- Hosted monitoring and named alert ownership.
-- Synthetic staging failure drill.
+- Alerts for elevated 5xx responses, authentication abuse, and failed backups, which the current Render plan does not offer.
 - Final owner details for privacy, terms, support, and retention.
 - Android physical-device testing.
 - TestFlight/App Store metadata and release preparation.
@@ -96,7 +95,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 ## Next Three Deliverables
 
 1. Keep the stable portfolio deployment available for review and synthetic staging use.
-2. Configure hosted alert ownership (Story 2). Story 1 is complete. The recovery rehearsal passed on 2026-12-14. The health check failed from 2026-09-24 to 2026-12-14 without the outage being resolved, so alert delivery must be proven.
+2. Finalize privacy, terms, support, and retention details (Story 4). Stories 2 and 3 are in QA.
 3. Complete Android/TestFlight release work only if public or broader internal distribution is desired and the required devices/accounts are available.
 
 ## Staging Preparation Checkpoint
@@ -131,12 +130,10 @@ npm run e2e:staging
 - Operations decision: staging uses a paid Render database and remains synthetic-only; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 - Monitoring decision: Render + GitHub Actions, one API instance, 7-day retention, no request bodies, owner-private-email alerts; see [OPERATIONS-INPUTS.md](OPERATIONS-INPUTS.md).
 - Render runs one API instance (dashboard, 2026-12-14). Process-local rate limiting is sufficient only while that remains true.
-- Deployment observability and alerting integration.
 - Mobile dependency audit review without downgrading Expo SDK 57.
 - Broader real-device regression testing beyond the completed iOS staging acceptance pass.
 - Account-level export and deletion workflow is implemented and covered by local and hosted E2E.
 - Owner review and publication of privacy, terms, retention, and support drafts.
-- Configure hosted monitoring, alert routing, retention, and complete the synthetic staging failure drill.
 - Public demo hosting and repository visibility decision.
 
 ## Scope Guardrails

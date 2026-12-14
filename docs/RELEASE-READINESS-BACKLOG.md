@@ -41,7 +41,7 @@ See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner ch
 
 **Owner:** Technical lead + operations owner
 **Priority:** Critical
-**Status:** In progress: alert workflows and runbook written; notification settings reported done, alert and recovery emails confirmed, and uncovered alerts accepted for synthetic data on 2026-12-14; API log check, first daily E2E run, and final verification pending
+**Status:** In QA: alerts, owner, runbook, and log check complete 2026-12-14. Alerts for 5xx rate, authentication abuse, and backup failures are unavailable on the current plan; the owner accepted this for synthetic data only
 
 **Story**
 
@@ -79,7 +79,7 @@ Render plus GitHub Actions, one API instance, seven-day retention, no request-bo
 
 **Owner:** Operations owner + QA
 **Priority:** High
-**Status:** Blocked by Story 2
+**Status:** In QA: drill passed 2026-12-14; see the [drill record](OBSERVABILITY.md#drill-record-2026-12-14)
 
 **Story**
 
