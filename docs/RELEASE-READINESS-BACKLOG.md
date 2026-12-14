@@ -41,7 +41,7 @@ See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner ch
 
 **Owner:** Technical lead + operations owner
 **Priority:** Critical
-**Status:** In progress: alert workflows and runbook written; notification settings reported done, alert and recovery emails confirmed, and uncovered alerts accepted for synthetic data on 2026-12-14; API log check, first daily E2E run, and final verification pending
+**Status:** Done 2026-12-14: alerts, owner, runbook, and log check complete. Alerts for 5xx rate, authentication abuse, and backup failures are unavailable on the current plan; the owner accepted this for synthetic data only
 
 **Story**
 
@@ -73,13 +73,13 @@ A service failure produces an actionable alert with an owner and a runbook link.
 
 **Selected posture**
 
-Render plus GitHub Actions, one API instance, seven-day retention, no request-body capture, and owner-private-email alerting. Complete the Render notification settings and synthetic failure drill before real-data use.
+Render plus GitHub Actions, one API instance, seven-day retention, no request-body capture, and owner-private-email alerting. The notification settings and failure drill were completed on 2026-12-14.
 
 ## Story 3: Run the Synthetic Staging Failure Drill
 
 **Owner:** Operations owner + QA
 **Priority:** High
-**Status:** Blocked by Story 2
+**Status:** Done 2026-12-14: outage detected, owner alerted, and service recovered; see the [drill record](OBSERVABILITY.md#drill-record-2026-12-14)
 
 **Story**
 

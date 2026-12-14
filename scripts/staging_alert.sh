@@ -29,11 +29,20 @@ if [[ $status == ok ]]; then
   if [[ -n $open_issue ]]; then
     gh issue close "$open_issue" --comment "Recovered. First passing check: $now. [Workflow run]($run_url)"
   fi
-elif [[ -z $open_issue ]]; then
+  exit
+fi
+
+if [[ -z $open_issue ]]; then
   gh label create "$label" --color B60205 --description "Opened and closed by staging monitoring" --force
-  gh issue create --title "$title" --label "$label" --assignee "$GITHUB_REPOSITORY_OWNER" --body "$body"
+  # Marked as not yet notified, so the next run retries if the comment below fails.
+  open_issue=$(gh issue create --title "$title" --label "$label" --assignee "$GITHUB_REPOSITORY_OWNER" \
+    --body "${body/notified:*/notified:0 -->}")
+  notified=0
+fi
+
 # 22 hours rather than 24, so a daily check that starts slightly early still reminds.
-elif [[ $details != "$open_details" ]] || (( $(date +%s) - notified >= 79200 )); then
-  gh issue comment "$open_issue" --body "Still failing at $now. $details [Workflow run]($run_url)"
+if [[ $details != "$open_details" ]] || (( $(date +%s) - notified >= 79200 )); then
+  # The assignment email says only "Assigned". Comment emails include their text.
+  gh issue comment "$open_issue" --body "$details. Checked $now. [What to do]($runbook) | [Workflow run]($run_url)"
   gh issue edit "$open_issue" --body "$body"
 fi

@@ -146,7 +146,7 @@ For PostgreSQL backup and restore practice, follow [docs/POSTGRES-BACKUP-RESTORE
 
 Policy and support drafts are collected in [docs/PRIVACY.md](docs/PRIVACY.md), [docs/TERMS.md](docs/TERMS.md), [docs/DATA-RETENTION.md](docs/DATA-RETENTION.md), and [docs/SUPPORT.md](docs/SUPPORT.md). They require owner review and real contact/provider details before invited real-data testing.
 
-The monitoring and alerting requirements are documented in [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md). Render dashboard configuration and the staging failure drill remain manual release gates.
+The monitoring and alerting requirements are documented in [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md). Alert delivery and a staging failure drill were verified on 2026-12-14.
 
 The current backup/PITR posture is documented in [docs/OPERATIONS-DECISION.md](docs/OPERATIONS-DECISION.md): staging remains synthetic-only until managed recovery is approved and verified.
 
