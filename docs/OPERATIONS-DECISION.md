@@ -4,7 +4,7 @@
 
 **Decision owner:** MScott
 **Status:** Selected; not yet provisioned or verified
-**Supersedes:** the Free-plan database choice in the 2026-09-13 decision below. Every other part of that decision, including synthetic-only data, still applies.
+**Supersedes:** the Free-plan database choice, and the deferral of paid recovery costs, in the 2026-09-13 decision below. The rest of that decision, including synthetic-only data, still applies.
 
 Replace the Free staging database with the smallest paid Render PostgreSQL plan (`0.1c-256mb`, 1 GB storage, PostgreSQL 18).
 

@@ -19,7 +19,7 @@ This checklist covers the remaining manual stories after the stable portfolio re
 
 **Evidence:** screenshots or provider notes with the email address redacted.
 
-**Stop condition:** if the Free plan does not expose a notification or retention setting, record `not available on current plan` and keep staging synthetic-only.
+**Stop condition:** if the current plan does not expose a notification or retention setting, record `not available on current plan` and keep staging synthetic-only.
 
 ## Story B: Run the Synthetic Staging Failure Drill
 
