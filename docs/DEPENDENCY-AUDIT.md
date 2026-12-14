@@ -1,7 +1,6 @@
 # Dependency Audit
 
-**Audit date:** 2026-09-11
-**Branch:** `test-com/development`
+**Audit date:** 2026-12-14
 
 ## Web
 
@@ -11,7 +10,7 @@ Command:
 npm audit --omit=dev --audit-level=high
 ```
 
-Result: **0 production vulnerabilities reported.**
+Result: **0 vulnerabilities reported**, including development dependencies.
 
 ## Mobile
 
@@ -23,9 +22,13 @@ npm audit --omit=dev --audit-level=high
 Pop-Location
 ```
 
-Result: **15 transitive vulnerabilities reported: 5 high and 10 moderate.** Findings are rooted in the Expo SDK 57 / Metro toolchain, including `image-size`, `js-yaml`, and `uuid` dependency paths.
+Result: **0 vulnerabilities reported**, down from 7 (2 critical, 1 high, 4 moderate) before this update. The earlier `image-size`, `js-yaml`, and `uuid` findings are no longer reported.
 
-The automated force fix proposes installing Expo 46, which is a breaking downgrade from the supported Expo SDK 57 development-client setup. Do not run `npm audit fix --force`. This finding remains an explicit release exception until Expo publishes a compatible dependency resolution or the mobile SDK is intentionally upgraded as a coordinated change.
+- `npm audit fix` updated `cross-spawn`, `shell-quote`, `terser`, and `ws` within their allowed ranges.
+- `@expo/fingerprint` depends on a vulnerable `minimatch` 10 with no patched 10.x release. `mobile/package.json` overrides it to 11, which Expo's own CLI already uses. The fingerprint output was identical before and after. Remove the override once Expo ships a fixed version.
+- The app stays on Expo SDK 57. Do not run `npm audit fix --force`: it proposes Expo 52, a breaking downgrade.
+
+These packages are build tools. This was checked with Expo Doctor, typecheck, and exports, not with a new EAS build.
 
 ## Python
 
@@ -40,6 +43,7 @@ Result: **No known vulnerabilities found.**
 ## Release Decision
 
 - Web: clean for the audited production dependency set.
-- Mobile: high/moderate transitive findings remain; no force downgrade is approved.
+- Mobile: clean; no force downgrade is approved.
 - Python: no known vulnerabilities reported by `pip-audit`.
-- CI now reruns the web and Python audits on every push and pull request.
+- CI reruns the web, mobile, and Python audits on every push and pull request.
+- Dependabot proposes weekly updates. Expo-managed packages are excluded and updated with `npx expo install --fix`.

@@ -76,7 +76,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 - Mobile: Android staging APK build finished on 2026-09-12; physical Android validation is deferred because no Android device/account is currently available.
 - Database: fresh Alembic baseline migration passing.
 - Operations: SQLite backup/restore smoke test passing; PostgreSQL backup/restore rehearsal runbook published.
-- Dependencies: web and Python production audits report no known vulnerabilities; mobile transitive findings are documented without an Expo-breaking force downgrade.
+- Dependencies: web, mobile, and Python audits report no known vulnerabilities as of 2026-12-14, with mobile still on Expo SDK 57.
 
 ## What Is Working
 
@@ -132,7 +132,6 @@ npm run e2e:staging
 - Monitoring decision: Render + GitHub Actions, one API instance, 7-day retention, no request bodies, owner-private-email alerts; see [OPERATIONS-INPUTS.md](OPERATIONS-INPUTS.md).
 - Render runs one API instance (dashboard, 2026-12-14). Process-local rate limiting is sufficient only while that remains true.
 - Deployment observability and alerting integration.
-- Mobile dependency audit review without downgrading Expo SDK 57.
 - Broader real-device regression testing beyond the completed iOS staging acceptance pass.
 - Account-level export and deletion workflow is implemented and covered by local and hosted E2E.
 - Owner review and publication of privacy, terms, retention, and support drafts.
