@@ -9,7 +9,7 @@
 
 **Owner:** Product owner + technical lead
 **Priority:** Critical
-**Status:** In progress: paid Render PostgreSQL selected 2026-12-14; provisioning and recovery evidence pending
+**Status:** In progress: recovery rehearsed, RPO/RTO and procedure approved 2026-12-14; backup checksum recorded; two-factor sign-in on Render and final verification pending
 
 **Story**
 
@@ -35,7 +35,7 @@ The release decision is written down and a reviewer can identify exactly what ha
 
 **Decision record**
 
-See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner chose a paid Render PostgreSQL instance after the Free database became unavailable. Staging remains synthetic-only until the new database, its recovery window, RPO, and RTO are verified and recorded.
+See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner chose a paid Render PostgreSQL instance after the Free database became unavailable. Staging remains synthetic-only until every real-data gate is complete.
 
 ## Story 2: Configure Monitoring and Alert Ownership
 
@@ -122,6 +122,7 @@ As a user, I need to understand who operates the service, what data is stored, h
 - Add jurisdiction and governing-law decisions where required.
 - Set exact application, backup, log, and error-tracking retention periods.
 - Document export and account deletion timing, including backup implications.
+- Resolve the known gap that account deletion leaves the user's email and password hash in place.
 - Document hosting/subprocessors required for the intended audience.
 - Publish or link the reviewed policies from the web Settings surface and release documentation.
 - Do not permit real financial data until owner review is complete.

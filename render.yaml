@@ -34,3 +34,5 @@ databases:
     # Set explicitly because Render's default is larger. Storage can grow but not shrink.
     diskSizeGB: 1
     postgresMajorVersion: "18"
+    # No outside connections. Services in the same region connect internally.
+    ipAllowList: []
