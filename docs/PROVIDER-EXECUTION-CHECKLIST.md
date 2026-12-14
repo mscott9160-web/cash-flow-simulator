@@ -6,16 +6,23 @@ This checklist covers the remaining manual stories after the stable portfolio re
 
 **Goal:** route staging alerts to the owner's private email.
 
-1. Sign in to Render.
-2. Open `cash-flow-simulator-staging-api`.
-3. Open service settings, notifications, or alerting.
-4. Enable notifications for deploy failure, service failure, repeated 5xx responses, and readiness failure if available.
-5. Set the notification destination to the owner's private email.
-6. Open `cash-flow-simulator-staging-db`.
-7. Enable database availability, backup, and recovery notifications if the current plan exposes them.
-8. Set the same owner email destination.
-9. Confirm that request bodies, passwords, bearer tokens, database URLs, and financial payloads are not included in logs or provider captures.
-10. Record the configured retention as 7 days where the provider permits it.
+**Render**
+
+1. Open **Integrations > Notifications** from the workspace home.
+2. Set **Notification Destination** to email.
+3. Set **Default Service Notifications** to **Only failure notifications**.
+4. Confirm that `cash-flow-simulator-staging-api` and `cash-flow-simulator-staging-web` use the workspace default under **Settings > Notifications**.
+
+5. Confirm that recent API logs contain no request bodies, passwords, bearer tokens, database URLs, or financial amounts.
+
+Render sends recovery notices only to Slack, so recovery emails come from GitHub.
+
+**GitHub**
+
+1. Open **Settings > Notifications** for the owner's account and confirm the default email is one that is read daily.
+2. Under **Participating, @mentions and custom**, turn on **Email**.
+3. Run the Staging Health workflow with **test_alert** selected, and confirm the email arrives.
+4. Run it again without **test_alert**, and confirm the closing email arrives.
 
 **Evidence:** screenshots or provider notes with the email address redacted.
 
