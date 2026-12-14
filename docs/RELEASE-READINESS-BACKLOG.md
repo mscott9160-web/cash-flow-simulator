@@ -9,7 +9,7 @@
 
 **Owner:** Product owner + technical lead
 **Priority:** Critical
-**Status:** Decided: synthetic-only until managed recovery is approved
+**Status:** In progress: paid Render PostgreSQL selected 2026-12-14; provisioning and recovery evidence pending
 
 **Story**
 
@@ -35,7 +35,7 @@ The release decision is written down and a reviewer can identify exactly what ha
 
 **Decision record**
 
-See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). The current Render staging environment remains synthetic-only because managed backup/PITR capability is not verified on the current Free plan.
+See [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md). On 2026-12-14 the owner chose a paid Render PostgreSQL instance after the Free database became unavailable. Staging remains synthetic-only until the new database, its recovery window, RPO, and RTO are verified and recorded.
 
 ## Story 2: Configure Monitoring and Alert Ownership
 

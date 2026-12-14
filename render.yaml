@@ -29,4 +29,8 @@ databases:
   - name: cash-flow-simulator-staging-db
     databaseName: cashflow_staging
     user: cashflow_staging
-    plan: free
+    # Smallest paid plan: never expires and includes point-in-time recovery.
+    plan: 0.1c-256mb
+    # Set explicitly because Render's default is larger. Storage can grow but not shrink.
+    diskSizeGB: 1
+    postgresMajorVersion: "18"

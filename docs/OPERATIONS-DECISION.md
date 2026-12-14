@@ -1,5 +1,34 @@
 # Operations Decision Record
 
+## Update 2026-12-14: Paid Staging Database
+
+**Decision owner:** MScott
+**Status:** Selected; not yet provisioned or verified
+**Supersedes:** the Free-plan database choice in the 2026-09-13 decision below. Every other part of that decision, including synthetic-only data, still applies.
+
+Replace the Free staging database with the smallest paid Render PostgreSQL plan (`0.1c-256mb`, 1 GB storage, PostgreSQL 18).
+
+**Why**
+
+- The staging database is unavailable. The scheduled health check last passed on 2026-09-24 at 01:33 UTC and first failed at [06:59 UTC](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/35967202211).
+- On 2026-12-14, `/health` returned 200, `/ready` returned 503, registration returned 500, and the hosted E2E failed at registration.
+- The likely cause is Render's 30-day Free database expiry. The staging Blueprint was committed on 2026-08-24. This has not been confirmed in the Render dashboard.
+- Render deletes expired Free databases after a 14-day grace period, so the previous synthetic data is presumed lost.
+
+**Published Render terms, checked 2026-12-14**
+
+- Price: $6/month plus $0.30/GB-month of storage ([pricing](https://render.com/pricing)).
+- Point-in-time recovery window: 3 days on a Hobby workspace, 7 days on Pro or higher ([backups](https://render.com/docs/postgresql-backups)).
+- Logical backups are kept for 7 days after creation.
+
+**To record after provisioning**
+
+- Workspace plan and actual recovery window.
+- Region, database version, and access owners.
+- RPO and RTO, measured by a recovery rehearsal rather than taken from published terms.
+
+## Original Decision (2026-09-13)
+
 **Decision date:** 2026-09-13
 **Decision owner:** MScott
 **Applies to:** Stable portfolio release and synthetic Render staging
