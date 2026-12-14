@@ -1,7 +1,7 @@
 # Privacy Notice Draft
 
 **Status:** Owner review required before invited real-data testing.
-**Last updated:** 2026-09-11
+**Last updated:** 2026-12-14
 
 Cashflow Simulator is a planning tool. It accepts the income, bills, balances, dates, and scheduling assumptions that a user chooses to enter. It does not connect to a bank, import transactions, move money, or execute payments.
 
@@ -9,7 +9,7 @@ Cashflow Simulator is a planning tool. It accepts the income, bills, balances, d
 
 For an authenticated account, the service stores the email address, a password hash, account starting point, saved income and bill rules, enabled or paused state, and hypothetical bill-date overrides. Passwords are not stored in plaintext. Account export contains the account's saved planning data and does not contain password hashes or access tokens.
 
-The local demo uses synthetic data in the browser and does not create an account or send demo data to the API.
+**Try with sample data** creates a temporary, anonymous copy of a made-up plan on the service. It stores no email address or password. Each copy, including any changes made to it, is deleted about 24 hours after it is created, or sooner if the service reaches its limit of sample copies.
 
 ## How We Use It
 

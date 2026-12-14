@@ -16,11 +16,13 @@ import {
   login,
   register,
   setItemEnabled,
+  startDemo,
   updateBill,
   updateIncome,
 } from "./api";
 import type { RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
+import { endSession, getSession, rememberAccount, startSession } from "./session";
 import "./App.css";
 
 type View = "Projection" | "Income" | "Bills" | "Assumptions" | "Settings";
@@ -30,8 +32,16 @@ function relativeDate(daysFromToday: number) {
   const date = new Date();
   date.setHours(12, 0, 0, 0);
   date.setDate(date.getDate() + daysFromToday);
-  return date.toISOString().slice(0, 10);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("-");
 }
+async function openDemo() {
+  const result = await startDemo(relativeDate(0));
+  startSession(result.access_token, result.account_id ?? null, true);
+  return result;
+}
+
 const demoDate = relativeDate;
 const sampleDays: ProjectedDay[] = [
   { date: demoDate(0), opening_balance: "1860", closing_balance: "1860", events: [] },
@@ -223,11 +233,23 @@ function AuthScreen({
         mode === "login"
           ? await login(normalizedEmail, password)
           : await register(normalizedEmail, password);
-      localStorage.setItem("cashflow-access-token", result.access_token);
-      if (result.account_id) localStorage.setItem("cashflow-account-id", String(result.account_id));
+      startSession(result.access_token, result.account_id ?? null);
       onAuthenticated(result.access_token, result.account_id);
     } catch (authError) {
       setError(authError instanceof Error ? authError.message : "Could not authenticate.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleDemo() {
+    setError("");
+    setLoading(true);
+    try {
+      const result = await openDemo();
+      onAuthenticated(result.access_token, result.account_id);
+    } catch (demoError) {
+      setError(demoError instanceof Error ? demoError.message : "Could not open the sample.");
     } finally {
       setLoading(false);
     }
@@ -330,14 +352,12 @@ function AuthScreen({
                 : "Create my workspace →"}
           </button>
         </form>
-        <p className="auth-footnote">
-          Your projection stays tied to your account and is never sent anonymously.
-        </p>
-        <button className="demo-button" type="button" onClick={() => onAuthenticated("demo-local")}>
-          Explore demo projection
+        <p className="auth-footnote">Your projection stays private to your account.</p>
+        <button className="demo-button" type="button" onClick={handleDemo} disabled={loading}>
+          Try with sample data
         </button>
         <p className="demo-note">
-          Synthetic demo data only. It never creates an account or uses your data.
+          No sign-up needed. You get your own copy of a made-up plan, deleted after 24 hours.
         </p>
       </section>
     </main>
@@ -442,15 +462,14 @@ function SettingsPanel({
 }
 
 function App() {
-  const [token, setToken] = useState(() => localStorage.getItem("cashflow-access-token") ?? "");
+  const [token, setToken] = useState(() => getSession().token);
+  const [isDemo, setIsDemo] = useState(() => getSession().isDemo);
   const [activeView, setActiveView] = useState<View>("Projection");
   const [days, setDays] = useState(sampleDays);
   const [items, setItems] = useState<SavedItem[]>([]);
   const [optimization, setOptimization] = useState<Optimization | null>(null);
   const [overrides, setOverrides] = useState<Override[]>([]);
-  const [accountId, setAccountId] = useState<number | null>(() =>
-    token ? Number(localStorage.getItem("cashflow-account-id")) || null : null,
-  );
+  const [accountId, setAccountId] = useState(() => getSession().accountId);
   const [showAllDays, setShowAllDays] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
@@ -472,12 +491,16 @@ function App() {
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
 
-  function endSession() {
-    localStorage.removeItem("cashflow-access-token");
-    localStorage.removeItem("cashflow-account-id");
-    // Reloading drops all of this user's on-screen data and any request still in flight,
-    // so nothing can reach the next person to sign in on this tab.
-    window.location.reload();
+  async function handleRestartDemo() {
+    setLoading(true);
+    setError("");
+    try {
+      await openDemo();
+      window.location.reload();
+    } catch (demoError) {
+      setError(demoError instanceof Error ? demoError.message : "Could not start over.");
+      setLoading(false);
+    }
   }
 
   const refreshAccount = useCallback(async (id: number) => {
@@ -508,8 +531,14 @@ function App() {
         setNotice("Synced from your account");
         setError("");
       })
-      .catch(() => setError("The saved projection could not be loaded."));
-  }, [accountId, refreshAccount]);
+      .catch(() =>
+        setError(
+          isDemo
+            ? "Your sample plan could not be loaded. If it has expired, choose Start over."
+            : "The saved projection could not be loaded.",
+        ),
+      );
+  }, [accountId, isDemo, refreshAccount]);
 
   const lowest = days.reduce(
     (current, day) => Math.min(current, amount(day.closing_balance)),
@@ -653,7 +682,7 @@ function App() {
     setError("");
     setNotice("Deleting your account...");
     try {
-      if (token !== "demo-local") await deleteAccount();
+      await deleteAccount();
       endSession();
     } catch (deleteError) {
       setError(
@@ -674,7 +703,7 @@ function App() {
         const created = await createAccount(form.balance || "0", form.date);
         id = created.id;
         setAccountId(id);
-        localStorage.setItem("cashflow-account-id", String(id));
+        rememberAccount(id);
       }
       if (editingItem) {
         if (editingItem.kind === "income")
@@ -741,7 +770,8 @@ function App() {
         onAuthenticated={(newToken, newAccountId) => {
           setToken(newToken);
           setAccountId(newAccountId ?? null);
-          setNotice(newToken === "demo-local" ? "Demo data" : "Sample projection");
+          setIsDemo(getSession().isDemo);
+          setNotice("Sample projection");
         }}
       />
     );
@@ -836,28 +866,28 @@ function App() {
             {error}
             <button
               className="retry-button"
-              onClick={() => accountId && refreshAccount(accountId)}
+              onClick={() =>
+                accountId &&
+                refreshAccount(accountId)
+                  .then(() => setError(""))
+                  .catch(() => undefined)
+              }
               disabled={loading}
             >
               {loading ? "Retrying..." : "Retry loading account data"}
             </button>
           </div>
         )}
-        {token === "demo-local" && (
+        {isDemo && (
           <div className="notice">
-            Demo data: synthetic dates and transactions, stored only in this browser.{" "}
+            Sample data: this income and these bills are made up. Your copy is deleted after 24
+            hours.{" "}
             <button
-              className="text-button"
-              onClick={() => {
-                setToken("");
-                setAccountId(null);
-                setDays([]);
-                setItems([]);
-                setOptimization(null);
-                setNotice("");
-              }}
+              className="text-button demo-restart"
+              onClick={handleRestartDemo}
+              disabled={loading}
             >
-              Reset demo
+              Start over
             </button>
           </div>
         )}
@@ -881,6 +911,12 @@ function App() {
           />
         ) : activeView === "Assumptions" ? (
           <AssumptionsPanel />
+        ) : accountId && !optimization ? (
+          !error && (
+            <p className="empty-state" role="status">
+              Loading your plan…
+            </p>
+          )
         ) : (
           <>
             {activeView === "Projection" && (
@@ -1145,7 +1181,9 @@ function App() {
                       {loading
                         ? "Updating projection and advisory…"
                         : accountId
-                          ? "Advisory only. No changes have been applied."
+                          ? appliedOverride
+                            ? "Advisory only. No real payment has been changed."
+                            : "Advisory only. No changes have been applied."
                           : "Sample projection fallback"}
                     </p>
                   </aside>

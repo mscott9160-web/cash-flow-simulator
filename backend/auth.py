@@ -72,7 +72,8 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    return password_context.verify(password, password_hash)
+    # Sample-data users have no password, so nobody can sign in to one.
+    return bool(password_hash) and password_context.verify(password, password_hash)
 
 
 def create_access_token(user_id: int, secret: str) -> str:

@@ -1,0 +1,118 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const password = "correct-horse-battery-staple";
+
+test("a visitor can explore, fix, and reset the sample plan without an account", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try with sample data" }).click();
+
+  const apply = page.getByRole("button", { name: "Apply recommendation" }).first();
+  const undo = page.getByRole("button", { name: "Undo change" }).first();
+  const applied = page.getByText(/Applied as a hypothetical schedule change for Car insurance/);
+  const lowest = page.locator(".metric-card", { hasText: "Lowest projected" });
+
+  await expect(
+    page.getByText("Sample data: this income and these bills are made up."),
+  ).toBeVisible();
+  await expect(lowest).toContainText(/\d negative days/);
+  await apply.click();
+  await expect(applied).toBeVisible();
+  await expect(lowest).toContainText("No negative days");
+
+  // The copy survives a reload, and undo restores the problem.
+  await page.reload();
+  await expect(applied).toBeVisible();
+  await undo.click();
+  await expect(lowest).toContainText(/\d negative days/);
+
+  // Starting over replaces a changed plan with a fresh one.
+  await apply.click();
+  await expect(applied).toBeVisible();
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(lowest).toContainText(/\d negative days/);
+  await expect(applied).toBeHidden();
+
+  // Leaving the sample must not mark the next visitor's workspace as sample data.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("cashflow-demo"))).toBeNull();
+});
+
+async function register(page: Page, email: string) {
+  await page.getByRole("tab", { name: "Create account" }).click();
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /Create my workspace/ }).click();
+  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+}
+
+async function deleteAccount(page: Page) {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+}
+
+test("the sample and a real account never mix across tabs", async ({ page, context }) => {
+  const email = `e2e-${crypto.randomUUID()}@example.com`;
+  const banner = (tab: Page) => tab.getByText("Sample data:");
+  const other = await context.newPage();
+  await page.goto("/");
+  await other.goto("/");
+
+  // Registering while the sample is open elsewhere: both tabs end up on the real account.
+  await other.getByRole("button", { name: "Try with sample data" }).click();
+  await expect(banner(other)).toBeVisible();
+  await register(page, email);
+  await expect(banner(page)).toHaveCount(0);
+  await expect(banner(other)).toHaveCount(0);
+
+  // Signing out in one tab signs out the other.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out" }).first().click();
+  await expect(other.getByRole("button", { name: "Try with sample data" })).toBeVisible();
+
+  // A tab that has not noticed a change yet still acts only on its own session.
+  await other.getByRole("button", { name: "Try with sample data" }).click();
+  await expect(banner(other)).toBeVisible();
+  const sampleToken = await other.evaluate(() => localStorage.getItem("cashflow-access-token"));
+  await other.evaluate(() => localStorage.setItem("cashflow-access-token", "another-tab"));
+  const request = other.waitForRequest(
+    (candidate) => candidate.method() === "DELETE" && candidate.url().endsWith("/users/me"),
+  );
+  await other.getByRole("button", { name: "Settings", exact: true }).click();
+  other.once("dialog", (dialog) => void dialog.accept());
+  await other.getByRole("button", { name: "Delete account" }).click();
+  expect(await (await request).headerValue("authorization")).toBe(`Bearer ${sampleToken}`);
+  await expect(other.getByText(/could not be loaded/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("cashflow-access-token"))).toBe(
+    "another-tab",
+  );
+  await page.evaluate(() => localStorage.clear());
+
+  // The real account survived all of it.
+  await page.reload();
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
+  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await deleteAccount(page);
+});
+
+test.describe("far ahead of UTC", () => {
+  test.use({ timezoneId: "Pacific/Kiritimati" });
+
+  test("the sample plan starts on the visitor's own date", async ({ page }) => {
+    await page.goto("/");
+    const request = page.waitForRequest("**/api/v1/auth/demo");
+    await page.getByRole("button", { name: "Try with sample data" }).click();
+    const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+    expect((await request).postDataJSON()).toEqual({ as_of: today });
+    await expect(page.getByText(/3 negative days/).first()).toBeVisible();
+  });
+});
