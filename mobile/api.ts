@@ -14,7 +14,7 @@ export type ProjectedDay = {
   closing_balance: string;
 };
 export type RecurrenceKind = "ONCE" | "WEEKLY" | "BIWEEKLY" | "SEMI_MONTHLY" | "MONTHLY";
-export type AuthResponse = { access_token: string; token_type: string };
+export type AuthResponse = { access_token: string; token_type: string; account_id?: number };
 export type OptimizationMove = { bill_name: string; original_date: string; new_date: string };
 export type Optimization = {
   moves: OptimizationMove[];
@@ -87,12 +87,19 @@ export async function signIn(email: string, password: string, mode: "login" | "r
   });
   const auth = (await response.json()) as AuthResponse;
   await SecureStore.setItemAsync(TOKEN_KEY, auth.access_token);
+  if (auth.account_id) await SecureStore.setItemAsync(ACCOUNT_KEY, String(auth.account_id));
+  else await SecureStore.deleteItemAsync(ACCOUNT_KEY);
 }
 
 export async function restoreSession() {
   const token = await SecureStore.getItemAsync(TOKEN_KEY);
   const accountId = await SecureStore.getItemAsync(ACCOUNT_KEY);
   return token ? { token, accountId: accountId ? Number(accountId) : null } : null;
+}
+
+// Guards against a slow response for one user landing after another has signed in.
+export async function isActiveSession(token: string) {
+  return (await SecureStore.getItemAsync(TOKEN_KEY)) === token;
 }
 
 export async function signOut() {
@@ -107,7 +114,7 @@ export async function createAccount(token: string, startingBalance: string, asOf
     token,
   );
   const account = (await response.json()) as { id: number };
-  await SecureStore.setItemAsync(ACCOUNT_KEY, String(account.id));
+  if (await isActiveSession(token)) await SecureStore.setItemAsync(ACCOUNT_KEY, String(account.id));
   return account.id;
 }
 
@@ -271,7 +278,10 @@ export async function exportAccount(token: string, accountId: number) {
   return (await response.json()) as AccountExport;
 }
 
-export async function deleteAccount(token: string, accountId: number) {
-  await request(`/api/v1/accounts/${accountId}`, { method: "DELETE" }, token);
+/** Returns false if this session had already ended on the device. */
+export async function deleteAccount(token: string) {
+  await request("/api/v1/users/me", { method: "DELETE" }, token);
+  if (!(await isActiveSession(token))) return false;
   await signOut();
+  return true;
 }

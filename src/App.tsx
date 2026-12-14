@@ -472,12 +472,12 @@ function App() {
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
 
-  function handleLogout() {
+  function endSession() {
     localStorage.removeItem("cashflow-access-token");
     localStorage.removeItem("cashflow-account-id");
-    setToken("");
-    setAccountId(null);
-    setActiveView("Projection");
+    // Reloading drops all of this user's on-screen data and any request still in flight,
+    // so nothing can reach the next person to sign in on this tab.
+    window.location.reload();
   }
 
   const refreshAccount = useCallback(async (id: number) => {
@@ -647,25 +647,14 @@ function App() {
   }
 
   async function handleDeleteAccount() {
-    if (
-      !accountId ||
-      !window.confirm("Delete your account and all saved cash-flow data? This cannot be undone.")
-    )
+    if (!window.confirm("Delete your account and all saved cash-flow data? This cannot be undone."))
       return;
     setLoading(true);
     setError("");
     setNotice("Deleting your account...");
     try {
-      await deleteAccount(accountId);
-      localStorage.removeItem("cashflow-access-token");
-      localStorage.removeItem("cashflow-account-id");
-      setToken("");
-      setAccountId(null);
-      setDays([]);
-      setItems([]);
-      setOptimization(null);
-      setOverrides([]);
-      setNotice("");
+      if (token !== "demo-local") await deleteAccount();
+      endSession();
     } catch (deleteError) {
       setError(
         deleteError instanceof Error ? deleteError.message : "Could not delete your account.",
@@ -776,7 +765,7 @@ function App() {
           ))}
         </nav>
         {accountId && (
-          <button className="profile" onClick={handleLogout} aria-label="Sign out">
+          <button className="profile" onClick={endSession} aria-label="Sign out">
             Sign out <span>↗</span>
           </button>
         )}
@@ -887,7 +876,7 @@ function App() {
           <SettingsPanel
             onExport={handleExport}
             onDelete={handleDeleteAccount}
-            onLogout={handleLogout}
+            onLogout={endSession}
             loading={loading}
           />
         ) : activeView === "Assumptions" ? (

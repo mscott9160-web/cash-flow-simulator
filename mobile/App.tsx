@@ -24,6 +24,7 @@ import {
   createAccount,
   createOverride,
   deleteAccount,
+  isActiveSession,
   deleteItem,
   deleteOverride,
   exportAccount,
@@ -161,12 +162,14 @@ export default function App() {
           getIncomes(token, accountId),
           getBills(token, accountId),
         ]);
+      if (!(await isActiveSession(token))) return;
       setProjection(nextProjection);
       setOptimization(nextOptimization);
       setOverrides(nextOverrides);
       setIncomes(nextIncomes);
       setBills(nextBills);
     } catch (caught) {
+      if (!(await isActiveSession(token))) return;
       setError(caught instanceof Error ? caught.message : "Could not load your plan");
     } finally {
       setLoading(false);
@@ -187,7 +190,11 @@ export default function App() {
     return (
       <AccountSetup
         token={session.token}
-        onCreated={(id) => setSession({ ...session, accountId: id })}
+        onCreated={(id) =>
+          setSession((current) =>
+            current?.token === session.token ? { ...current, accountId: id } : current,
+          )
+        }
         onLogout={logout}
       />
     );
@@ -315,7 +322,36 @@ function AccountSetup({
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => confirmDeleteAccount(token, onLogout)}
+        disabled={busy}
+        style={accountActionStyles.deleteAction}
+      >
+        <Text style={itemStyles.deleteText}>Delete account</Text>
+      </Pressable>
     </Screen>
+  );
+}
+
+function confirmDeleteAccount(token: string, onDeleted: () => void) {
+  async function remove() {
+    try {
+      if (await deleteAccount(token)) onDeleted();
+    } catch (caught) {
+      Alert.alert(
+        "Delete failed",
+        caught instanceof Error ? caught.message : "Could not delete your account.",
+      );
+    }
+  }
+  Alert.alert(
+    "Delete account?",
+    "This permanently removes your account and all saved cash-flow data.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete account", style: "destructive", onPress: () => void remove() },
+    ],
   );
 }
 
@@ -382,27 +418,6 @@ function TabbedDashboard({
       Alert.alert(
         "Export failed",
         caught instanceof Error ? caught.message : "Could not export your account.",
-      );
-    }
-  }
-  function handleDelete() {
-    Alert.alert(
-      "Delete account?",
-      "This permanently removes your account and all saved cash-flow data.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete account", style: "destructive", onPress: () => void confirmDelete() },
-      ],
-    );
-  }
-  async function confirmDelete() {
-    try {
-      await deleteAccount(token, accountId);
-      onLogout();
-    } catch (caught) {
-      Alert.alert(
-        "Delete failed",
-        caught instanceof Error ? caught.message : "Could not delete your account.",
       );
     }
   }
@@ -487,7 +502,7 @@ function TabbedDashboard({
         visible={showSettings}
         onClose={() => setShowSettings(false)}
         onExport={handleExport}
-        onDelete={handleDelete}
+        onDelete={() => confirmDeleteAccount(token, onLogout)}
         onLogout={onLogout}
       />
     </Screen>

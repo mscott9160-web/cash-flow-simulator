@@ -126,16 +126,15 @@ class ScenarioStore:
             row = connection.execute(text(query), params).mappings().first()
         return None if row is None else Account(Decimal(row["starting_balance"]), date.fromisoformat(row["as_of"]))
 
-    def delete_user_owning_account(self, account_id: int, user_id: int) -> bool:
-        """Delete the login and everything it owns, including accounts the client no longer tracks."""
-        params = {"account_id": account_id, "user_id": user_id}
+    def latest_account_id(self, user_id: int) -> int | None:
         with self._connect() as connection:
-            owned = connection.execute(text("SELECT 1 FROM accounts WHERE id = :account_id AND user_id = :user_id"), params).first()
-            if owned is None:
-                return False
-            connection.execute(text("DELETE FROM accounts WHERE user_id = :user_id"), params)
-            connection.execute(text("DELETE FROM users WHERE id = :user_id"), params)
-            return True
+            return connection.execute(text("SELECT MAX(id) FROM accounts WHERE user_id = :user_id"), {"user_id": user_id}).scalar_one()
+
+    def delete_user(self, user_id: int) -> None:
+        """Delete the login and everything it owns, including accounts the client no longer tracks."""
+        with self._connect() as connection:
+            connection.execute(text("DELETE FROM accounts WHERE user_id = :user_id"), {"user_id": user_id})
+            connection.execute(text("DELETE FROM users WHERE id = :user_id"), {"user_id": user_id})
 
     def create_income(self, account_id: int, income: IncomeSource, enabled: bool = True) -> int:
         return self._create_item(account_id, "income", income.name, income.amount, income.variance_pct, income.recurrence, None, enabled)
