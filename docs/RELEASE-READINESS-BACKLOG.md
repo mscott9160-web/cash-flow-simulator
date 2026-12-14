@@ -73,7 +73,7 @@ A service failure produces an actionable alert with an owner and a runbook link.
 
 **Selected posture**
 
-Render plus GitHub Actions, one API instance, seven-day retention, no request-body capture, and owner-private-email alerting. Complete the Render notification settings and synthetic failure drill before real-data use.
+Render plus GitHub Actions, one API instance, seven-day retention, no request-body capture, and owner-private-email alerting. The notification settings and failure drill were completed on 2026-12-14.
 
 ## Story 3: Run the Synthetic Staging Failure Drill
 
