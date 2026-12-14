@@ -67,17 +67,17 @@ Passed. Render's point-in-time recovery created a separate database, `cash-flow-
 
 - Time to an available database: under 5 minutes.
 - Time to verified data: 10 minutes 21 seconds, including manual steps.
-- Recovery point: the test shows changes on either side of the restore point were separated correctly, with about two minutes between them. Render does not allow restoring to a time within the last 10 minutes.
+- Recovery point: changes saved about two minutes before the restore point were kept, and changes made about two minutes after it were excluded. Render does not allow restoring to a time within the last 10 minutes.
 
 **Limits of this result**
 
-- The database was about 30 minutes old and nearly empty. Larger databases may take longer.
+- The database was about 17 minutes old at the restore point and nearly empty. Larger databases may take longer.
 - Pointing the hosted API at a restored database was not rehearsed, so the measured time excludes that step.
 - Recovery is possible only for the last 3 days on the Hobby plan.
 
 **Still to do**
 
-- Owner approval of RPO and RTO targets, and a record of who has recovery access.
+- Owner approval of RPO and RTO targets and of the [restore and rollback procedure](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery), and a record of who has recovery access.
 - Delete the temporary recovery copy.
 - Decide whether to restrict database network access. On 2026-12-14 the dashboard showed a rule allowing any IP address (`0.0.0.0/0`); credentials are still required.
 

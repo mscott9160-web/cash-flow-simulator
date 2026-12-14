@@ -9,7 +9,7 @@
 
 **Owner:** Product owner + technical lead
 **Priority:** Critical
-**Status:** In progress: paid Render PostgreSQL provisioned 2026-12-14; recovery rehearsal passed; RPO/RTO approval and cleanup pending
+**Status:** In progress: paid Render PostgreSQL provisioned 2026-12-14; recovery rehearsal passed; RPO/RTO and restore procedure approval, access owners, network access, and cleanup pending
 
 **Story**
 
