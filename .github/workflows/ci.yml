@@ -50,6 +50,8 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - name: Install mobile dependencies
         run: npm ci
+      - name: Audit mobile production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Check mobile formatting
         run: npm run format:check
       - name: Typecheck mobile
