@@ -17,7 +17,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 **Latest development commit:** `682596c`
 **Stable portfolio commit:** `e0b59db`
 
-**Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until Story 1's recovery rehearsal is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
+**Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete, including Story 1's recovery rehearsal with recorded RPO and RTO; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
 ## Delivery Board
 
@@ -28,7 +28,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 | 3. Web product workflow | Complete | Login, setup, projection, item CRUD, pause/resume, optimizer, Apply/Undo |
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
 | 5. Automated quality gates | Complete | Backend tests, Playwright E2E, web lint/build, mobile typecheck/Expo Doctor/export |
-| 6. Production persistence | Decided for current audience | PostgreSQL 18 backup/restore rehearsal passed locally; staging remains synthetic-only until Render-managed backup/PITR is approved |
+| 6. Production persistence | Decided for current audience | PostgreSQL 18 backup/restore rehearsal passed locally; staging moved to paid Render PostgreSQL on 2026-12-14 and remains synthetic-only until every real-data gate is complete |
 | 7. Production operations | Decided for current audience | Render + GitHub Actions monitoring, one API instance, 7-day redacted retention, owner-email alerting, auth rate limiting, and scheduled health checks; provider drill remains |
 | 8. Public release | Deferred | App Store/TestFlight metadata, public demo decision, and provider-level production controls |
 

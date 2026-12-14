@@ -42,7 +42,7 @@ Replace the Free staging database with the smallest paid Render PostgreSQL plan 
 
 The hosted E2E also passed, covering registration, projection, optimizer Apply/Undo, export, and account deletion.
 
-The dashboard showed both services on `6d7886e`. The served web assets match a local build of that commit. GitHub's deployment records label both deploys `682596c`, and the API's commit could not be confirmed from outside Render.
+The dashboard showed both services on `6d7886e`. The served web assets match a local build of that commit. GitHub's deployment records label all three service deploys (two API, one web) `682596c`, and the API's commit could not be confirmed from outside Render.
 
 These times describe replacing a lost database with an empty one. They are not an RTO for recovering data.
 
@@ -50,7 +50,7 @@ These times describe replacing a lost database with an empty one. They are not a
 
 - Confirm point-in-time recovery has finished initializing.
 - Rehearse a recovery with synthetic data, then record RPO, RTO, and access owners.
-- Decide whether to restrict database network access. It currently allows connections from any IP address, with credentials.
+- Decide whether to restrict database network access. On 2026-12-14 the dashboard showed a rule allowing any IP address (`0.0.0.0/0`); credentials are still required.
 
 ## Original Decision (2026-09-13)
 
