@@ -160,10 +160,10 @@ GitHub Actions also runs a scheduled staging smoke check every 30 minutes for th
 
 The locked hosting decision is represented by [render.yaml](render.yaml). It defines separate staging services for the Dockerized FastAPI API, a Render static web service for the Vite site, and PostgreSQL. It contains no credentials or committed secrets.
 
-1. Create or select the Render team that owns staging, then choose **New > Blueprint** and connect this repository on the `test-com/development` branch.
+1. Create or select the Render team that owns staging, then choose **New > Blueprint** and connect this repository on the `master` branch. Applying it starts billing: the staging database uses a paid plan, and the API service sets no `plan`, so Render creates a new one on its paid default and leaves an existing one on its current plan. By default, Render also applies later `render.yaml` changes automatically when they reach the linked branch.
 2. Review the services from `render.yaml` and apply the Blueprint. Render supplies the API `DATABASE_URL` from the staging database and generates `AUTH_SECRET`.
 3. Before inviting testers, confirm the API service has `ENVIRONMENT=staging` and that its health check is `GET /health`.
-4. Rehearse or apply the schema migration against the Render database from a trusted local shell using the database connection string copied from Render:
+4. The API container runs `alembic upgrade head` each time it starts, so a new database is migrated by the first API deploy that uses it. To run a migration by hand instead, use a trusted local shell and the connection string copied from Render:
 
     ```powershell
     $env:DATABASE_URL = 'postgresql+psycopg://<user>:<password>@<host>/<database>'

@@ -17,6 +17,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 **Latest development commit:** `682596c`
 **Stable portfolio commit:** `e0b59db`
 
+**Hosted staging (2026-12-14):** Down. The database has been unavailable since 2026-09-24: `/health` is 200, `/ready` is 503, and the hosted E2E fails at registration. A paid replacement is selected but not yet provisioned; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
+
 ## Delivery Board
 
 | Phase | Status | Evidence |
@@ -94,7 +96,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 ## Next Three Deliverables
 
 1. Keep the stable portfolio deployment available for review and synthetic staging use.
-2. Decide whether to fund Render-managed backup/PITR and configure hosted alert ownership.
+2. Provision and verify the paid Render database, then configure hosted alert ownership. The health check failed from 2026-09-24 to at least 2026-12-14 without the outage being resolved, so alert delivery must be proven.
 3. Complete Android/TestFlight release work only if public or broader internal distribution is desired and the required devices/accounts are available.
 
 ## Staging Preparation Checkpoint
@@ -126,7 +128,7 @@ npm run e2e:staging
 ## Production Readiness Gaps
 
 - Hosted PostgreSQL backup/restore rehearsal passed against a local PostgreSQL 18 restore target; managed backup policy verification remains provider-dependent.
-- Operations decision: current Render Free-plan staging remains synthetic-only; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
+- Operations decision: staging is moving to a paid Render database and remains synthetic-only; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 - Monitoring decision: Render + GitHub Actions, one API instance, 7-day retention, no request bodies, owner-private-email alerts; see [OPERATIONS-INPUTS.md](OPERATIONS-INPUTS.md).
 - Confirm whether Render runs one or multiple API instances; process-local rate limiting is only sufficient for one instance.
 - Deployment observability and alerting integration.
