@@ -3,7 +3,7 @@
 ## Update 2026-12-14: Paid Staging Database
 
 **Decision owner:** MScott
-**Status:** Provisioned; staging restored; recovery rehearsed; RPO and RTO targets awaiting owner approval
+**Status:** Provisioned; staging restored; recovery rehearsed; targets and procedure approved
 **Supersedes:** the Free-plan database choice, and the deferral of paid recovery costs, in the 2026-09-13 decision below. The rest of that decision, including synthetic-only data, still applies.
 
 Replace the Free staging database with the smallest paid Render PostgreSQL plan (`0.1c-256mb`, 1 GB storage, PostgreSQL 18).
@@ -75,11 +75,20 @@ Passed. Render's point-in-time recovery created a separate database, `cash-flow-
 - Pointing the hosted API at a restored database was not rehearsed, so the measured time excludes that step.
 - Recovery is possible only for the last 3 days on the Hobby plan.
 
-**Still to do**
+**Approved by the owner, 2026-12-14**
 
-- Owner approval of RPO and RTO targets and of the [restore and rollback procedure](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery), and a record of who has recovery access.
-- Delete the temporary recovery copy.
-- Decide whether to restrict database network access. On 2026-12-14 the dashboard showed a rule allowing any IP address (`0.0.0.0/0`); credentials are still required.
+- **RPO: 15 minutes.** Render cannot restore to a time within the last 10 minutes.
+- **RTO: 1 hour**, measured from starting recovery. Time to notice an outage is not included.
+- **Recovery access:** the owner (MScott) only, with two-factor sign-in on the Render account. The owner has not yet confirmed that two-factor sign-in is enabled.
+- **Procedure:** [Render point-in-time recovery](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery).
+
+**After database loss:** the owner restores a copy from the last 3 days, verifies it, and points the API at it. Anything older than the recovery window cannot be restored this way, so these targets depend on the Story 2 alerts reaching the owner in time.
+
+**Cleanup and access (2026-12-14)**
+
+- The owner reported deleting the temporary recovery copy and removing the `0.0.0.0/0` rule.
+- At 17:18 UTC, after that change, `/health`, `/ready`, and the hosted E2E passed.
+- The synthetic drill account's financial data was deleted. Its login record remains, because account deletion does not currently remove it.
 
 ## Original Decision (2026-09-13)
 

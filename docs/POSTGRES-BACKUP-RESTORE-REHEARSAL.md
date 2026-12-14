@@ -59,13 +59,13 @@ Confirm `/ready`, registration/login, account export, and a representative proje
 
 ## Render point-in-time recovery
 
-**Status:** Draft, awaiting owner approval. Steps 1 to 3 were rehearsed on 2026-12-14; steps 4 to 6 were not. Results are in [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
+**Status:** Approved by the owner on 2026-12-14. Steps 1 to 3 were rehearsed on 2026-12-14; steps 4 to 6 were not. Results are in [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
 The service owner approves every restore, service switch, and database deletion.
 
 1. Record the incident time in UTC and choose a restore point before it. Render requires it to be at least 10 minutes old and within the recovery window.
 2. On the database's **Recovery** page, choose **Restore database**, give the copy a new name, and copy the existing settings. This creates a separate, paid database and leaves the original in place.
-3. Verify the copy before using it: run the API locally against its external URL, entered privately, then check `/ready`, login, an export, and a projection. If external access is blocked, temporarily allow only your own IP address on the copy.
+3. Verify the copy before using it: run the API locally against its external URL, entered privately, then check `/ready`, login, an export, and a projection. The copy inherits the original's network rules, which block external access, so temporarily allow only your own IP address on the copy.
 4. Set the API's `DATABASE_URL` to the copy's internal URL in Render and deploy. Writes made to the original after the restore point will not be in the copy.
 5. Verify `/health`, `/ready`, and the hosted E2E. To roll back, set `DATABASE_URL` to the original database's internal URL and deploy again. Writes made to the copy will not be in the original.
 6. Keep the original until the owner confirms the result. Update `render.yaml` to match the database in use before the next Blueprint sync, because a sync sets `DATABASE_URL` from that file.
