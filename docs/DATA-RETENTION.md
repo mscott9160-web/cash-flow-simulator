@@ -5,7 +5,7 @@
 
 ## Application Data
 
-Active account data is retained while the account exists so the user can reopen and update a projection. Account deletion removes the account, saved income and bills, and hypothetical overrides from the application database.
+Active account data is retained while the account exists so the user can reopen and update a projection. Account deletion removes the login (email address and password hash) and all of the user's saved balances, income, bills, and hypothetical overrides from the application database.
 
 ## Backups and Logs
 

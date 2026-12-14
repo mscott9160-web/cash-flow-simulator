@@ -123,4 +123,9 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   });
   await page.getByRole("button", { name: "Delete account" }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
+  await expect(page.getByText("Invalid email or password")).toBeVisible();
 });
