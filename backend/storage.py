@@ -105,14 +105,15 @@ class ScenarioStore:
         with self._connect() as connection:
             connection.execute(text("SELECT 1")).scalar_one()
 
-    def create_user(self, email: str, password_hash: str) -> int:
+    def create_user(self, email: str, password_hash: str) -> int | None:
+        """Returns None if the email is taken."""
         with self._connect() as connection:
             return self._insert_user(connection, email, password_hash, last_sign_in_at=self._timestamp(datetime.now(timezone.utc)))
 
     @staticmethod
-    def _insert_user(connection: Connection, email: str, password_hash: str, expires_at: str | None = None, last_sign_in_at: str | None = None) -> int:
-        result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at, last_sign_in_at) VALUES (:email, :password_hash, :expires_at, :last_sign_in_at) RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": expires_at, "last_sign_in_at": last_sign_in_at})
-        return int(result.scalar_one())
+    def _insert_user(connection: Connection, email: str, password_hash: str, expires_at: str | None = None, last_sign_in_at: str | None = None) -> int | None:
+        result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at, last_sign_in_at) VALUES (:email, :password_hash, :expires_at, :last_sign_in_at) ON CONFLICT (email) DO NOTHING RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": expires_at, "last_sign_in_at": last_sign_in_at})
+        return result.scalar_one_or_none()
 
     def create_sample_user(self, email: str, expires_at: datetime, account: Account, incomes: list[IncomeSource], bills: list[Bill]) -> tuple[int, int]:
         """Create a temporary user with a complete plan, or nothing at all."""

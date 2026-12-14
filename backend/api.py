@@ -10,7 +10,9 @@ from time import perf_counter
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
@@ -196,6 +198,12 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Cashflow Simulator API", version="0.1.0", lifespan=lifespan)
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_error_response(_: Request, error: RequestValidationError) -> JSONResponse:
+    """Leave out the rejected values: they can be passwords, and values that cannot be encoded would end up in a logged traceback."""
+    return JSONResponse({"detail": [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]}, status_code=422)
+
+
 @app.middleware("http")
 async def request_context_middleware(request, call_next):
     request_id = request.headers.get("X-Request-ID", "").strip() or str(uuid4())
@@ -254,10 +262,9 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
     email = request.email.strip().lower()
     if store.get_user_by_email(email) is not None:
         raise HTTPException(status_code=409, detail="Email is already registered")
-    try:
-        user_id = store.create_user(email, hash_password(request.password))
-    except (sqlite3.IntegrityError, IntegrityError) as error:
-        raise HTTPException(status_code=409, detail="Email is already registered") from error
+    user_id = store.create_user(email, hash_password(request.password))
+    if user_id is None:  # Someone registered it since the check above.
+        raise HTTPException(status_code=409, detail="Email is already registered")
     return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
 
 

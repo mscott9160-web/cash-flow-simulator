@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+import json
 import sqlite3
 
 import pytest
@@ -80,6 +81,22 @@ def test_database_errors_do_not_reveal_user_data(store):
     with pytest.raises(StatementError) as error:
         store.create_user("private@example.com", object())  # A value the database driver rejects.
     assert "private@example.com" not in str(error.value)
+
+
+@pytest.mark.parametrize("field", ["email", "password"])
+def test_rejected_requests_do_not_return_or_log_submitted_values(field, caplog):
+    body = {"email": "private@example.com", "password": "private-password", field: "private-\ud800-value"}
+    response = web.post("/api/v1/auth/register", content=json.dumps(body), headers={"Content-Type": "application/json"})
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+    assert "private" not in response.text + caplog.text
+
+
+def test_registering_a_taken_email_at_the_same_moment_is_refused(store, monkeypatch):
+    credentials = {"email": "taken@example.com", "password": "synthetic-password"}
+    assert web.post("/api/v1/auth/register", json=credentials).status_code == 200
+    monkeypatch.setattr(store, "get_user_by_email", lambda email: None)
+    assert web.post("/api/v1/auth/register", json=credentials).status_code == 409
 
 
 def test_signing_in_restarts_the_retention_period(store):
