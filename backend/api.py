@@ -227,6 +227,8 @@ def login(request: AuthRequest, http_request: Request) -> dict[str, str]:
 
 @app.post("/api/v1/accounts")
 def create_account(request: AccountRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+    if not store.user_exists(user_id):
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
     account_id = store.create_account(Account(request.starting_balance, request.as_of), user_id)
     return {"id": account_id}
 
@@ -287,7 +289,7 @@ def export_account(account_id: int, user_id: int = Depends(current_user_id)) -> 
 
 @app.delete("/api/v1/accounts/{account_id}", status_code=204)
 def delete_account(account_id: int, user_id: int = Depends(current_user_id)) -> None:
-    if not store.delete_account(account_id, user_id):
+    if not store.delete_user_owning_account(account_id, user_id):
         raise HTTPException(status_code=404, detail="Account not found")
 
 

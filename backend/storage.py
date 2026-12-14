@@ -69,8 +69,10 @@ class ScenarioStore:
     def _initialize(self) -> None:
         engine = self._get_engine()
         id_type = "SERIAL" if engine.dialect.name == "postgresql" else "INTEGER"
+        # SQLite otherwise reuses a deleted user's id, which would let their unexpired token reach the next user's data.
+        user_id_suffix = " AUTOINCREMENT" if engine.dialect.name == "sqlite" else ""
         with engine.begin() as connection:
-            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL)"))
+            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL)"))
             connection.execute(text(f"CREATE TABLE IF NOT EXISTS accounts (id {id_type} PRIMARY KEY, user_id INTEGER, starting_balance TEXT NOT NULL, as_of TEXT NOT NULL)"))
             connection.execute(text(f"""CREATE TABLE IF NOT EXISTS items (
                 id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -105,6 +107,10 @@ class ScenarioStore:
         with self._connect() as connection:
             return connection.execute(text("SELECT id, email, password_hash FROM users WHERE email = :email"), {"email": email}).mappings().first()
 
+    def user_exists(self, user_id: int) -> bool:
+        with self._connect() as connection:
+            return connection.execute(text("SELECT 1 FROM users WHERE id = :user_id"), {"user_id": user_id}).first() is not None
+
     def create_account(self, account: Account, user_id: int | None = None) -> int:
         with self._connect() as connection:
             result = connection.execute(text("INSERT INTO accounts (user_id, starting_balance, as_of) VALUES (:user_id, :starting_balance, :as_of) RETURNING id"), {"user_id": user_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat()})
@@ -120,15 +126,16 @@ class ScenarioStore:
             row = connection.execute(text(query), params).mappings().first()
         return None if row is None else Account(Decimal(row["starting_balance"]), date.fromisoformat(row["as_of"]))
 
-    def delete_account(self, account_id: int, user_id: int | None = None) -> bool:
-        query = "DELETE FROM accounts WHERE id = :account_id"
-        params = {"account_id": account_id}
-        if user_id is not None:
-            query += " AND user_id = :user_id"
-            params["user_id"] = user_id
+    def delete_user_owning_account(self, account_id: int, user_id: int) -> bool:
+        """Delete the login and everything it owns, including accounts the client no longer tracks."""
+        params = {"account_id": account_id, "user_id": user_id}
         with self._connect() as connection:
-            result = connection.execute(text(query), params)
-            return result.rowcount in {-1, 1}
+            owned = connection.execute(text("SELECT 1 FROM accounts WHERE id = :account_id AND user_id = :user_id"), params).first()
+            if owned is None:
+                return False
+            connection.execute(text("DELETE FROM accounts WHERE user_id = :user_id"), params)
+            connection.execute(text("DELETE FROM users WHERE id = :user_id"), params)
+            return True
 
     def create_income(self, account_id: int, income: IncomeSource, enabled: bool = True) -> int:
         return self._create_item(account_id, "income", income.name, income.amount, income.variance_pct, income.recurrence, None, enabled)

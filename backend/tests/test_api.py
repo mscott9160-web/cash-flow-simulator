@@ -1,10 +1,20 @@
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 import sqlite3
 
 import backend.api as api
 from backend.api import app
-from backend.auth import create_access_token
+from backend.auth import auth_rate_limiter, create_access_token
 from backend.storage import ScenarioStore
+
+
+def ensure_test_user(user_id=1):
+    """Tokens here are minted directly, so give the current store a matching user."""
+    with api.store._connect() as connection:
+        connection.execute(
+            text("INSERT INTO users (id, email, password_hash) VALUES (:id, :email, 'unused') ON CONFLICT DO NOTHING"),
+            {"id": user_id, "email": f"user-{user_id}@example.com"},
+        )
 
 
 class AuthenticatedClient:
@@ -19,6 +29,8 @@ class AuthenticatedClient:
 
         def authenticated_request(*args, **kwargs):
             headers = {**self.headers, **kwargs.pop("headers", {})}
+            if name == "post" and args and args[0] == "/api/v1/accounts":
+                ensure_test_user()
             return method(*args, headers=headers, **kwargs)
 
         return authenticated_request
@@ -420,7 +432,9 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(db_path)))
 
     account_id = client.post("/api/v1/accounts", json={"starting_balance": "100.00", "as_of": "2025-06-01"}).json()["id"]
-    retained_account_id = client.post("/api/v1/accounts", json={"starting_balance": "5.00", "as_of": "2025-06-01"}).json()["id"]
+    other_user = {"Authorization": f"Bearer {create_access_token(2, api.settings.auth_secret)}"}
+    ensure_test_user(2)
+    retained_account_id = client.post("/api/v1/accounts", json={"starting_balance": "5.00", "as_of": "2025-06-01"}, headers=other_user).json()["id"]
     income_id = client.post(
         f"/api/v1/accounts/{account_id}/incomes",
         json={"name": "Pay", "amount": "500.00", "recurrence": {"kind": "ONCE", "anchor": "2025-06-02"}},
@@ -432,6 +446,7 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
     client.post(
         f"/api/v1/accounts/{retained_account_id}/bills",
         json={"name": "Phone", "amount": "30.00", "recurrence": {"kind": "ONCE", "anchor": "2025-06-04"}, "flexibility": "FIXED"},
+        headers=other_user,
     )
     override_id = client.post(
         f"/api/v1/accounts/{account_id}/overrides",
@@ -447,7 +462,7 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
     deleted = client.delete(f"/api/v1/accounts/{account_id}")
     assert deleted.status_code == 204
     assert client.get(f"/api/v1/accounts/{account_id}/export").status_code == 404
-    assert client.get(f"/api/v1/accounts/{retained_account_id}/bills").status_code == 200
+    assert client.get(f"/api/v1/accounts/{retained_account_id}/bills", headers=other_user).status_code == 200
 
     monkeypatch.setattr(api, "store", ScenarioStore(str(db_path)))
     assert client.get(f"/api/v1/accounts/{account_id}/projection").status_code == 404
@@ -461,3 +476,40 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
     assert items_after == 0
     assert overrides_after == 0
     assert retained_items_after == 1
+
+
+def test_account_delete_removes_login_and_every_owned_account(tmp_path, monkeypatch):
+    db_path = tmp_path / "account-delete-login.sqlite"
+    monkeypatch.setattr(api, "store", ScenarioStore(str(db_path)))
+    auth_rate_limiter.clear()
+    web = TestClient(app)
+    credentials = {"email": "leaving@example.com", "password": "synthetic-password"}
+    start = {"starting_balance": "100.00", "as_of": "2025-06-01"}
+    token = web.post("/api/v1/auth/register", json=credentials).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    # Signing in again starts another account, so a user can own accounts their client has forgotten.
+    web.post("/api/v1/accounts", json=start, headers=headers)
+    current_account_id = web.post("/api/v1/accounts", json=start, headers=headers).json()["id"]
+
+    assert web.delete(f"/api/v1/accounts/{current_account_id}", headers=headers).status_code == 204
+
+    with sqlite3.connect(db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM accounts").fetchone()[0] == 0
+    assert web.post("/api/v1/auth/login", json=credentials).status_code == 401
+    assert web.post("/api/v1/accounts", json=start, headers=headers).status_code == 401
+
+    new_token = web.post("/api/v1/auth/register", json=credentials).json()["access_token"]
+    new_account_id = web.post("/api/v1/accounts", json=start, headers={"Authorization": f"Bearer {new_token}"}).json()["id"]
+    assert web.get(f"/api/v1/accounts/{new_account_id}/export", headers=headers).status_code == 404
+
+
+def test_deleting_another_users_account_removes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "account-delete-other.sqlite")))
+    account_id = client.post("/api/v1/accounts", json={"starting_balance": "10.00", "as_of": "2025-06-01"}).json()["id"]
+    ensure_test_user(2)
+    other_user = {"Authorization": f"Bearer {create_access_token(2, api.settings.auth_secret)}"}
+
+    assert client.delete(f"/api/v1/accounts/{account_id}", headers=other_user).status_code == 404
+    assert client.get(f"/api/v1/accounts/{account_id}/export").status_code == 200
+    assert api.store.user_exists(1) and api.store.user_exists(2)

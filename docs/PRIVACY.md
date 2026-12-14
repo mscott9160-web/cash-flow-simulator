@@ -21,7 +21,7 @@ Do not enter bank credentials, account numbers, or information that is not neede
 
 ## Export and Deletion
 
-Settings provides an account-data export. Account deletion permanently removes the account and its saved income, bill, and hypothetical override records from the application database. Backups and operational logs may have separate retention periods; those periods must be configured and published by the owner before real-data testing.
+Settings provides an account-data export. Account deletion permanently removes the login (email address and password hash) and all of the user's saved balances, income, bills, and hypothetical overrides from the application database. Backups and operational logs may have separate retention periods; those periods must be configured and published by the owner before real-data testing.
 
 ## Owner Review Items
 
