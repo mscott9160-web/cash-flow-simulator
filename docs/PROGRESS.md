@@ -44,7 +44,7 @@ The current release is ready for:
 
 The current release is not approved for real financial data or broad public production until these provider-level gates are complete:
 
-- Render-managed backup and point-in-time recovery decision.
+- Off-Render database backups. Point-in-time recovery is in place and rehearsed, but it does not survive deletion of the database.
 - Hosted monitoring and named alert ownership.
 - Synthetic staging failure drill.
 - Final owner details for privacy, terms, support, and retention.
@@ -127,7 +127,7 @@ npm run e2e:staging
 
 ## Production Readiness Gaps
 
-- Hosted PostgreSQL backup/restore rehearsal passed against a local PostgreSQL 18 restore target; managed backup policy verification remains provider-dependent.
+- Hosted PostgreSQL backup/restore rehearsal passed against a local PostgreSQL 18 restore target; Render point-in-time recovery was rehearsed on 2026-12-14.
 - Account deletion removes financial data but leaves the user's email and password hash, so the login still works. Fix this or disclose it before real-data use.
 - Operations decision: staging uses a paid Render database and remains synthetic-only; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 - Monitoring decision: Render + GitHub Actions, one API instance, 7-day retention, no request bodies, owner-private-email alerts; see [OPERATIONS-INPUTS.md](OPERATIONS-INPUTS.md).

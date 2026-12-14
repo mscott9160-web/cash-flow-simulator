@@ -82,11 +82,17 @@ Passed. Render's point-in-time recovery created a separate database, `cash-flow-
 - **Recovery access:** the owner (MScott) only, with two-factor sign-in on the Render account. The owner has not yet confirmed that two-factor sign-in is enabled.
 - **Procedure:** [Render point-in-time recovery](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery).
 
-**After database loss:** the owner restores a copy from the last 3 days, verifies it, and points the API at it. Anything older than the recovery window cannot be restored this way, so these targets depend on the Story 2 alerts reaching the owner in time.
+**After data loss or corruption:** while the database instance still exists, the owner restores a copy from the last 3 days, verifies it, and points the API at it. Older data cannot be restored this way, so these targets depend on the Story 2 alerts reaching the owner in time.
+
+**After the database instance is deleted:** point-in-time recovery is not available, because [Render keeps no backups of a deleted instance](https://render.com/docs/postgresql-creating-connecting#deleting-your-database). The only recovery is a logical backup downloaded beforehand. Without one, the data is lost and staging is rebuilt empty, as it was on 2026-12-14. The RPO and RTO above do not cover this case. Regular off-Render backups are needed before real data is accepted.
+
+**Still to do**
+
+- Download one logical backup and record its SHA-256 checksum. No checksum was recorded for the earlier rehearsal.
 
 **Cleanup and access (2026-12-14)**
 
-- The owner reported deleting the temporary recovery copy and removing the `0.0.0.0/0` rule.
+- The owner reported deleting the temporary recovery copy and removing the `0.0.0.0/0` rule from `cash-flow-simulator-staging-db`. `render.yaml` now sets an empty allow list so a rebuilt database also starts closed to outside connections.
 - At 17:18 UTC, after that change, `/health`, `/ready`, and the hosted E2E passed.
 - The synthetic drill account's financial data was deleted. Its login record remains, because account deletion does not currently remove it.
 
