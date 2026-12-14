@@ -17,7 +17,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 **Latest development commit:** `682596c`
 **Stable portfolio commit:** `e0b59db`
 
-**Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete, including Story 1's recovery rehearsal with recorded RPO and RTO; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
+**Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete, including Story 1's approved RPO and RTO; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
 ## Delivery Board
 
@@ -96,7 +96,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 ## Next Three Deliverables
 
 1. Keep the stable portfolio deployment available for review and synthetic staging use.
-2. Rehearse recovery on the paid Render database and record RPO/RTO, then configure hosted alert ownership. The health check failed from 2026-09-24 to 2026-12-14 without the outage being resolved, so alert delivery must be proven.
+2. Approve RPO/RTO targets and close Story 1, then configure hosted alert ownership. The recovery rehearsal passed on 2026-12-14. The health check failed from 2026-09-24 to 2026-12-14 without the outage being resolved, so alert delivery must be proven.
 3. Complete Android/TestFlight release work only if public or broader internal distribution is desired and the required devices/accounts are available.
 
 ## Staging Preparation Checkpoint

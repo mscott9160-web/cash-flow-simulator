@@ -3,7 +3,7 @@
 ## Update 2026-12-14: Paid Staging Database
 
 **Decision owner:** MScott
-**Status:** Provisioned; staging restored; recovery not yet rehearsed
+**Status:** Provisioned; staging restored; recovery rehearsed; RPO and RTO targets awaiting owner approval
 **Supersedes:** the Free-plan database choice, and the deferral of paid recovery costs, in the 2026-09-13 decision below. The rest of that decision, including synthetic-only data, still applies.
 
 Replace the Free staging database with the smallest paid Render PostgreSQL plan (`0.1c-256mb`, 1 GB storage, PostgreSQL 18).
@@ -24,7 +24,7 @@ Replace the Free staging database with the smallest paid Render PostgreSQL plan 
 **Provisioned configuration (Render dashboard, 2026-12-14)**
 
 - Database: `cash-flow-simulator-staging-db`, plan `0.1c-256mb`, 1 GB, PostgreSQL 18.7, Oregon.
-- Workspace: Hobby. Recovery window: 3 days. Recovery was still initializing when checked.
+- Workspace: Hobby. Recovery window: 3 days. Recovery was still initializing right after creation and was used successfully at 16:55 UTC.
 - API: Starter plan, one instance, Oregon.
 - Blueprint: linked to `master`, Auto Sync off. `render.yaml` changes need a manual sync.
 
@@ -46,10 +46,39 @@ The dashboard showed both services on `6d7886e`. The served web assets match a l
 
 These times describe replacing a lost database with an empty one. They are not an RTO for recovering data.
 
+**Recovery rehearsal (UTC, 2026-12-14)**
+
+Passed. Render's point-in-time recovery created a separate database, `cash-flow-simulator-recovery-drill`, from synthetic staging data. The original database and services were not changed.
+
+| Time | Event | Source |
+| --- | --- | --- |
+| 16:39:02 | Synthetic account saved with two bills; baseline export kept | Test script |
+| 16:41:00 | Restore point | Render recovery form |
+| 16:43:02 | One bill deleted and a different bill added | Test script |
+| 16:55:33 | Recovery started | Dashboard operator |
+| 16:57:49 to 17:00:15 | Copy became available within this range | Dashboard operator |
+| 17:05:54 | Restored data verified through the API | Test script |
+
+- The restored account's export matched the baseline exactly and contained neither later change.
+- Staging still held the later changes afterward.
+- A local copy of the API started against the restored database, and login and the 90-day projection worked.
+
+**Measured recovery**
+
+- Time to an available database: under 5 minutes.
+- Time to verified data: 10 minutes 21 seconds, including manual steps.
+- Recovery point: the test shows changes on either side of the restore point were separated correctly, with about two minutes between them. Render does not allow restoring to a time within the last 10 minutes.
+
+**Limits of this result**
+
+- The database was about 30 minutes old and nearly empty. Larger databases may take longer.
+- Pointing the hosted API at a restored database was not rehearsed, so the measured time excludes that step.
+- Recovery is possible only for the last 3 days on the Hobby plan.
+
 **Still to do**
 
-- Confirm point-in-time recovery has finished initializing.
-- Rehearse a recovery with synthetic data, then record RPO, RTO, and access owners.
+- Owner approval of RPO and RTO targets, and a record of who has recovery access.
+- Delete the temporary recovery copy.
 - Decide whether to restrict database network access. On 2026-12-14 the dashboard showed a rule allowing any IP address (`0.0.0.0/0`); credentials are still required.
 
 ## Original Decision (2026-09-13)
