@@ -13,8 +13,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 ## Current Status
 
 **Overall:** Core product complete; stable portfolio release published, public-production hardening deferred
-**Last verified:** 2026-09-12
-**Latest development commit:** `682596c`
+**Last verified:** 2026-12-14
+**Latest commit deployed to staging:** `4631c1d`
 **Stable portfolio commit:** `e0b59db`
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
@@ -23,7 +23,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
-| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 44 backend tests |
+| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 48 backend tests |
 | 2. FastAPI and persistence | Complete | Auth, ownership, CRUD, SQLite, Alembic, SQLAlchemy, PostgreSQL URL support |
 | 3. Web product workflow | Complete | Login, setup, projection, item CRUD, pause/resume, optimizer, Apply/Undo |
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
@@ -65,7 +65,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 
 ## Verified Quality Gates
 
-- Backend: `44` tests passing, including auth abuse-limit coverage.
+- Backend: `48` tests passing, including auth abuse-limit coverage.
 - Web: ESLint passing.
 - Web: production build passing.
 - Browser: Playwright critical workflow passing locally and enforced in GitHub Actions; separate staging mode targets the Render URLs with synthetic accounts and no local servers.
@@ -96,7 +96,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 ## Next Three Deliverables
 
 1. Keep the stable portfolio deployment available for review and synthetic staging use.
-2. Configure hosted alert ownership (Story 2). The recovery rehearsal passed on 2026-12-14. The health check failed from 2026-09-24 to 2026-12-14 without the outage being resolved, so alert delivery must be proven.
+2. Configure hosted alert ownership (Story 2). Story 1 is complete. The recovery rehearsal passed on 2026-12-14. The health check failed from 2026-09-24 to 2026-12-14 without the outage being resolved, so alert delivery must be proven.
 3. Complete Android/TestFlight release work only if public or broader internal distribution is desired and the required devices/accounts are available.
 
 ## Staging Preparation Checkpoint
@@ -128,7 +128,6 @@ npm run e2e:staging
 ## Production Readiness Gaps
 
 - Hosted PostgreSQL backup/restore rehearsal passed against a local PostgreSQL 18 restore target; Render point-in-time recovery was rehearsed on 2026-12-14.
-- Account deletion removes financial data but leaves the user's email and password hash, so the login still works. Fix this or disclose it before real-data use.
 - Operations decision: staging uses a paid Render database and remains synthetic-only; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 - Monitoring decision: Render + GitHub Actions, one API instance, 7-day retention, no request bodies, owner-private-email alerts; see [OPERATIONS-INPUTS.md](OPERATIONS-INPUTS.md).
 - Render runs one API instance (dashboard, 2026-12-14). Process-local rate limiting is sufficient only while that remains true.

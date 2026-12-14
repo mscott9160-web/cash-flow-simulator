@@ -3,7 +3,7 @@
 ## Update 2026-12-14: Paid Staging Database
 
 **Decision owner:** MScott
-**Status:** Provisioned; staging restored; recovery rehearsed; targets and procedure approved
+**Status:** Provisioned; staging restored; recovery rehearsed; targets and procedure approved; Story 1 complete
 **Supersedes:** the Free-plan database choice, and the deferral of paid recovery costs, in the 2026-09-13 decision below. The rest of that decision, including synthetic-only data, still applies.
 
 Replace the Free staging database with the smallest paid Render PostgreSQL plan (`0.1c-256mb`, 1 GB storage, PostgreSQL 18).
@@ -42,7 +42,7 @@ Replace the Free staging database with the smallest paid Render PostgreSQL plan 
 
 The hosted E2E also passed, covering registration, projection, optimizer Apply/Undo, export, and account deletion.
 
-The dashboard showed both services on `6d7886e`. The served web assets match a local build of that commit. GitHub's deployment records label all three service deploys (two API, one web) `682596c`, and the API's commit could not be confirmed from outside Render.
+At that point the dashboard showed both services on `6d7886e`, and the served web assets matched a local build of that commit. GitHub's deployment records label every staging deploy `682596c`. That label is stale: after the later deploy of `4631c1d`, the live API served an endpoint that exists only in that commit.
 
 These times describe replacing a lost database with an empty one. They are not an RTO for recovering data.
 
@@ -79,7 +79,7 @@ Passed. Render's point-in-time recovery created a separate database, `cash-flow-
 
 - **RPO: 15 minutes.** Render cannot restore to a time within the last 10 minutes.
 - **RTO: 1 hour**, measured from starting recovery. Time to notice an outage is not included.
-- **Recovery access:** the owner (MScott) only, with two-factor sign-in on the Render account. On 2026-12-14 the owner reported that it was not yet enabled.
+- **Recovery access:** the owner (MScott) only, with two-factor sign-in on the Render account. The owner reported enabling it on 2026-12-14.
 - **Procedure:** [Render point-in-time recovery](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery).
 
 **After data loss or corruption:** while the database instance still exists, the owner restores a copy from the last 3 days, verifies it, and points the API at it. Older data cannot be restored this way, so these targets depend on the Story 2 alerts reaching the owner in time.
@@ -97,7 +97,7 @@ Passed. Render's point-in-time recovery created a separate database, `cash-flow-
 
 - The owner reported deleting the temporary recovery copy and removing the `0.0.0.0/0` rule from `cash-flow-simulator-staging-db`. `render.yaml` now sets an empty allow list so a rebuilt database also starts closed to outside connections.
 - At 17:18 UTC, after that change, `/health`, `/ready`, and the hosted E2E passed.
-- The synthetic drill account's financial data was deleted. Its login record remains, because account deletion does not currently remove it.
+- The synthetic drill account and its login were deleted at 18:02 UTC, after the account deletion fix (#4, #5) was deployed.
 
 ## Original Decision (2026-09-13)
 
