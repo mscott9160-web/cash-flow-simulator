@@ -11,6 +11,8 @@ class Settings:
     environment: str = "development"
     auth_rate_limit_max_attempts: int = 10
     auth_rate_limit_window_seconds: int = 900
+    # Set only where the host's proxy supplies this header and rejects a client's own value.
+    client_ip_header: str | None = None
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -33,4 +35,4 @@ class Settings:
             raise ValueError("AUTH_RATE_LIMIT_MAX_ATTEMPTS and AUTH_RATE_LIMIT_WINDOW_SECONDS must be integers") from error
         if auth_rate_limit_max_attempts < 1 or auth_rate_limit_window_seconds < 1:
             raise ValueError("AUTH_RATE_LIMIT_MAX_ATTEMPTS and AUTH_RATE_LIMIT_WINDOW_SECONDS must be positive")
-        return cls(database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds)
+        return cls(database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds, client_ip_header=os.getenv("CLIENT_IP_HEADER", "").strip() or None)

@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import backend.api as api
 from backend.api import app
-from backend.auth import auth_rate_limiter
+from backend.auth import AuthRateLimiter, auth_rate_limiter
 from backend.storage import ScenarioStore
 
 
@@ -86,3 +86,44 @@ def test_auth_rate_limit_applies_per_action_and_ip(tmp_path, monkeypatch):
     assert limited.status_code == 429
     assert limited.headers["retry-after"] == "60"
     assert client.post("/api/v1/auth/register", json={"email": "new@example.com", "password": "correct password"}).status_code == 200
+
+
+def _attempt_logins(web, header, values):
+    credentials = {"email": "nobody@example.com", "password": "synthetic-password"}
+    return [web.post("/api/v1/auth/login", json=credentials, headers={header: value}).status_code for value in values]
+
+
+def test_rate_limit_separates_visitors_behind_a_proxy(tmp_path, monkeypatch):
+    _reset_auth_rate_limit()
+    monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "proxy-limit.sqlite")))
+    monkeypatch.setattr(api, "settings", replace(api.settings, auth_rate_limit_max_attempts=2, client_ip_header="CF-Connecting-IP"))
+    web = TestClient(api.app)
+
+    assert _attempt_logins(web, "CF-Connecting-IP", ["203.0.113.1"] * 3) == [401, 401, 429]
+    assert _attempt_logins(web, "CF-Connecting-IP", ["203.0.113.2"]) == [401]
+    # Addresses in one IPv6 /64 belong to the same visitor; the next /64 does not.
+    assert _attempt_logins(web, "CF-Connecting-IP", ["2001:db8::1", "2001:db8::2", "2001:db8::3", "2001:db8:0:1::1"]) == [401, 401, 429, 401]
+    _reset_auth_rate_limit()
+
+
+def test_rate_limit_ignores_ip_headers_unless_configured(tmp_path, monkeypatch):
+    _reset_auth_rate_limit()
+    monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "untrusted-header.sqlite")))
+    monkeypatch.setattr(api, "settings", replace(api.settings, auth_rate_limit_max_attempts=2, client_ip_header=None))
+    web = TestClient(api.app)
+
+    assert _attempt_logins(web, "CF-Connecting-IP", ["203.0.113.1", "203.0.113.2", "203.0.113.3"]) == [401, 401, 429]
+    _reset_auth_rate_limit()
+
+
+def test_rate_limiter_forgets_expired_visitors(monkeypatch):
+    limiter = AuthRateLimiter()
+    monkeypatch.setattr(limiter, "MAX_TRACKED", 2)
+    clock = [1000.0]
+    monkeypatch.setattr("backend.auth.monotonic", lambda: clock[0])
+    assert limiter.allow("a", "login", 1, 60) and limiter.allow("b", "login", 1, 60)
+    clock[0] += 30
+    assert not limiter.allow("a", "login", 1, 60)
+    clock[0] += 31
+    assert limiter.allow("c", "login", 1, 60)
+    assert set(limiter._attempts) == {("c", "login")}

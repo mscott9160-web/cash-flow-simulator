@@ -125,7 +125,7 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 
 - `POST /api/v1/auth/register`
 - `POST /api/v1/auth/login`
-- Auth registration and login apply configurable per-IP rate limits through `AUTH_RATE_LIMIT_MAX_ATTEMPTS` and `AUTH_RATE_LIMIT_WINDOW_SECONDS`.
+- Auth registration and login apply configurable per-IP rate limits through `AUTH_RATE_LIMIT_MAX_ATTEMPTS` and `AUTH_RATE_LIMIT_WINDOW_SECONDS`. Behind a proxy, set `CLIENT_IP_HEADER` to the header that carries the visitor's address, or every visitor shares one limit. Only use a header that the proxy sets itself and clients cannot forge.
 - Account, income, and bill CRUD under `/api/v1/accounts`
 - `GET /api/v1/accounts/{account_id}/export` (authenticated account-level data export)
 - `DELETE /api/v1/accounts/{account_id}` (authenticated account-level cascade delete)

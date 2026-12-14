@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict, deque
+from ipaddress import ip_address, ip_network
 from threading import Lock
 from time import monotonic
 
@@ -17,6 +18,8 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 class AuthRateLimiter:
+    MAX_TRACKED = 10_000
+
     def __init__(self) -> None:
         self._attempts: dict[tuple[str, str], deque[float]] = defaultdict(deque)
         self._lock = Lock()
@@ -25,6 +28,9 @@ class AuthRateLimiter:
         now = monotonic()
         cutoff = now - window_seconds
         with self._lock:
+            if len(self._attempts) >= self.MAX_TRACKED:
+                # Forget visitors with no recent attempts so the table cannot grow without limit.
+                self._attempts = defaultdict(deque, {k: v for k, v in self._attempts.items() if v and v[-1] > cutoff})
             attempts = self._attempts[(key, action)]
             while attempts and attempts[0] <= cutoff:
                 attempts.popleft()
@@ -41,9 +47,21 @@ class AuthRateLimiter:
 auth_rate_limiter = AuthRateLimiter()
 
 
-def enforce_auth_rate_limit(request: Request, action: str, maximum: int, window_seconds: int) -> None:
-    client_host = request.client.host if request.client else "unknown"
-    if not auth_rate_limiter.allow(client_host, action, maximum, window_seconds):
+def client_key(request: Request, ip_header: str | None) -> str:
+    """Identify a visitor. Behind a proxy the socket address is the proxy's, which every visitor shares."""
+    peer = request.client.host if request.client else "unknown"
+    try:
+        address = ip_address(request.headers.get(ip_header, "").strip() if ip_header else peer)
+    except ValueError:
+        return peer
+    if address.version == 6:
+        # One IPv6 visitor usually controls a whole /64, so limit the network rather than the address.
+        return str(ip_network((address, 64), strict=False))
+    return str(address)
+
+
+def enforce_auth_rate_limit(request: Request, action: str, maximum: int, window_seconds: int, ip_header: str | None = None) -> None:
+    if not auth_rate_limiter.allow(client_key(request, ip_header), action, maximum, window_seconds):
         raise HTTPException(status_code=429, detail="Too many authentication attempts", headers={"Retry-After": str(window_seconds)})
 
 
