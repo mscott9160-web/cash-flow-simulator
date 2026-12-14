@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+const password = "correct-horse-battery-staple";
 
 test("a visitor can explore, fix, and reset the sample plan without an account", async ({
   page,
@@ -41,28 +43,65 @@ test("a visitor can explore, fix, and reset the sample plan without an account",
   expect(await page.evaluate(() => localStorage.getItem("cashflow-demo"))).toBeNull();
 });
 
-test("registering after the sample was opened in another tab is not treated as sample data", async ({
-  page,
-}) => {
-  await page.goto("/");
+async function register(page: Page, email: string) {
   await page.getByRole("tab", { name: "Create account" }).click();
-  await page.evaluate(() => {
-    localStorage.setItem("cashflow-demo", "1");
-    localStorage.setItem("cashflow-account-id", "999999");
-  });
-  await page.getByLabel("Email address").fill(`e2e-${crypto.randomUUID()}@example.com`);
-  await page.getByLabel("Password").fill("correct-horse-battery-staple");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /Create my workspace/ }).click();
   await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
-  await expect(page.getByText("Sample data:")).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
-  await expect(page.getByText(/could not be loaded/)).toHaveCount(0);
+}
 
+async function deleteAccount(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Delete account" }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+}
+
+test("the sample and a real account never mix across tabs", async ({ page, context }) => {
+  const email = `e2e-${crypto.randomUUID()}@example.com`;
+  const banner = (tab: Page) => tab.getByText("Sample data:");
+  const other = await context.newPage();
+  await page.goto("/");
+  await other.goto("/");
+
+  // Registering while the sample is open elsewhere: both tabs end up on the real account.
+  await other.getByRole("button", { name: "Try with sample data" }).click();
+  await expect(banner(other)).toBeVisible();
+  await register(page, email);
+  await expect(banner(page)).toHaveCount(0);
+  await expect(banner(other)).toHaveCount(0);
+
+  // Signing out in one tab signs out the other.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out" }).first().click();
+  await expect(other.getByRole("button", { name: "Try with sample data" })).toBeVisible();
+
+  // A tab that has not noticed a change yet still acts only on its own session.
+  await other.getByRole("button", { name: "Try with sample data" }).click();
+  await expect(banner(other)).toBeVisible();
+  const sampleToken = await other.evaluate(() => localStorage.getItem("cashflow-access-token"));
+  await other.evaluate(() => localStorage.setItem("cashflow-access-token", "another-tab"));
+  const request = other.waitForRequest(
+    (candidate) => candidate.method() === "DELETE" && candidate.url().endsWith("/users/me"),
+  );
+  await other.getByRole("button", { name: "Settings", exact: true }).click();
+  other.once("dialog", (dialog) => void dialog.accept());
+  await other.getByRole("button", { name: "Delete account" }).click();
+  expect(await (await request).headerValue("authorization")).toBe(`Bearer ${sampleToken}`);
+  await expect(other.getByText(/could not be loaded/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("cashflow-access-token"))).toBe(
+    "another-tab",
+  );
+  await page.evaluate(() => localStorage.clear());
+
+  // The real account survived all of it.
+  await page.reload();
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
+  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await deleteAccount(page);
 });
 
 test.describe("far ahead of UTC", () => {

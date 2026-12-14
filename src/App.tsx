@@ -22,6 +22,7 @@ import {
 } from "./api";
 import type { RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
+import { endSession, getSession, rememberAccount, startSession } from "./session";
 import "./App.css";
 
 type View = "Projection" | "Income" | "Bills" | "Assumptions" | "Settings";
@@ -37,9 +38,7 @@ function relativeDate(daysFromToday: number) {
 }
 async function openDemo() {
   const result = await startDemo(relativeDate(0));
-  localStorage.setItem("cashflow-access-token", result.access_token);
-  localStorage.setItem("cashflow-account-id", String(result.account_id));
-  localStorage.setItem("cashflow-demo", "1");
+  startSession(result.access_token, result.account_id ?? null, true);
   return result;
 }
 
@@ -234,11 +233,7 @@ function AuthScreen({
         mode === "login"
           ? await login(normalizedEmail, password)
           : await register(normalizedEmail, password);
-      // Another tab may have opened the sample while this one was on the sign-in screen.
-      localStorage.removeItem("cashflow-demo");
-      localStorage.removeItem("cashflow-account-id");
-      localStorage.setItem("cashflow-access-token", result.access_token);
-      if (result.account_id) localStorage.setItem("cashflow-account-id", String(result.account_id));
+      startSession(result.access_token, result.account_id ?? null);
       onAuthenticated(result.access_token, result.account_id);
     } catch (authError) {
       setError(authError instanceof Error ? authError.message : "Could not authenticate.");
@@ -467,16 +462,14 @@ function SettingsPanel({
 }
 
 function App() {
-  const [token, setToken] = useState(() => localStorage.getItem("cashflow-access-token") ?? "");
-  const [isDemo, setIsDemo] = useState(() => localStorage.getItem("cashflow-demo") !== null);
+  const [token, setToken] = useState(() => getSession().token);
+  const [isDemo, setIsDemo] = useState(() => getSession().isDemo);
   const [activeView, setActiveView] = useState<View>("Projection");
   const [days, setDays] = useState(sampleDays);
   const [items, setItems] = useState<SavedItem[]>([]);
   const [optimization, setOptimization] = useState<Optimization | null>(null);
   const [overrides, setOverrides] = useState<Override[]>([]);
-  const [accountId, setAccountId] = useState<number | null>(() =>
-    token ? Number(localStorage.getItem("cashflow-account-id")) || null : null,
-  );
+  const [accountId, setAccountId] = useState(() => getSession().accountId);
   const [showAllDays, setShowAllDays] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
@@ -508,15 +501,6 @@ function App() {
       setError(demoError instanceof Error ? demoError.message : "Could not start over.");
       setLoading(false);
     }
-  }
-
-  function endSession() {
-    localStorage.removeItem("cashflow-demo");
-    localStorage.removeItem("cashflow-access-token");
-    localStorage.removeItem("cashflow-account-id");
-    // Reloading drops all of this user's on-screen data and any request still in flight,
-    // so nothing can reach the next person to sign in on this tab.
-    window.location.reload();
   }
 
   const refreshAccount = useCallback(async (id: number) => {
@@ -719,7 +703,7 @@ function App() {
         const created = await createAccount(form.balance || "0", form.date);
         id = created.id;
         setAccountId(id);
-        localStorage.setItem("cashflow-account-id", String(id));
+        rememberAccount(id);
       }
       if (editingItem) {
         if (editingItem.kind === "income")
@@ -786,7 +770,7 @@ function App() {
         onAuthenticated={(newToken, newAccountId) => {
           setToken(newToken);
           setAccountId(newAccountId ?? null);
-          setIsDemo(localStorage.getItem("cashflow-demo") !== null);
+          setIsDemo(getSession().isDemo);
           setNotice("Sample projection");
         }}
       />
@@ -882,7 +866,12 @@ function App() {
             {error}
             <button
               className="retry-button"
-              onClick={() => accountId && refreshAccount(accountId)}
+              onClick={() =>
+                accountId &&
+                refreshAccount(accountId)
+                  .then(() => setError(""))
+                  .catch(() => undefined)
+              }
               disabled={loading}
             >
               {loading ? "Retrying..." : "Retry loading account data"}

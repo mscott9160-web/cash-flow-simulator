@@ -42,6 +42,8 @@ export type SavedItem = {
   window_end?: number;
 };
 
+import { getSession } from "./session";
+
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export type AuthResponse = { access_token: string; token_type: string; account_id?: number };
@@ -53,7 +55,7 @@ export type AccountExport = {
 };
 
 async function request(path: string, init: RequestInit = {}) {
-  const token = localStorage.getItem("cashflow-access-token");
+  const { token } = getSession();
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
