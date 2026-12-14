@@ -14,7 +14,7 @@ export type ProjectedDay = {
   closing_balance: string;
 };
 export type RecurrenceKind = "ONCE" | "WEEKLY" | "BIWEEKLY" | "SEMI_MONTHLY" | "MONTHLY";
-export type AuthResponse = { access_token: string; token_type: string };
+export type AuthResponse = { access_token: string; token_type: string; account_id?: number };
 export type OptimizationMove = { bill_name: string; original_date: string; new_date: string };
 export type Optimization = {
   moves: OptimizationMove[];
@@ -87,6 +87,8 @@ export async function signIn(email: string, password: string, mode: "login" | "r
   });
   const auth = (await response.json()) as AuthResponse;
   await SecureStore.setItemAsync(TOKEN_KEY, auth.access_token);
+  if (auth.account_id) await SecureStore.setItemAsync(ACCOUNT_KEY, String(auth.account_id));
+  else await SecureStore.deleteItemAsync(ACCOUNT_KEY);
 }
 
 export async function restoreSession() {
@@ -271,7 +273,7 @@ export async function exportAccount(token: string, accountId: number) {
   return (await response.json()) as AccountExport;
 }
 
-export async function deleteAccount(token: string, accountId: number) {
-  await request(`/api/v1/accounts/${accountId}`, { method: "DELETE" }, token);
+export async function deleteAccount(token: string) {
+  await request("/api/v1/users/me", { method: "DELETE" }, token);
   await signOut();
 }

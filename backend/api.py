@@ -36,6 +36,12 @@ class AuthRequest(BaseModel):
     password: str = Field(min_length=8, max_length=72)
 
 
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    account_id: int | None = None
+
+
 class IncomeRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     amount: Decimal = Field(gt=0)
@@ -216,13 +222,14 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
     return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
 
 
-@app.post("/api/v1/auth/login")
-def login(request: AuthRequest, http_request: Request) -> dict[str, str]:
+@app.post("/api/v1/auth/login", response_model_exclude_none=True)
+def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     enforce_auth_rate_limit(http_request, "login", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds)
     user = store.get_user_by_email(request.email.strip().lower())
     if user is None or not verify_password(request.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
-    return {"access_token": create_access_token(int(user["id"]), settings.auth_secret), "token_type": "bearer"}
+    user_id = int(user["id"])
+    return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=store.latest_account_id(user_id))
 
 
 @app.post("/api/v1/accounts")
@@ -289,8 +296,14 @@ def export_account(account_id: int, user_id: int = Depends(current_user_id)) -> 
 
 @app.delete("/api/v1/accounts/{account_id}", status_code=204)
 def delete_account(account_id: int, user_id: int = Depends(current_user_id)) -> None:
-    if not store.delete_user_owning_account(account_id, user_id):
+    if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
+    store.delete_user(user_id)
+
+
+@app.delete("/api/v1/users/me", status_code=204)
+def delete_current_user(user_id: int = Depends(current_user_id)) -> None:
+    store.delete_user(user_id)
 
 
 @app.put("/api/v1/accounts/{account_id}/incomes/{item_id}")

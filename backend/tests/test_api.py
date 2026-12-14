@@ -513,3 +513,38 @@ def test_deleting_another_users_account_removes_nothing(tmp_path, monkeypatch):
     assert client.delete(f"/api/v1/accounts/{account_id}", headers=other_user).status_code == 404
     assert client.get(f"/api/v1/accounts/{account_id}/export").status_code == 200
     assert api.store.user_exists(1) and api.store.user_exists(2)
+
+
+def test_login_returns_the_saved_account(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "login-account.sqlite")))
+    auth_rate_limiter.clear()
+    web = TestClient(app)
+    credentials = {"email": "returning@example.com", "password": "synthetic-password"}
+    token = web.post("/api/v1/auth/register", json=credentials).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert "account_id" not in web.post("/api/v1/auth/login", json=credentials).json()
+
+    ensure_test_user(99)
+    other_user = {"Authorization": f"Bearer {create_access_token(99, api.settings.auth_secret)}"}
+    account_ids = [
+        web.post("/api/v1/accounts", json={"starting_balance": "1.00", "as_of": "2025-06-01"}, headers=owner).json()["id"]
+        for owner in (headers, headers, other_user)
+    ]
+
+    login = web.post("/api/v1/auth/login", json=credentials).json()
+    assert login["account_id"] == account_ids[1]
+    assert login["token_type"] == "bearer"
+
+
+def test_delete_current_user_works_without_an_account(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "delete-current-user.sqlite")))
+    auth_rate_limiter.clear()
+    web = TestClient(app)
+    credentials = {"email": "empty@example.com", "password": "synthetic-password"}
+    token = web.post("/api/v1/auth/register", json=credentials).json()["access_token"]
+    ensure_test_user(99)
+
+    assert web.delete("/api/v1/users/me").status_code == 401
+    assert web.delete("/api/v1/users/me", headers={"Authorization": f"Bearer {token}"}).status_code == 204
+    assert web.post("/api/v1/auth/login", json=credentials).status_code == 401
+    assert api.store.user_exists(99)

@@ -472,12 +472,22 @@ function App() {
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
 
-  function handleLogout() {
+  function clearSession() {
     localStorage.removeItem("cashflow-access-token");
     localStorage.removeItem("cashflow-account-id");
     setToken("");
     setAccountId(null);
     setActiveView("Projection");
+    // Nothing from this user may remain on screen for the next person to sign in.
+    setDays(sampleDays);
+    setItems([]);
+    setOptimization(null);
+    setOverrides([]);
+    setSelectedNegative(null);
+    setEditingItem(null);
+    setShowForm(false);
+    setNotice("Sample projection");
+    setError("");
   }
 
   const refreshAccount = useCallback(async (id: number) => {
@@ -490,6 +500,8 @@ function App() {
         getOptimization(id),
         getOverrides(id),
       ]);
+      // Ignore a response that arrives after signing out.
+      if (localStorage.getItem("cashflow-account-id") !== String(id)) return;
       setDays(projection);
       setItems([...incomes, ...bills]);
       setOptimization(savedOptimization);
@@ -647,25 +659,14 @@ function App() {
   }
 
   async function handleDeleteAccount() {
-    if (
-      !accountId ||
-      !window.confirm("Delete your account and all saved cash-flow data? This cannot be undone.")
-    )
+    if (!window.confirm("Delete your account and all saved cash-flow data? This cannot be undone."))
       return;
     setLoading(true);
     setError("");
     setNotice("Deleting your account...");
     try {
-      await deleteAccount(accountId);
-      localStorage.removeItem("cashflow-access-token");
-      localStorage.removeItem("cashflow-account-id");
-      setToken("");
-      setAccountId(null);
-      setDays([]);
-      setItems([]);
-      setOptimization(null);
-      setOverrides([]);
-      setNotice("");
+      await deleteAccount();
+      clearSession();
     } catch (deleteError) {
       setError(
         deleteError instanceof Error ? deleteError.message : "Could not delete your account.",
@@ -776,7 +777,7 @@ function App() {
           ))}
         </nav>
         {accountId && (
-          <button className="profile" onClick={handleLogout} aria-label="Sign out">
+          <button className="profile" onClick={clearSession} aria-label="Sign out">
             Sign out <span>↗</span>
           </button>
         )}
@@ -887,7 +888,7 @@ function App() {
           <SettingsPanel
             onExport={handleExport}
             onDelete={handleDeleteAccount}
-            onLogout={handleLogout}
+            onLogout={clearSession}
             loading={loading}
           />
         ) : activeView === "Assumptions" ? (

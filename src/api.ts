@@ -126,8 +126,8 @@ export async function exportAccount(accountId: number) {
   return (await response.json()) as AccountExport;
 }
 
-export async function deleteAccount(accountId: number) {
-  await request(`/api/v1/accounts/${accountId}`, { method: "DELETE" });
+export async function deleteAccount() {
+  await request("/api/v1/users/me", { method: "DELETE" });
 }
 
 export async function createOverride(

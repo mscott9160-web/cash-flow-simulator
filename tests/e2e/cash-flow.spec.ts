@@ -68,6 +68,27 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   ).toBeHidden();
   await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
 
+  // A new user on the same tab must not see the previous user's data, and can leave without saving any.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator(".settings-panel").getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("tab", { name: "Create account" }).click();
+  await page.getByLabel("Email address").fill(`second-${email}`);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /Create my workspace/ }).click();
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Bills", exact: true })).toBeVisible();
+  await expect(page.getByText("Card payment")).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+
+  // Signing back in must return the first user's saved plan.
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
+  await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
+
   await page.getByRole("button", { name: "Bills", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bills", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit Card payment" })).toBeVisible();

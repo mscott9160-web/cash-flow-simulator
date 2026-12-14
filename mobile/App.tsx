@@ -315,7 +315,36 @@ function AccountSetup({
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => confirmDeleteAccount(token, onLogout)}
+        style={accountActionStyles.deleteAction}
+      >
+        <Text style={itemStyles.deleteText}>Delete account</Text>
+      </Pressable>
     </Screen>
+  );
+}
+
+function confirmDeleteAccount(token: string, onDeleted: () => void) {
+  async function remove() {
+    try {
+      await deleteAccount(token);
+      onDeleted();
+    } catch (caught) {
+      Alert.alert(
+        "Delete failed",
+        caught instanceof Error ? caught.message : "Could not delete your account.",
+      );
+    }
+  }
+  Alert.alert(
+    "Delete account?",
+    "This permanently removes your account and all saved cash-flow data.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete account", style: "destructive", onPress: () => void remove() },
+    ],
   );
 }
 
@@ -382,27 +411,6 @@ function TabbedDashboard({
       Alert.alert(
         "Export failed",
         caught instanceof Error ? caught.message : "Could not export your account.",
-      );
-    }
-  }
-  function handleDelete() {
-    Alert.alert(
-      "Delete account?",
-      "This permanently removes your account and all saved cash-flow data.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete account", style: "destructive", onPress: () => void confirmDelete() },
-      ],
-    );
-  }
-  async function confirmDelete() {
-    try {
-      await deleteAccount(token, accountId);
-      onLogout();
-    } catch (caught) {
-      Alert.alert(
-        "Delete failed",
-        caught instanceof Error ? caught.message : "Could not delete your account.",
       );
     }
   }
@@ -487,7 +495,7 @@ function TabbedDashboard({
         visible={showSettings}
         onClose={() => setShowSettings(false)}
         onExport={handleExport}
-        onDelete={handleDelete}
+        onDelete={() => confirmDeleteAccount(token, onLogout)}
         onLogout={onLogout}
       />
     </Screen>
