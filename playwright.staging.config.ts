@@ -14,6 +14,9 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: true,
   retries: process.env.CI ? 2 : 0,
+  // The longest test makes dozens of requests, which a slow connection can stretch past the default 30 seconds.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   reporter: process.env.CI ? "github" : "list",
   globalSetup: "./tests/e2e/staging-setup.ts",
   use: {

@@ -77,6 +77,11 @@ resource "aws_budgets_budget" "monthly" {
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
+  # Count spending that credits pay for. Otherwise alerts stay silent until the credits run out.
+  cost_types {
+    include_credit = false
+  }
+
   dynamic "notification" {
     for_each = [50, 100]
 
