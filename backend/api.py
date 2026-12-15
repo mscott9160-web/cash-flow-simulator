@@ -10,7 +10,9 @@ from time import perf_counter
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
@@ -165,23 +167,41 @@ logger = logging.getLogger("cashflow.api")
 _demo_lock = Lock()
 
 
-async def _delete_expired_demos() -> None:
+# Published in docs/DATA-RETENTION.md. Change both together.
+INACTIVE_USER_RETENTION = timedelta(days=365)
+
+
+def _delete_old_data() -> None:
+    now = datetime.now(timezone.utc)
+    store.delete_expired_users(now, MAX_DEMO_USERS)
+    inactive = store.delete_inactive_users(now - INACTIVE_USER_RETENTION)
+    if inactive:
+        logger.warning("deleted %s inactive users", inactive)
+
+
+async def _delete_old_data_hourly() -> None:
     while True:
         try:
-            await asyncio.to_thread(store.delete_expired_users, datetime.now(timezone.utc), MAX_DEMO_USERS)
+            await asyncio.to_thread(_delete_old_data)
         except Exception:
-            logger.exception("sample data cleanup failed")
+            logger.exception("data cleanup failed")
         await asyncio.sleep(3600)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    cleanup = asyncio.create_task(_delete_expired_demos())
+    cleanup = asyncio.create_task(_delete_old_data_hourly())
     yield
     cleanup.cancel()
 
 
 app = FastAPI(title="Cashflow Simulator API", version="0.1.0", lifespan=lifespan)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_response(_: Request, error: RequestValidationError) -> JSONResponse:
+    """Leave out the rejected values: they can be passwords, and values that cannot be encoded would end up in a logged traceback."""
+    return JSONResponse({"detail": [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]}, status_code=422)
 
 
 @app.middleware("http")
@@ -242,10 +262,9 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
     email = request.email.strip().lower()
     if store.get_user_by_email(email) is not None:
         raise HTTPException(status_code=409, detail="Email is already registered")
-    try:
-        user_id = store.create_user(email, hash_password(request.password))
-    except (sqlite3.IntegrityError, IntegrityError) as error:
-        raise HTTPException(status_code=409, detail="Email is already registered") from error
+    user_id = store.create_user(email, hash_password(request.password))
+    if user_id is None:  # Someone registered it since the check above.
+        raise HTTPException(status_code=409, detail="Email is already registered")
     return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
 
 
@@ -253,7 +272,7 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
 def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     enforce_auth_rate_limit(http_request, "login", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     user = store.get_user_by_email(request.email.strip().lower())
-    if user is None or not verify_password(request.password, user["password_hash"]):
+    if user is None or not verify_password(request.password, user["password_hash"]) or not store.record_sign_in(int(user["id"])):
         raise HTTPException(status_code=401, detail="Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
     user_id = int(user["id"])
     return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=store.latest_account_id(user_id))

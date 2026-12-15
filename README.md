@@ -125,7 +125,7 @@ npx expo-doctor
 npm run export
 ```
 
-The current checkpoint has 60 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
+The current checkpoint has 70 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
 
 Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` for a public `/health` check. Each run registers and logs in with a unique synthetic `example.com` account, then uses fictional bill and income values. Never enter real credentials or financial data. The current Render staging URLs are `https://cash-flow-simulator-staging-web.onrender.com` (web) and `https://cash-flow-simulator-staging-api.onrender.com` (API).
 

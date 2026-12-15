@@ -1,28 +1,45 @@
-# Privacy Notice Draft
+# Privacy Notice
 
-**Status:** Owner review required before invited real-data testing.
-**Last updated:** 2026-12-14
+**Status:** Draft. Not in effect until the support address and effective date are added. Until then, enter made-up data only.
+**Effective date:** not yet in effect
+**Last updated:** 2026-12-15
 
-Cashflow Simulator is a planning tool. It accepts the income, bills, balances, dates, and scheduling assumptions that a user chooses to enter. It does not connect to a bank, import transactions, move money, or execute payments.
+Cashflow Simulator is a planning tool operated by Myles B. Scott ("we"). It estimates future balances from the income, bills, and dates you enter. It does not connect to a bank, import transactions, or move money.
 
-## Data We Store
+## What We Store
 
-For an authenticated account, the service stores the email address, a password hash, account starting point, saved income and bill rules, enabled or paused state, and hypothetical bill-date overrides. Passwords are not stored in plaintext. Account export contains the account's saved planning data and does not contain password hashes or access tokens.
+- **Your login:** email address, a hashed password (never the password itself), and the time you last signed in.
+- **Your plan:** starting balance and date, income, bills, schedules, and the bill moves you apply.
+- **Sample plans:** **Try with sample data** creates an anonymous copy of a made-up plan. It stores no email address or password. Copies are deleted about 24 hours after they are created, or sooner if the service reaches its limit of sample copies.
+- **Technical logs:** the time, address, and result of each request, which can include your IP address. The application does not log passwords, sign-in tokens, or the contents of your plan. Your IP address is also held in memory to limit repeated attempts. It is cleared when the service restarts, or sooner when many newer visitors replace it.
 
-**Try with sample data** creates a temporary, anonymous copy of a made-up plan on the service. It stores no email address or password. Each copy, including any changes made to it, is deleted about 24 hours after it is created, or sooner if the service reaches its limit of sample copies.
+Your browser or phone stores a sign-in token so you stay signed in for up to 24 hours. We do not use advertising, analytics, or tracking cookies.
 
 ## How We Use It
 
-Saved planning data is used to calculate the daily projection and constrained scheduling recommendations requested by the user. Recommendations are hypothetical and do not trigger payments.
+We use your plan to calculate projections and suggestions, and your login to protect your account. We use logs to keep the service running and secure. We do not sell your data or use it for advertising.
 
-## Sharing and Security
+## Who Else Handles It
 
-Do not enter bank credentials, account numbers, or information that is not needed for the projection. Access to saved account data requires authentication and ownership checks. No policy can promise absolute security; report suspected unauthorized access through the support channel published with this notice.
+- **Render** hosts the website, API, and database in the United States, and uses **Cloudflare** to protect network traffic.
+- **GitHub** hosts the source code and these policies, and runs our uptime checks. We do not send it your account data. If you open a GitHub link, GitHub's own privacy policy applies.
 
-## Export and Deletion
+We may also disclose data if the law requires it.
 
-Settings provides an account-data export. Account deletion permanently removes the login (email address and password hash) and all of the user's saved balances, income, bills, and hypothetical overrides from the application database. Backups and operational logs may have separate retention periods; those periods must be configured and published by the owner before real-data testing.
+## Your Choices
 
-## Owner Review Items
+- **Export:** download your plan from **Settings** at any time.
+- **Delete:** **Settings > Delete account** immediately removes your login and all your plans from the live database. [Data Retention](DATA-RETENTION.md) explains how long backups last.
+- **Ask:** depending on where you live, you may have other rights over your data. Contact us as described in [Support](SUPPORT.md).
 
-Before publication, the owner must add the legal operator identity, jurisdiction, effective date, support contact, subprocessors or hosting disclosure, backup retention period, and applicable data-subject rights required for the intended audience.
+## Security
+
+Plans are only available to the signed-in account that owns them, and connections to the hosted service are encrypted. No service can promise perfect security. Please do not enter bank logins or account numbers; the app never needs them.
+
+## Children
+
+The service is for adults aged 18 and over.
+
+## Changes
+
+We will update this page and its date when our practices change. Past versions are in the project's public history on GitHub.

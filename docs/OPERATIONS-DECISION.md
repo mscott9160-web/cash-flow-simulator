@@ -19,7 +19,7 @@ Replace the Free staging database with the smallest paid Render PostgreSQL plan 
 
 - Price: $6/month plus $0.30/GB-month of storage ([pricing](https://render.com/pricing)).
 - Point-in-time recovery window: 3 days on a Hobby workspace, 7 days on Pro or higher ([backups](https://render.com/docs/postgresql-backups)).
-- Logical backups are kept for 7 days after creation.
+- Logical backups are kept for 7 days after creation. Downloaded copies follow the same limit.
 
 **Provisioned configuration (Render dashboard, 2026-12-14)**
 
@@ -91,7 +91,7 @@ Passed. Render's point-in-time recovery created a separate database, `cash-flow-
 - The owner created an export in Render at 17:31 UTC and downloaded it. Size: 3,439 bytes.
 - SHA-256: `EED2D5499160F0F78005F4F3F531969F17B493C070D525D985768AF32C6352AB`
 - It restored without errors into a disposable local PostgreSQL 18 database at Alembic revision `20260816_0001`: 6 users, 0 accounts, 0 items, 0 overrides. Every email address was a synthetic `example.com` address.
-- The file is kept privately by the owner, not in this repository. No checksum was recorded for the September rehearsal.
+- The file is kept privately by the owner, not in this repository, and is due for deletion by 2026-12-21. No checksum was recorded for the September rehearsal.
 
 **Cleanup and access (2026-12-14)**
 
@@ -145,6 +145,7 @@ Before real-data use, record:
 - Provider: Render health checks plus the repository's scheduled GitHub Actions staging health workflow.
 - Alert destination: the owner's private email configured in the provider account; the address is not stored in Git.
 - Retention: 7 days for logs and error events. Alert history is kept as GitHub issues, which contain no user data (updated 2026-12-14).
+- User-data retention, approved by the owner on 2026-12-14: accounts unused for 365 days are deleted, deleted data leaves automatic backups within 3 days, and support replies within 5 business days. Manual backup files follow the 7-day limit above. See [DATA-RETENTION.md](DATA-RETENTION.md).
 - Capture policy: no request-body capture; do not retain passwords, bearer tokens, database URLs, email addresses, financial amounts, or export payloads.
 - API scale: one instance, set in `render.yaml` (owner decision, 2026-12-14). The auth limiter is process-local and not approved for horizontal scaling. It identifies visitors by `CF-Connecting-IP`, because the API's direct connection comes from Render's proxy. On 2026-12-14, staging rejected a request that supplied its own value for that header with a 403.
 

@@ -38,7 +38,7 @@ On 2026-12-14 the owner accepted these gaps while staging holds only synthetic d
 
 1. Open the workflow run linked in the issue to see which check failed.
 2. If `/ready` fails but `/health` passes, the database is the problem. Check its status in Render. If data is lost or damaged, follow [Render point-in-time recovery](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery). **Recovery reaches back only 3 days.**
-3. If `/health` fails, check the API's latest deploy and logs in Render. Roll back the deploy if it caused the failure.
+3. If `/health` fails, check the API's latest deploy and logs in Render. Roll back the deploy if it caused the failure, unless it added a file in `alembic/versions`: the previous version cannot start against a newer database. In that case, revert the faulty code in a new PR and keep the migration file.
 4. If only the web origin fails, check the static site's latest deploy.
 5. If only the E2E fails, run `npm run e2e:staging` locally to find the failing step.
 6. Run the workflow by hand from the Actions tab after fixing it. A pass closes the issue. If sign-in reports too many attempts, wait 15 minutes first.

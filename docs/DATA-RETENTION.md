@@ -1,22 +1,30 @@
-# Data Retention Draft
+# Data Retention
 
-**Status:** Owner review and provider configuration required.
+**Status:** Draft. Periods approved by the owner on 2026-12-14. Takes effect with the [Privacy Notice](PRIVACY.md).
 **Last updated:** 2026-12-14
 
-## Application Data
+| Data | How long it is kept |
+| --- | --- |
+| Account and plan | Until you delete the account, or 12 months (365 days) after your last sign-in |
+| Sample-data copies | 24 hours |
+| Deleted data in automatic database backups | Up to 3 days |
+| Deleted data in a separate backup file, if one was made | Up to 7 days after the file was made |
+| Service logs | 7 days |
 
-Active account data is retained while the account exists so the user can reopen and update a projection. Account deletion removes the login (email address and password hash) and all of the user's saved balances, income, bills, and hypothetical overrides from the application database.
+## Unused Accounts
 
-Sample-data copies expire after 24 hours. The API deletes expired copies at startup, every hour, and whenever a new copy is created. It keeps at most 500 and deletes the oldest first.
+Each sign-in restarts the 12 months. When they run out, the login and all its plans are deleted and cannot be recovered. **We do not send a reminder first**, so sign in or export your data if you want to keep it. Accounts created before this rule was introduced get a full 12 months from the day it was turned on.
 
-## Backups and Logs
+## How Deletion Works
 
-Database backups, deployment logs, request metadata, and error-tracking records may persist after account deletion according to their configured retention periods. The owner must configure and publish exact periods before real-data testing. Logs must not contain passwords, bearer tokens, or financial payloads.
+Deleting an account immediately removes the login and all its plans from the live database. If the database ever has to be restored from a backup, an account deleted in the previous few days could reappear. We will delete it again when we can identify it.
 
-## Recovery and Access
+The API removes expired sample copies and unused accounts when it starts and every hour. It also keeps at most 500 sample copies and removes the oldest first.
 
-Backups are for service recovery and must be access-controlled. The PostgreSQL backup/restore rehearsal is documented in [POSTGRES-BACKUP-RESTORE-REHEARSAL.md](POSTGRES-BACKUP-RESTORE-REHEARSAL.md). Restore databases used for rehearsal must contain synthetic data only and must be destroyed after verification.
+## For The Operator
 
-## Owner Review Items
-
-Set and document database-backup retention, log retention, error-tracking retention, deletion propagation timing, access owners, and the process for handling a legal retention requirement.
+- Automatic backups follow Render's point-in-time recovery window, which is 3 days on the current plan. Changing the plan can change it.
+- Log retention follows Render's current plan. There is no separate error-tracking service.
+- Manual backup files must be access-controlled and deleted within 7 days. Databases restored for a rehearsal must contain synthetic data only and be deleted afterward. See [POSTGRES-BACKUP-RESTORE-REHEARSAL.md](POSTGRES-BACKUP-RESTORE-REHEARSAL.md).
+- Update this page, the Privacy Notice, and `INACTIVE_USER_RETENTION` in `backend/api.py` together.
+- If the law requires keeping specific data, pause deletion for that data only and record why.

@@ -1121,3 +1121,19 @@ footer {
     gap: 20px;
   }
 }
+
+.policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 18px;
+}
+.policy-links a {
+  color: var(--green);
+  font: 11px var(--sans);
+}
+.settings-policies {
+  margin: 24px 0 32px;
+  color: var(--muted);
+  font: 12px/1.5 var(--sans);
+}
