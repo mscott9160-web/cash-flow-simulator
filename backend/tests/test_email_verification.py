@@ -112,7 +112,7 @@ def test_sign_up_links_are_off_by_default(monkeypatch):
 
 def test_sign_in_does_the_same_work_for_an_unknown_address(monkeypatch):
     calls = []
-    monkeypatch.setattr(auth.password_context, "dummy_verify", lambda: calls.append(1))
+    monkeypatch.setattr(auth.bcrypt, "checkpw", lambda *_: calls.append(1) or True)
     assert _login().status_code == 401
     assert calls == [1]
 

@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import backend.api as api
 from backend.api import app
-from backend.auth import AuthRateLimiter, auth_rate_limiter
+from backend.auth import AuthRateLimiter, auth_rate_limiter, hash_password, verify_password
 from backend.storage import ScenarioStore
 
 
@@ -136,3 +136,15 @@ def test_rate_limiter_memory_is_bounded_by_dropping_the_least_recent_visitor(mon
     assert limiter.allow("c", "login", 1, 60)
     assert set(limiter._attempts) == {("a", "login"), ("c", "login")}
     assert not limiter.allow("a", "login", 1, 60)
+
+
+def test_passwords_saved_by_the_previous_library_still_work():
+    """These hashes of synthetic passwords were made with passlib and bcrypt 4.0."""
+    short = "$2b$12$8fvc.Bo3hKDgxYK1BriptO03LieY4F09IwI27y7pRfwMJarZLXwpq"
+    long = "$2b$12$o7x8MPo1qpB8l4geooy54e/ropatMhnlpFYog1TYRCc8Kb6IO4MTy"
+    assert verify_password("synthetic password", short) and not verify_password("another password", short)
+    assert verify_password("é" * 60, long) and not verify_password("e" * 60, long)
+
+
+def test_a_password_longer_than_bcrypt_allows_can_be_saved():
+    assert verify_password("é" * 60, hash_password("é" * 60))

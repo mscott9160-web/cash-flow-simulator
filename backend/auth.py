@@ -5,16 +5,15 @@ from threading import Lock
 from time import monotonic
 from typing import NamedTuple
 
+import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi import Request
-from passlib.context import CryptContext
 
 from .settings import Settings
 
 
-password_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -68,16 +67,24 @@ def enforce_auth_rate_limit(request: Request, action: str, maximum: int, window_
         raise HTTPException(status_code=429, detail="Too many authentication attempts", headers={"Retry-After": str(window_seconds)})
 
 
+def _bcrypt_input(password: str) -> bytes:
+    # bcrypt uses only the first 72 bytes and refuses more. Accented letters and emoji take several bytes each.
+    return password.encode()[:72]
+
+
 def hash_password(password: str) -> str:
-    return password_context.hash(password)
+    return bcrypt.hashpw(_bcrypt_input(password), bcrypt.gensalt()).decode()
+
+
+_UNUSED_HASH = hash_password("no account has this password")
 
 
 def verify_password(password: str, password_hash: str | None) -> bool:
     """Takes as long for an address with no account, so the delay does not reveal which addresses have one."""
     if not password_hash:  # No such user, or a sample-data user, which nobody can sign in to.
-        password_context.dummy_verify()
+        bcrypt.checkpw(_bcrypt_input(password), _UNUSED_HASH.encode())
         return False
-    return password_context.verify(password, password_hash)
+    return bcrypt.checkpw(_bcrypt_input(password), password_hash.encode())
 
 
 class TokenClaims(NamedTuple):
