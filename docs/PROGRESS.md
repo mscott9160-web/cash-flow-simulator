@@ -12,7 +12,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 ## Current Status
 
-**Overall:** Core product complete; stable portfolio release published, public-production hardening deferred
+**Overall:** Core product complete; stable portfolio release published, public production planned on Render
 **Last verified:** 2026-12-14
 **Latest commit deployed to staging:** `4631c1d`
 **Stable portfolio commit:** `e0b59db`
@@ -30,7 +30,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 | 5. Automated quality gates | Complete | Backend tests, Playwright E2E, web lint/build, mobile typecheck/Expo Doctor/export |
 | 6. Production persistence | Decided for current audience | PostgreSQL 18 backup/restore rehearsal passed locally; staging moved to paid Render PostgreSQL on 2026-12-14 and remains synthetic-only until every real-data gate is complete |
 | 7. Production operations | Complete for current audience | Render + GitHub Actions monitoring, one API instance, 7-day log retention, one owner-assigned alert per problem with email delivery confirmed, daily hosted E2E, and a passed staging failure drill |
-| 8. Public release | Deferred | App Store/TestFlight metadata and provider-level production controls |
+| 8. Public release | Planned | Render chosen for production; see the [production plan](PRODUCTION-PLAN.md) |
 
 ## Approved Release Audience
 
@@ -42,15 +42,18 @@ The current release is ready for:
 - Internal iOS testing.
 - Stable `master` deployment.
 
-The current release is not approved for real financial data or broad public production until these provider-level gates are complete:
+The current release is not approved for real financial data or broad public production until the real-data gate in the [production plan](PRODUCTION-PLAN.md) is passed. The main items still open:
 
+- Password reset and email verification.
+- A separate production environment, closed to the public until it is reviewed.
 - Off-Render database backups. Point-in-time recovery is in place and rehearsed, but it does not survive deletion of the database.
 - Alerts for elevated 5xx responses, authentication abuse, and failed backups, which the current Render plan does not offer.
 - Final owner details for privacy, terms, support, and retention.
-- Android physical-device testing.
-- TestFlight/App Store metadata and release preparation.
+- Security and legal review.
 
-The executable team stories for these gates are tracked in [RELEASE-READINESS-BACKLOG.md](RELEASE-READINESS-BACKLOG.md). Product scope is frozen while these stories are being completed.
+Android real-phone testing and the store listings are needed before those apps are released, but do not block real data on the website and iPhone.
+
+The executable team stories for these gates are tracked in [RELEASE-READINESS-BACKLOG.md](RELEASE-READINESS-BACKLOG.md). Product scope is otherwise frozen while this work is completed.
 
 ## Locked Release Decisions
 
@@ -96,7 +99,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 
 1. Keep the stable portfolio deployment available for review and synthetic staging use.
 2. Finalize privacy, terms, support, and retention details (Story 4). Stories 2 and 3 are complete.
-3. Complete Android/TestFlight release work only if public or broader internal distribution is desired and the required devices/accounts are available.
+3. Follow the [production plan](PRODUCTION-PLAN.md), starting with the domain, email, and account recovery.
 
 ## Staging Preparation Checkpoint
 

@@ -12,7 +12,7 @@ Options:
 - **B: Add an external uptime provider.** Better independent monitoring for `/health`, `/ready`, and the web origin. Requires selecting a provider and notification destination.
 - **C: Add hosted error tracking.** Best for public production diagnosis. Requires a provider, DSN/configuration, redaction review, and retention decision.
 
-**Selected:** `A` - Render health checks plus GitHub Actions scheduled staging health checks. External uptime and hosted error tracking are deferred until public production is approved.
+**Selected:** `A` - Render health checks plus GitHub Actions scheduled staging health checks. External uptime and hosted error tracking were deferred for staging. Production monitoring is planned in Step 3 of the [production plan](PRODUCTION-PLAN.md).
 
 ## 2. Alert Owner and Destination
 
