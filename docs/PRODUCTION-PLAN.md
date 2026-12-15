@@ -23,8 +23,10 @@ The app uses standard containers and PostgreSQL, so it can move later. Reconside
 | Sign-ins cannot be cancelled early | Each one lasts 24 hours. A password reset must end any that already exist. |
 | No production environment | The public demo and staging share a database. Real data needs its own. |
 | No backup outside Render | Render's recovery does not survive deletion of the database. |
-| No alerts for errors or sign-in abuse | Current alerts cover outages and failed E2E tests only. |
+| No alerts for errors or sign-in abuse | Current alerts cover outages, failed deploys, and failed E2E tests. |
 | No support address | The policies cannot take effect, and the app stores require a contact. |
+| Sign-up is open to everyone | Production must be limited to invited people until it has been reviewed. |
+| Mobile production build has no API address | It would try to reach the phone itself instead of the server. |
 | Android untested on a real phone | Only the iPhone app has been tested on a device. |
 
 ## Steps
@@ -42,9 +44,9 @@ Each step is one or more pull requests, verified by Sage and the full local gate
 ### Step 2: Account recovery
 
 1. **Password reset** on web and mobile. Links work once and expire. The response is the same whether or not the address has an account. A reset signs out every device.
-2. **Email verification** for new accounts, with a way to resend the message.
+2. **Email verification** for new accounts, with a way to resend the message. A new account cannot save a plan until its address is verified, and sign-up no longer reveals whether an address is registered.
 3. **Limits** on how many emails one visitor or address can trigger.
-4. Update the privacy notice to name the email service.
+4. Update the privacy notice to name the email service, and the support page to describe the new reset.
 
 Development can start before Step 1 by using a local test inbox. Sending real email needs the domain.
 
@@ -52,33 +54,42 @@ Development can start before Step 1 by using a local test inbox. Sending real em
 
 ### Step 3: Production environment
 
-1. Create a separate Render API, website, and database with their own secrets. The public demo stays on staging.
-2. Put the website and API on the domain.
-3. Deploy to production only after staging passes, with a written rollback.
-4. Add encrypted daily backups stored outside Render, and rehearse a restore from one.
-5. Add alerts for server errors, sign-in abuse, and failed backups.
-6. Run a load test, then choose the database size.
+1. Create a separate Render API, website, and database with their own secrets. Set `ENVIRONMENT=production`, so the API refuses to start without its own sign-in secret.
+2. Turn off public sign-up and the sample-data demo in production. The demo stays on staging. Only invited addresses can create an account until Step 5.
+3. Put the website and API on the domain.
+4. Deploy to production only after staging passes, with a written rollback.
+5. Add encrypted daily backups stored outside Render, with a set deletion date, and rehearse a restore from one.
+6. Add production uptime checks and daily E2E tests, plus alerts for server errors, sign-in abuse, and failed backups.
+7. Run a load test, then choose the database size.
+8. Point the mobile production build at the production API, add the policy links to the app, and install it through TestFlight. Use made-up data.
 
 The API stays at one instance because sign-in limits are kept in memory. A shared limiter is needed before adding more.
 
-**Done when:** production passes the hosted tests with synthetic data, a restored backup matches, and a test of each alert reaches the owner.
+**Done when:** production passes the hosted tests with synthetic data, an address without an invitation cannot register, a restored backup matches, a test of each alert reaches the owner, and the TestFlight app passes the critical workflow.
 
 ### Step 4: Security, legal, and the real-data gate
 
 1. Run a security and privacy review of the whole app, and fix every high-severity finding.
-2. Have a lawyer review the privacy notice and terms.
-3. Set the policies' effective date.
-4. Invite a small group to use production for at least two weeks, through the website and TestFlight.
+2. Update the privacy notice and data retention page for every new provider and for how long outside backups are kept.
+3. Have a lawyer review the privacy notice and terms.
+4. Set the policies' effective date.
+5. **Real-data gate:** once Steps 1 to 3 and the items above are done, the owner approves real financial data in writing.
+6. After that approval, invited people use the website and the TestFlight app for at least two weeks.
 
-**Real-data gate:** the owner approves real financial data in writing after items 1 to 3 and Steps 1 to 3 are done. Item 4 starts only after that approval.
+The gate covers the website and the iPhone app. Android stays on made-up data until it passes testing on a real phone.
 
-### Step 5: App stores
+**Done when:** the trial ends with no unresolved high-severity problem, and the owner approves opening sign-up to everyone.
+
+### Step 5: Public launch and app stores
+
+**Website**
+
+- Open sign-up to everyone.
 
 **iPhone**
 
 - Prepare the listing, screenshots, privacy answers, support link, and a review account.
-- Submit a production build, and confirm it uses the production API.
-- Account deletion in the app already exists, which Apple requires.
+- Submit the tested production build. Account deletion in the app already exists, which Apple requires.
 
 **Android**
 
@@ -86,7 +97,7 @@ The API stays at one instance because sign-in limits are kept in memory. A share
 - New personal Google Play accounts need at least 12 testers opted in for 14 days in a row before a public release.
 - Add a web page where people can request account deletion, and complete Google's financial features declaration.
 
-**Done when:** both apps are approved, and the critical workflow passes on the store versions.
+**Done when:** sign-up is open, both apps are approved, and the critical workflow passes on the store versions.
 
 ## Cost
 
@@ -98,9 +109,9 @@ Published prices, checked 2026-12-15. Taxes are not included.
 | Render database, 0.1 CPU and 256 MB, plus 1 GB storage | $6.30 a month | Step 3 |
 | Resend, up to 100 emails a day and 3,000 a month | Free, then $20 a month | Step 1 |
 | Domain | Varies by name. Check the renewal price. | Step 1 |
-| Apple Developer Program | $99 a year, already held for the current iPhone builds | Step 5 |
+| Apple Developer Program | $99 a year, already held for the current iPhone builds | Step 3 |
 | Google Play registration | $25 once | Step 5 |
-| Mobile builds | Free, up to 15 iOS and 15 Android a month | Step 5 |
+| Mobile builds | Free, up to 15 iOS and 15 Android a month | Step 3 |
 | Support inbox, off-Render backup storage, and alerts | Depends on the service chosen | Steps 1 and 3 |
 | Lawyer's review | Needs a quote | Step 4 |
 
@@ -116,6 +127,7 @@ Sources: [Render](https://render.com/pricing), [Resend](https://resend.com/prici
 | A support email address | Step 1 |
 | An account with the email service | Step 1 |
 | Approval of the monthly Render cost | Step 3 |
+| Accounts for outside backup storage and alerts | Step 3 |
 | A lawyer for the policy review | Step 4 |
 | People willing to test | Step 4, and at least 12 for Android |
 | An Android phone and a Google Play account | Step 5 |

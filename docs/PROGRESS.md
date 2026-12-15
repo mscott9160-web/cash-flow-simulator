@@ -12,7 +12,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 ## Current Status
 
-**Overall:** Core product complete; stable portfolio release published, public-production hardening deferred
+**Overall:** Core product complete; stable portfolio release published, public production planned on Render
 **Last verified:** 2026-12-14
 **Latest commit deployed to staging:** `4631c1d`
 **Stable portfolio commit:** `e0b59db`
@@ -42,15 +42,18 @@ The current release is ready for:
 - Internal iOS testing.
 - Stable `master` deployment.
 
-The current release is not approved for real financial data or broad public production until these provider-level gates are complete:
+The current release is not approved for real financial data or broad public production until the real-data gate in the [production plan](PRODUCTION-PLAN.md) is passed. The main items still open:
 
+- Password reset and email verification.
+- A separate production environment, closed to the public until it is reviewed.
 - Off-Render database backups. Point-in-time recovery is in place and rehearsed, but it does not survive deletion of the database.
 - Alerts for elevated 5xx responses, authentication abuse, and failed backups, which the current Render plan does not offer.
 - Final owner details for privacy, terms, support, and retention.
-- Android physical-device testing.
-- TestFlight/App Store metadata and release preparation.
+- Security and legal review.
 
-The executable team stories for these gates are tracked in [RELEASE-READINESS-BACKLOG.md](RELEASE-READINESS-BACKLOG.md). Product scope is frozen while these stories are being completed.
+Android real-phone testing and the store listings are needed before those apps are released, but do not block real data on the website and iPhone.
+
+The executable team stories for these gates are tracked in [RELEASE-READINESS-BACKLOG.md](RELEASE-READINESS-BACKLOG.md). Product scope is otherwise frozen while this work is completed.
 
 ## Locked Release Decisions
 

@@ -172,7 +172,7 @@ The internal Android build is complete and available, but physical-device execut
 
 **Owner:** Product owner + mobile owner
 **Priority:** Medium until public distribution is approved
-**Status:** Approved for production plan Steps 4 and 5; not started
+**Status:** Approved for production plan Steps 3 to 5; not started
 
 **Story**
 

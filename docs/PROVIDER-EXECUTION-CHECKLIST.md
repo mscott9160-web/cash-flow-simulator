@@ -88,11 +88,11 @@ When a device becomes available:
 
 Until then, keep Android physical-device validation marked deferred. This does not block portfolio use, synthetic staging, or internal iOS testing.
 
-## Story E: TestFlight/App Store Deferred
+## Story E: TestFlight/App Store
 
-**Current status:** internal iOS EAS build passed physical acceptance; public distribution is not approved.
+**Current status:** internal iOS EAS build passed physical acceptance; TestFlight and the App Store are approved as later steps of the [production plan](PRODUCTION-PLAN.md).
 
-When public or broader internal iOS distribution is desired:
+When those steps start:
 
 1. Confirm Apple Developer account and App Store Connect access.
 2. Confirm app name, bundle ID, version, build number, and environment.
