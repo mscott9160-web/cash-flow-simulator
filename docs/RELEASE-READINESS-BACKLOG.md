@@ -1,7 +1,7 @@
 # Release Readiness Backlog
 
 **Release target:** Broader production readiness after the stable portfolio release
-**Scope rule:** Do not add new product functionality during this phase. The projection chart/list, account workflows, optimizer, web client, mobile client, and current US/USD planning contract are frozen.
+**Scope rule:** Do not add new product functionality during this phase. The projection chart/list, account workflows, optimizer, web client, mobile client, and current US/USD planning contract are frozen. Exception approved on 2026-12-15: password reset, email verification, and app store releases, as ordered in the [production plan](PRODUCTION-PLAN.md).
 **Current stable branch:** `master`
 **Current development branch:** `test-com/development`
 
@@ -140,7 +140,7 @@ A real-data tester can identify the operator, support path, retention policy, ex
 
 **Owner:** Mobile owner + QA
 **Priority:** High for broader mobile distribution
-**Status:** Deferred: no Android device/account available
+**Status:** Approved for production plan Step 5; waiting for an Android device and account
 
 **Story**
 
@@ -172,7 +172,7 @@ The internal Android build is complete and available, but physical-device execut
 
 **Owner:** Product owner + mobile owner
 **Priority:** Medium until public distribution is approved
-**Status:** Deferred: public distribution not approved
+**Status:** Approved for production plan Steps 4 and 5; not started
 
 **Story**
 
@@ -238,7 +238,7 @@ Do not add these during this release-readiness phase:
 - Budgeting, categorization, or transaction analysis.
 - Net worth, debt payoff, or investment forecasting.
 - Payment execution or biller integrations.
-- Notifications.
+- Notifications, other than account emails.
 - Household collaboration.
 - Multi-step optimization or scenario history.
 

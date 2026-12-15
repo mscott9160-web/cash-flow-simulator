@@ -77,6 +77,15 @@ The user-facing launch experience presents one best explainable move. Multi-step
 - Complete dependency audit review.
 - Test mobile distribution outside the developer LAN, preferably through TestFlight/internal testing.
 
+## Public Production Release
+
+Owner decision, 2026-12-15:
+
+- The goal is now a public web and mobile app, not only a portfolio demo.
+- Production runs on **Render**. The AWS copy was a temporary demonstration.
+- Password reset, email verification, and App Store and Google Play releases are added to the approved scope. The rest of the product scope stays frozen.
+- Real financial data stays blocked until the real-data gate in the [production plan](PRODUCTION-PLAN.md) is passed.
+
 ## Open Infrastructure Inputs
 
 These require owner credentials or account decisions before implementation:
