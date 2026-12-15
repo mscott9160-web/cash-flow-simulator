@@ -4,7 +4,7 @@
 **Hosting:** Render (owner decision, 2026-12-15)
 **Status:** Direction approved. Nothing here has been built or bought yet.
 
-Until the real-data gate in Step 4 is passed, every environment stays synthetic-only.
+Until the real-data gate in Step 4 is passed, every environment stays synthetic-only. Staging and the public demo stay that way permanently.
 
 ## Why Render
 
@@ -46,7 +46,8 @@ Each step is one or more pull requests, verified by Sage and the full local gate
 1. **Password reset** on web and mobile. Links work once and expire. The response is the same whether or not the address has an account. A reset signs out every device.
 2. **Email verification** for new accounts, with a way to resend the message. A new account cannot save a plan until its address is verified, and sign-up no longer reveals whether an address is registered.
 3. **Limits** on how many emails one visitor or address can trigger.
-4. Update the privacy notice to name the email service, and the support page to describe the new reset.
+4. Keep the hosted tests working, with a test inbox or a pre-approved synthetic account.
+5. Update the privacy notice to name the email service, and the support page to describe the new reset.
 
 Development can start before Step 1 by using a local test inbox. Sending real email needs the domain.
 
@@ -135,7 +136,7 @@ Sources: [Render](https://render.com/pricing), [Resend](https://resend.com/prici
 ## Risks
 
 - **Store review:** Apple says apps in highly regulated fields such as banking should come from a company, not an individual. This app does not connect to banks or move money, so that may not apply, but Apple decides. Read the [current guidelines](https://developer.apple.com/app-store/review/guidelines/) before submitting.
-- **One operator:** there is no one else to respond to an outage. The support page promises a reply within 5 business days, not round-the-clock help.
+- **One operator:** there is no one else to respond to an outage. Before the real-data gate, the owner either names a second technical contact or accepts this risk in writing. The support page promises a reply within 5 business days, not round-the-clock help.
 - **Email delivery:** reset messages that land in spam leave people locked out, so delivery is tested before launch.
 
 ## Still Out Of Scope
