@@ -1,12 +1,12 @@
 const PREFIX = "#reset=";
 
-/** Reads the token from a password reset link and removes it from the address bar and history. */
-export function takeResetToken() {
-  const { hash, pathname, search } = window.location;
-  if (!hash.startsWith(PREFIX)) return "";
-  window.history.replaceState(null, "", pathname + search);
-  return hash.slice(PREFIX.length);
+/** The token stays in the address bar until the reset is finished, so a page reload cannot lose it. */
+export function readResetToken() {
+  const { hash } = window.location;
+  return hash.startsWith(PREFIX) ? hash.slice(PREFIX.length) : "";
 }
 
-/** Set when the page was opened from a reset link. */
-export const initialResetToken = takeResetToken();
+/** Removes the link from the address bar and history. */
+export function clearResetToken() {
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+}

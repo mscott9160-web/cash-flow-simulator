@@ -93,6 +93,13 @@ def test_expired_altered_and_wrong_kinds_of_token_are_rejected(outbox, monkeypat
     assert _login(OLD).status_code == 200
 
 
+def test_a_password_bcrypt_cannot_store_is_rejected(outbox):
+    _register()
+    _ask()
+    assert _confirm(_link_token(_sent(outbox)[0]), "synthetic\0password").status_code == 422
+    assert web.post("/api/v1/auth/register", json={"email": "nul@example.com", "password": "synthetic\0password"}).status_code == 422
+
+
 def test_a_reset_link_is_not_a_sign_in(outbox):
     _register()
     _ask()
@@ -114,6 +121,8 @@ def test_emails_are_limited_per_address_and_requests_per_visitor(outbox):
     statuses = [_ask().status_code for _ in range(11)]
     assert statuses == [202] * 10 + [429]
     assert len(_sent(outbox)) == api.RESET_EMAILS_PER_HOUR
+    # Whoever used up the limit, the owner can still get in with a link already sent.
+    assert _confirm(_link_token(_sent(outbox)[0])).status_code == 204
 
 
 def test_failures_are_hidden_from_the_visitor_and_logged_without_the_address(monkeypatch, caplog):

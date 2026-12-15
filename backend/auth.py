@@ -84,7 +84,7 @@ class TokenClaims(NamedTuple):
 
 # The audience keeps a reset link from working as a sign-in, and a sign-in from working as a reset link.
 RESET_AUDIENCE = "password-reset"
-RESET_LIFETIME = timedelta(minutes=30)
+RESET_LIFETIME = timedelta(hours=1)
 
 
 def create_access_token(user_id: int, secret: str, version: int = 0) -> str:

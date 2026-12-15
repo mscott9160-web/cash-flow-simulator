@@ -24,8 +24,8 @@ import {
 } from "./api";
 import type { RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
-import { initialResetToken, takeResetToken } from "./resetLink";
-import { endSession, getSession, rememberAccount, startSession } from "./session";
+import { clearResetToken, readResetToken } from "./resetLink";
+import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import "./App.css";
 
 type View = "Projection" | "Income" | "Bills" | "Assumptions" | "Settings";
@@ -231,17 +231,21 @@ const authText = {
 };
 
 function AuthScreen({
-  resetToken,
+  resetToken = "",
+  initialNotice = "",
   onAuthenticated,
+  onResetClosed,
 }: {
-  resetToken: string;
+  resetToken?: string;
+  initialNotice?: string;
+  onResetClosed?: (notice: string) => void;
   onAuthenticated: (token: string, accountId?: number) => void;
 }) {
   const [mode, setMode] = useState<keyof typeof authText>(resetToken ? "reset" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
   const [loading, setLoading] = useState(false);
 
   function switchMode(next: keyof typeof authText, message = "") {
@@ -270,13 +274,14 @@ function AuthScreen({
         await requestPasswordReset(normalizedEmail);
         switchMode(
           "login",
-          "If that address has an account, a reset link is on its way. It works for 30 minutes.",
+          "If that address has an account, a reset link is on its way. It works for one hour.",
         );
         return;
       }
       if (mode === "reset") {
         await resetPassword(resetToken, password);
-        switchMode("login", "Password changed. Sign in here or in the phone app.");
+        clearSession();
+        onResetClosed?.("Password changed. Sign in here or in the phone app.");
         return;
       }
       const result =
@@ -403,7 +408,11 @@ function AuthScreen({
               className="auth-link"
               type="button"
               disabled={loading}
-              onClick={() => switchMode(mode === "login" ? "forgot" : "login")}
+              onClick={() =>
+                mode === "reset"
+                  ? onResetClosed?.("")
+                  : switchMode(mode === "login" ? "forgot" : "login")
+              }
             >
               {mode === "login" ? "Forgot your password?" : "Back to sign in"}
             </button>
@@ -548,19 +557,8 @@ function SettingsPanel({
   );
 }
 
-function App() {
+function CashflowApp({ authNotice }: { authNotice: string }) {
   const [token, setToken] = useState(() => getSession().token);
-  // A reset link opens the new-password form even when someone is signed in.
-  const [resetToken, setResetToken] = useState(initialResetToken);
-  useEffect(() => {
-    // Opening a link in a tab that already shows the app only changes the hash.
-    const openLink = () => {
-      const opened = takeResetToken();
-      if (opened) setResetToken(opened);
-    };
-    window.addEventListener("hashchange", openLink);
-    return () => window.removeEventListener("hashchange", openLink);
-  }, []);
   const [isDemo, setIsDemo] = useState(() => getSession().isDemo);
   const [activeView, setActiveView] = useState<View>("Projection");
   const [days, setDays] = useState(sampleDays);
@@ -862,13 +860,11 @@ function App() {
     }
   }
 
-  if (!token || resetToken)
+  if (!token)
     return (
       <AuthScreen
-        key={resetToken}
-        resetToken={resetToken}
+        initialNotice={authNotice}
         onAuthenticated={(newToken, newAccountId) => {
-          setResetToken("");
           setToken(newToken);
           setAccountId(newAccountId ?? null);
           setIsDemo(getSession().isDemo);
@@ -1596,6 +1592,36 @@ function App() {
       )}
     </main>
   );
+}
+
+/** Keeps the reset form apart from the app, so it never shares a signed-in person's data or requests. */
+function App() {
+  const [resetToken, setResetToken] = useState(readResetToken);
+  const [authNotice, setAuthNotice] = useState("");
+
+  useEffect(() => {
+    // Opening a link in a tab that already shows the app only changes the hash.
+    const openLink = () => setResetToken(readResetToken());
+    window.addEventListener("hashchange", openLink);
+    return () => window.removeEventListener("hashchange", openLink);
+  }, []);
+
+  function closeReset(notice: string) {
+    clearResetToken();
+    setAuthNotice(notice);
+    setResetToken("");
+  }
+
+  if (resetToken)
+    return (
+      <AuthScreen
+        key={resetToken}
+        resetToken={resetToken}
+        onAuthenticated={() => closeReset("")}
+        onResetClosed={closeReset}
+      />
+    );
+  return <CashflowApp authNotice={authNotice} />;
 }
 
 export default App;

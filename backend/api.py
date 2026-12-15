@@ -7,6 +7,7 @@ import logging
 import sqlite3
 from threading import Lock
 from time import perf_counter
+from typing import Annotated
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
@@ -38,9 +39,13 @@ class AccountRequest(BaseModel):
     as_of: date
 
 
+# bcrypt rejects the NUL character.
+Password = Annotated[str, Field(min_length=8, max_length=72, pattern=r"^[^\x00]*$")]
+
+
 class AuthRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
-    password: str = Field(min_length=8, max_length=72)
+    password: Password
 
 
 class PasswordResetRequest(BaseModel):
@@ -49,7 +54,7 @@ class PasswordResetRequest(BaseModel):
 
 class PasswordResetConfirmation(BaseModel):
     token: str = Field(max_length=1000)
-    password: str = Field(min_length=8, max_length=72)
+    password: Password
 
 
 class LoginResponse(BaseModel):
@@ -294,6 +299,7 @@ def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret, user["token_version"]), account_id=store.latest_account_id(user_id))
 
 
+# Links last as long as this limit does, so if a stranger uses it up, the owner still has a working link.
 RESET_EMAILS_PER_HOUR = 3
 
 
@@ -302,7 +308,7 @@ def _send_password_reset(email: str) -> None:
         user = store.get_user_by_email(email)
         if user is None or user["expires_at"] is not None:  # Sample users have no inbox.
             return
-        if not auth_rate_limiter.allow(email, "reset-email", RESET_EMAILS_PER_HOUR, 3600):
+        if not auth_rate_limiter.allow(email, "reset-email", RESET_EMAILS_PER_HOUR, int(RESET_LIFETIME.total_seconds())):
             return
         token = create_reset_token(int(user["id"]), settings.auth_secret, user["token_version"])
         minutes = int(RESET_LIFETIME.total_seconds() // 60)

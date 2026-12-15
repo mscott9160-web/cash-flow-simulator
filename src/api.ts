@@ -74,7 +74,8 @@ async function request(path: string, init: RequestInit = {}) {
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
   // The sign-in expired, or a password reset on another device cancelled it.
-  if (response.status === 401 && token) endSession();
+  // A late answer for an earlier sign-in must not end the current one.
+  if (response.status === 401 && token && token === getSession().token) endSession();
   if (!response.ok) {
     let message = "Request failed";
     try {

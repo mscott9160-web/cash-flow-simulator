@@ -18,9 +18,8 @@ The app uses standard containers and PostgreSQL, so it can move later. Reconside
 
 | Gap | Why it matters |
 | --- | --- |
-| No password reset | Someone who forgets their password loses access for good. |
+| Password reset cannot send email yet | Until it can, someone who forgets their password loses access. |
 | No email verification | People can register an address they do not own, or mistype their own. |
-| Sign-ins cannot be cancelled early | Each one lasts 24 hours. A password reset must end any that already exist. |
 | No production environment | The public demo and staging share a database. Real data needs its own. |
 | No backup outside Render | Render's recovery does not survive deletion of the database. |
 | No alerts for errors or sign-in abuse | Current alerts cover outages, failed deploys, and failed E2E tests. |

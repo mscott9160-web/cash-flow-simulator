@@ -37,12 +37,17 @@ export function rememberAccount(accountId: number) {
   if (ownsStorage()) localStorage.setItem(ACCOUNT_KEY, String(accountId));
 }
 
-export function endSession() {
+export function clearSession() {
   if (ownsStorage()) {
     localStorage.removeItem(ACCOUNT_KEY);
     localStorage.removeItem(DEMO_KEY);
     localStorage.removeItem(TOKEN_KEY);
   }
+  session = { token: "", accountId: null, isDemo: false };
+}
+
+export function endSession() {
+  clearSession();
   // Reloading drops all of this user's on-screen data and any request still in flight,
   // so nothing can reach the next person to sign in on this tab.
   window.location.reload();
