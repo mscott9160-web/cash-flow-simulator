@@ -177,6 +177,7 @@ def test_resend_request(monkeypatch):
     {"RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com", "WEB_URL": "http://app.example.com"},
     {"EMAIL_OUTBOX": "outbox.jsonl", "ENVIRONMENT": "staging"},
     {"VERIFY_EMAIL": "true"},
+    {"VERIFY_EMAIL": "yes", "EMAIL_OUTBOX": "outbox.jsonl"},
 ])
 def test_unsafe_email_settings_are_refused(monkeypatch, environment):
     for name, value in environment.items():

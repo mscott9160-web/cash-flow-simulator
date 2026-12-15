@@ -10,3 +10,13 @@ export function readEmailLink(): EmailLink | null {
 export function clearEmailLink() {
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
 }
+
+/** The address a sign-up link was sent to, for display only. The server checks the link itself. */
+export function signUpAddress(token: string) {
+  try {
+    const payload = token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/");
+    return String((JSON.parse(atob(payload)) as { sub: string }).sub);
+  } catch {
+    return "";
+  }
+}

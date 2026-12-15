@@ -32,6 +32,7 @@ test("a new account starts with an emailed link", async ({ page }) => {
 
   await page.goto(readLink());
   await expect(page.getByRole("heading", { name: "Choose your password" })).toBeVisible();
+  await expect(page.getByText(`This creates an account for ${email}.`)).toBeVisible();
   await page.getByRole("textbox", { name: "Password" }).fill("correct-horse-battery-staple");
   await page.getByRole("button", { name: /Create my workspace/ }).click();
   await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();

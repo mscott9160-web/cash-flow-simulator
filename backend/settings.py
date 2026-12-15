@@ -55,7 +55,10 @@ class Settings:
         email_outbox = os.getenv("EMAIL_OUTBOX", "").strip() or None
         if email_outbox and environment != "development":
             raise ValueError("EMAIL_OUTBOX is for development only, because it saves sign-in links to a file")
-        verify_email = os.getenv("VERIFY_EMAIL", "").strip().lower() == "true"
+        raw_verify_email = os.getenv("VERIFY_EMAIL", "").strip().lower() or "false"
+        if raw_verify_email not in {"true", "false"}:
+            raise ValueError("VERIFY_EMAIL must be true or false")
+        verify_email = raw_verify_email == "true"
         if verify_email and not (resend_api_key or email_outbox):
             raise ValueError("VERIFY_EMAIL needs an email service")
         return cls(verify_email=verify_email, web_url=web_url or cls.web_url, email_from=email_from, resend_api_key=resend_api_key, email_outbox=email_outbox, database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds, client_ip_header=os.getenv("CLIENT_IP_HEADER", "").strip() or None)

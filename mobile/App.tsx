@@ -242,7 +242,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
       (options) => setVerifyEmail(options.verify_email),
       () => undefined, // The server explains if the form turns out to be the wrong one.
     );
-  }, []);
+  }, [mode]);
   async function forgotPassword() {
     setError("");
     setNotice("");

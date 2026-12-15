@@ -115,3 +115,20 @@ def test_sign_in_does_the_same_work_for_an_unknown_address(monkeypatch):
     monkeypatch.setattr(auth.password_context, "dummy_verify", lambda: calls.append(1))
     assert _login().status_code == 401
     assert calls == [1]
+
+
+@pytest.mark.parametrize("text", [
+    "Click here <victim@example.com>",
+    "victim@example.com, other@example.com",
+    "victim@example.com;other@example.com",
+    "victim@example.com\nBcc: other@example.com",
+    '"victim"@example.com',
+    "victim@localhost",
+    "victim@example.com\u200b",
+])
+def test_only_a_plain_address_gets_email(outbox, text):
+    for path in ("sign-up", "password-reset"):
+        response = web.post(f"/api/v1/auth/{path}", json={"email": text})
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["msg"] == "Enter a valid email address"
+    assert _sent(outbox) == []

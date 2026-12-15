@@ -27,7 +27,7 @@ import {
 } from "./api";
 import type { RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
-import { clearEmailLink, readEmailLink } from "./emailLink";
+import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import "./App.css";
@@ -234,7 +234,7 @@ const authText = {
   },
   signup: {
     title: "Choose your password",
-    intro: "Your email address is confirmed. One step left.",
+    intro: "One step left.",
     submit: "Create my workspace →",
   },
 };
@@ -265,7 +265,7 @@ function AuthScreen({
       (options) => setVerifyEmail(options.verify_email),
       () => undefined, // The server explains if the form turns out to be the wrong one.
     );
-  }, []);
+  }, [mode]);
 
   function switchMode(next: keyof typeof authText, message = "") {
     setMode(next);
@@ -363,7 +363,11 @@ function AuthScreen({
         <div className="auth-panel-heading">
           <p className="eyebrow">Your private workspace</p>
           <h2 id="auth-title">{authText[mode].title}</h2>
-          <p>{authText[mode].intro}</p>
+          <p>
+            {link?.kind === "signup"
+              ? `This creates an account for ${signUpAddress(link.token) || "an unknown address"}.`
+              : authText[mode].intro}
+          </p>
         </div>
         {(mode === "login" || mode === "register") && (
           <div className="auth-tabs" role="tablist">

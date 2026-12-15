@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 import logging
+import re
 import sqlite3
 from threading import Lock
 from time import perf_counter
@@ -14,7 +15,8 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+from pydantic_core import PydanticCustomError
 from sqlalchemy.exc import IntegrityError
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
@@ -48,8 +50,16 @@ class AuthRequest(BaseModel):
     password: Password
 
 
+def _plain_address(value: str) -> str:
+    """Refuse names, lists, and other text that a mail service might act on, such as "Click here <a@example.com>"."""
+    email = value.strip().lower()
+    if len(email) > 254 or not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+", email):
+        raise PydanticCustomError("email", "Enter a valid email address")
+    return email
+
+
 class EmailRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=320)
+    email: Annotated[str, AfterValidator(_plain_address)]
 
 
 class EmailLinkConfirmation(BaseModel):
@@ -303,7 +313,7 @@ def request_sign_up(request: EmailRequest, http_request: Request, background: Ba
     enforce_auth_rate_limit(http_request, "register", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     if not settings.verify_email:
         raise HTTPException(status_code=404, detail="Not found")
-    background.add_task(_without_details, _send_sign_up, request.email.strip().lower())
+    background.add_task(_without_details, _send_sign_up, request.email)
     return {"status": "accepted"}
 
 
@@ -387,7 +397,7 @@ def request_password_reset(request: EmailRequest, http_request: Request, backgro
     enforce_auth_rate_limit(http_request, "reset", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     if not settings.can_send_email:
         raise HTTPException(status_code=503, detail="Password reset is not available yet")
-    background.add_task(_without_details, _send_password_reset, request.email.strip().lower())
+    background.add_task(_without_details, _send_password_reset, request.email)
     return {"status": "accepted"}
 
 
