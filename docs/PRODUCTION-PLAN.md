@@ -2,7 +2,7 @@
 
 **Goal:** a public web and mobile app that people can trust with their own income and bill details.
 **Hosting:** Render (owner decision, 2026-12-15)
-**Status:** Direction approved. Nothing here has been built or bought yet.
+**Status:** Direction approved. Password reset (Step 2) is built but cannot send email until Step 1 is done. Nothing has been bought yet.
 
 Until the real-data gate in Step 4 is passed, every environment stays synthetic-only. Staging and the public demo stay that way permanently.
 
@@ -18,9 +18,8 @@ The app uses standard containers and PostgreSQL, so it can move later. Reconside
 
 | Gap | Why it matters |
 | --- | --- |
-| No password reset | Someone who forgets their password loses access for good. |
+| Password reset cannot send email yet | Until it can, someone who forgets their password loses access. |
 | No email verification | People can register an address they do not own, or mistype their own. |
-| Sign-ins cannot be cancelled early | Each one lasts 24 hours. A password reset must end any that already exist. |
 | No production environment | The public demo and staging share a database. Real data needs its own. |
 | No backup outside Render | Render's recovery does not survive deletion of the database. |
 | No alerts for errors or sign-in abuse | Current alerts cover outages, failed deploys, and failed E2E tests. |

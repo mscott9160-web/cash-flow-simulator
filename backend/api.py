@@ -7,9 +7,10 @@ import logging
 import sqlite3
 from threading import Lock
 from time import perf_counter
+from typing import Annotated
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -19,8 +20,9 @@ from sqlalchemy.exc import IntegrityError
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
 from .core.projection import project
-from .auth import create_access_token, current_user_id, enforce_auth_rate_limit, hash_password, verify_password
+from .auth import RESET_LIFETIME, TokenClaims, access_claims, auth_rate_limiter, create_access_token, create_reset_token, enforce_auth_rate_limit, hash_password, read_reset_token, verify_password
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
+from .mailer import send_email
 from .storage import ItemRecord, ScenarioStore
 from .settings import Settings
 
@@ -37,9 +39,22 @@ class AccountRequest(BaseModel):
     as_of: date
 
 
+# bcrypt rejects the NUL character.
+Password = Annotated[str, Field(min_length=8, max_length=72, pattern=r"^[^\x00]*$")]
+
+
 class AuthRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
-    password: str = Field(min_length=8, max_length=72)
+    password: Password
+
+
+class PasswordResetRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+class PasswordResetConfirmation(BaseModel):
+    token: str = Field(max_length=1000)
+    password: Password
 
 
 class LoginResponse(BaseModel):
@@ -238,6 +253,12 @@ app.add_middleware(
 store = ScenarioStore(settings.database_url or settings.database_path)
 
 
+def current_user_id(claims: TokenClaims = Depends(access_claims)) -> int:
+    if store.token_version(claims.user_id) != claims.version:  # The password was reset, or the user was deleted.
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
+    return claims.user_id
+
+
 def _recurrence(request: RecurrenceRequest) -> RecurrenceRule:
     return RecurrenceRule(request.kind, request.anchor, request.day_of_month, request.second_day_of_month)
 
@@ -275,7 +296,51 @@ def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     if user is None or not verify_password(request.password, user["password_hash"]) or not store.record_sign_in(int(user["id"])):
         raise HTTPException(status_code=401, detail="Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
     user_id = int(user["id"])
-    return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=store.latest_account_id(user_id))
+    return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret, user["token_version"]), account_id=store.latest_account_id(user_id))
+
+
+# Links last as long as this limit does, so if a stranger uses it up, the owner still has a working link.
+RESET_EMAILS_PER_HOUR = 3
+
+
+def _send_password_reset(email: str) -> None:
+    try:
+        user = store.get_user_by_email(email)
+        if user is None or user["expires_at"] is not None:  # Sample users have no inbox.
+            return
+        if not auth_rate_limiter.allow(email, "reset-email", RESET_EMAILS_PER_HOUR, int(RESET_LIFETIME.total_seconds())):
+            return
+        token = create_reset_token(int(user["id"]), settings.auth_secret, user["token_version"])
+        minutes = int(RESET_LIFETIME.total_seconds() // 60)
+        send_email(
+            settings,
+            email,
+            "Reset your Cashflow password",
+            "Someone asked to reset the password for your Cashflow account.\n\n"
+            f"To choose a new password, open this link within {minutes} minutes. It works once:\n{settings.web_url}/#reset={token}\n\n"
+            "If you did not ask for this, ignore this email. Your password has not changed.\n",
+        )
+    except Exception as error:
+        # Only the type: the details could include the address or the link.
+        logger.error("password reset email failed: %s", type(error).__name__)
+
+
+@app.post("/api/v1/auth/password-reset", status_code=202)
+def request_password_reset(request: PasswordResetRequest, http_request: Request, background: BackgroundTasks) -> dict[str, str]:
+    """Responds the same way, in the same time, whether or not the address has an account."""
+    enforce_auth_rate_limit(http_request, "reset", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
+    if not settings.can_send_email:
+        raise HTTPException(status_code=503, detail="Password reset is not available yet")
+    background.add_task(_send_password_reset, request.email.strip().lower())
+    return {"status": "accepted"}
+
+
+@app.post("/api/v1/auth/password-reset/confirm", status_code=204)
+def confirm_password_reset(request: PasswordResetConfirmation, http_request: Request) -> None:
+    enforce_auth_rate_limit(http_request, "reset-confirm", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
+    claims = read_reset_token(request.token, settings.auth_secret)
+    if claims is None or not store.reset_password(claims.user_id, claims.version, hash_password(request.password)):
+        raise HTTPException(status_code=400, detail="This reset link has expired or was already used. Ask for a new one.")
 
 
 @app.post("/api/v1/auth/demo")

@@ -15,6 +15,8 @@ import {
   getProjection,
   login,
   register,
+  requestPasswordReset,
+  resetPassword,
   setItemEnabled,
   startDemo,
   updateBill,
@@ -22,7 +24,8 @@ import {
 } from "./api";
 import type { RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
-import { endSession, getSession, rememberAccount, startSession } from "./session";
+import { clearResetToken, readResetToken } from "./resetLink";
+import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import "./App.css";
 
 type View = "Projection" | "Income" | "Bills" | "Assumptions" | "Settings";
@@ -204,31 +207,83 @@ function createChart(days: ProjectedDay[]) {
   return { points, linePath, areaPath, zeroY: yForBalance(0), dateLabels, yLabels };
 }
 
+const authText = {
+  login: {
+    title: "Welcome back",
+    intro: "Sign in to pick up your projection.",
+    submit: "Sign in to cashflow →",
+  },
+  register: {
+    title: "Start planning clearly",
+    intro: "Create an account to save your projection.",
+    submit: "Create my workspace →",
+  },
+  forgot: {
+    title: "Reset your password",
+    intro: "We will email you a link to choose a new one.",
+    submit: "Email me a link →",
+  },
+  reset: {
+    title: "Choose a new password",
+    intro: "This signs you out everywhere else.",
+    submit: "Save new password →",
+  },
+};
+
 function AuthScreen({
+  resetToken = "",
+  initialNotice = "",
   onAuthenticated,
+  onResetClosed,
 }: {
+  resetToken?: string;
+  initialNotice?: string;
+  onResetClosed?: (notice: string) => void;
   onAuthenticated: (token: string, accountId?: number) => void;
 }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<keyof typeof authText>(resetToken ? "reset" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
   const [loading, setLoading] = useState(false);
+
+  function switchMode(next: keyof typeof authText, message = "") {
+    setMode(next);
+    setPassword("");
+    setError("");
+    setNotice(message);
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setNotice("");
     const normalizedEmail = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (mode !== "reset" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError("Enter a valid email address.");
       return;
     }
-    if (password.length < 8) {
+    if (mode !== "forgot" && password.length < 8) {
       setError("Password must be at least 8 characters.");
       return;
     }
     setLoading(true);
     try {
+      if (mode === "forgot") {
+        await requestPasswordReset(normalizedEmail);
+        switchMode(
+          "login",
+          "If that address has an account, a reset link is on its way. It works for one hour.",
+        );
+        return;
+      }
+      if (mode === "reset") {
+        await resetPassword(resetToken, password);
+        clearSession();
+        onResetClosed?.("Password changed. Sign in here or in the phone app.");
+        return;
+      }
       const result =
         mode === "login"
           ? await login(normalizedEmail, password)
@@ -282,75 +337,86 @@ function AuthScreen({
       <section className="auth-panel" aria-labelledby="auth-title">
         <div className="auth-panel-heading">
           <p className="eyebrow">Your private workspace</p>
-          <h2 id="auth-title">{mode === "login" ? "Welcome back" : "Start planning clearly"}</h2>
-          <p>
-            {mode === "login"
-              ? "Sign in to pick up your projection."
-              : "Create an account to save your projection."}
-          </p>
+          <h2 id="auth-title">{authText[mode].title}</h2>
+          <p>{authText[mode].intro}</p>
         </div>
-        <div className="auth-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "login"}
-            className={mode === "login" ? "selected" : ""}
-            onClick={() => {
-              setMode("login");
-              setError("");
-            }}
-          >
-            Sign in
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "register"}
-            className={mode === "register" ? "selected" : ""}
-            onClick={() => {
-              setMode("register");
-              setError("");
-            }}
-          >
-            Create account
-          </button>
-        </div>
+        {(mode === "login" || mode === "register") && (
+          <div className="auth-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "login"}
+              className={mode === "login" ? "selected" : ""}
+              onClick={() => switchMode("login")}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "register"}
+              className={mode === "register" ? "selected" : ""}
+              onClick={() => switchMode("register")}
+            >
+              Create account
+            </button>
+          </div>
+        )}
         <form className="auth-form" onSubmit={handleSubmit}>
-          <label>
-            Email address
-            <input
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@example.com"
-              required
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="8 characters minimum"
-              minLength={8}
-              required
-            />
-          </label>
+          {mode !== "reset" && (
+            <label>
+              Email address
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@example.com"
+                required
+              />
+            </label>
+          )}
+          {mode !== "forgot" && (
+            <label>
+              {mode === "reset" ? "New password" : "Password"}
+              <input
+                type="password"
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="8 characters minimum"
+                minLength={8}
+                required
+              />
+            </label>
+          )}
+          {notice && (
+            <p className="auth-notice" role="status">
+              {notice}
+            </p>
+          )}
           {error && (
             <p className="auth-error" role="alert">
               {error}
             </p>
           )}
           <button className="auth-submit" type="submit" disabled={loading}>
-            {loading
-              ? "Connecting…"
-              : mode === "login"
-                ? "Sign in to cashflow →"
-                : "Create my workspace →"}
+            {loading ? "Connecting…" : authText[mode].submit}
           </button>
+          {mode !== "register" && (
+            <button
+              className="auth-link"
+              type="button"
+              disabled={loading}
+              onClick={() =>
+                mode === "reset"
+                  ? onResetClosed?.("")
+                  : switchMode(mode === "login" ? "forgot" : "login")
+              }
+            >
+              {mode === "login" ? "Forgot your password?" : "Back to sign in"}
+            </button>
+          )}
         </form>
         <p className="auth-footnote">Your projection stays private to your account.</p>
         <button className="demo-button" type="button" onClick={handleDemo} disabled={loading}>
@@ -491,7 +557,7 @@ function SettingsPanel({
   );
 }
 
-function App() {
+function CashflowApp({ authNotice }: { authNotice: string }) {
   const [token, setToken] = useState(() => getSession().token);
   const [isDemo, setIsDemo] = useState(() => getSession().isDemo);
   const [activeView, setActiveView] = useState<View>("Projection");
@@ -797,6 +863,7 @@ function App() {
   if (!token)
     return (
       <AuthScreen
+        initialNotice={authNotice}
         onAuthenticated={(newToken, newAccountId) => {
           setToken(newToken);
           setAccountId(newAccountId ?? null);
@@ -1525,6 +1592,36 @@ function App() {
       )}
     </main>
   );
+}
+
+/** Keeps the reset form apart from the app, so it never shares a signed-in person's data or requests. */
+function App() {
+  const [resetToken, setResetToken] = useState(readResetToken);
+  const [authNotice, setAuthNotice] = useState("");
+
+  useEffect(() => {
+    // Opening a link in a tab that already shows the app only changes the hash.
+    const openLink = () => setResetToken(readResetToken());
+    window.addEventListener("hashchange", openLink);
+    return () => window.removeEventListener("hashchange", openLink);
+  }, []);
+
+  function closeReset(notice: string) {
+    clearResetToken();
+    setAuthNotice(notice);
+    setResetToken("");
+  }
+
+  if (resetToken)
+    return (
+      <AuthScreen
+        key={resetToken}
+        resetToken={resetToken}
+        onAuthenticated={() => closeReset("")}
+        onResetClosed={closeReset}
+      />
+    );
+  return <CashflowApp authNotice={authNotice} />;
 }
 
 export default App;

@@ -15,7 +15,7 @@ Never send passwords, bank logins, account numbers, or private financial details
 ## Your Account and Data
 
 - **Export or delete:** use **Settings** while signed in.
-- **Forgotten password:** the app has no password reset yet. Email us from the address on the account.
+- **Forgotten password:** choose **Forgot your password?** on the sign-in page. Reset emails are not being sent yet, so this will not work until the support address above is added.
 - **Other data requests:** email us from the address on the account so we can confirm it is yours.
 
 ## Security Problems

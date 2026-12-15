@@ -42,7 +42,7 @@ export type SavedItem = {
   window_end?: number;
 };
 
-import { getSession } from "./session";
+import { endSession, getSession } from "./session";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -73,6 +73,9 @@ async function request(path: string, init: RequestInit = {}) {
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  // The sign-in expired, or a password reset on another device cancelled it.
+  // A late answer for an earlier sign-in must not end the current one.
+  if (response.status === 401 && token && token === getSession().token) endSession();
   if (!response.ok) {
     let message = "Request failed";
     try {
@@ -100,6 +103,20 @@ export async function login(email: string, password: string) {
     body: JSON.stringify({ email, password }),
   });
   return (await response.json()) as AuthResponse;
+}
+
+export async function requestPasswordReset(email: string) {
+  await request("/api/v1/auth/password-reset", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(token: string, password: string) {
+  await request("/api/v1/auth/password-reset/confirm", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
 }
 
 export async function startDemo(asOf: string) {

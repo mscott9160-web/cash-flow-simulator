@@ -13,6 +13,16 @@ class Settings:
     auth_rate_limit_window_seconds: int = 900
     # Set only where the host's proxy supplies this header and rejects a client's own value.
     client_ip_header: str | None = None
+    # Where links in emails point.
+    web_url: str = "http://localhost:5173"
+    email_from: str = ""
+    resend_api_key: str | None = None
+    # Development only: a file that receives emails instead of sending them.
+    email_outbox: str | None = None
+
+    @property
+    def can_send_email(self) -> bool:
+        return bool(self.resend_api_key or self.email_outbox)
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -35,4 +45,12 @@ class Settings:
             raise ValueError("AUTH_RATE_LIMIT_MAX_ATTEMPTS and AUTH_RATE_LIMIT_WINDOW_SECONDS must be integers") from error
         if auth_rate_limit_max_attempts < 1 or auth_rate_limit_window_seconds < 1:
             raise ValueError("AUTH_RATE_LIMIT_MAX_ATTEMPTS and AUTH_RATE_LIMIT_WINDOW_SECONDS must be positive")
-        return cls(database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds, client_ip_header=os.getenv("CLIENT_IP_HEADER", "").strip() or None)
+        web_url = os.getenv("WEB_URL", "").strip().rstrip("/")
+        email_from = os.getenv("EMAIL_FROM", "").strip()
+        resend_api_key = os.getenv("RESEND_API_KEY", "").strip() or None
+        if resend_api_key and not (email_from and web_url.startswith("https://")):
+            raise ValueError("RESEND_API_KEY also needs EMAIL_FROM and an https WEB_URL")
+        email_outbox = os.getenv("EMAIL_OUTBOX", "").strip() or None
+        if email_outbox and environment != "development":
+            raise ValueError("EMAIL_OUTBOX is for development only, because it saves sign-in links to a file")
+        return cls(web_url=web_url or cls.web_url, email_from=email_from, resend_api_key=resend_api_key, email_outbox=email_outbox, database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds, client_ip_header=os.getenv("CLIENT_IP_HEADER", "").strip() or None)

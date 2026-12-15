@@ -40,3 +40,6 @@ backups/
 *.tfstate.*
 *.tfvars
 *.tfplan
+
+# Local email outbox
+outbox.jsonl

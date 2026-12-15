@@ -3,6 +3,7 @@ from collections import OrderedDict, deque
 from ipaddress import ip_address, ip_network
 from threading import Lock
 from time import monotonic
+from typing import NamedTuple
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -76,19 +77,44 @@ def verify_password(password: str, password_hash: str) -> bool:
     return bool(password_hash) and password_context.verify(password, password_hash)
 
 
-def create_access_token(user_id: int, secret: str) -> str:
+class TokenClaims(NamedTuple):
+    user_id: int
+    version: int
+
+
+# The audience keeps a reset link from working as a sign-in, and a sign-in from working as a reset link.
+RESET_AUDIENCE = "password-reset"
+RESET_LIFETIME = timedelta(hours=1)
+
+
+def create_access_token(user_id: int, secret: str, version: int = 0) -> str:
     expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
-    return jwt.encode({"sub": str(user_id), "exp": expires_at}, secret, algorithm="HS256")
+    return jwt.encode({"sub": str(user_id), "ver": version, "exp": expires_at}, secret, algorithm="HS256")
 
 
-def current_user_id(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> int:
+def create_reset_token(user_id: int, secret: str, version: int) -> str:
+    """A reset changes the user's version, so using one link also cancels every other link and sign-in."""
+    expires_at = datetime.now(timezone.utc) + RESET_LIFETIME
+    return jwt.encode({"sub": str(user_id), "ver": version, "aud": RESET_AUDIENCE, "exp": expires_at}, secret, algorithm="HS256")
+
+
+def read_reset_token(token: str, secret: str) -> TokenClaims | None:
+    try:
+        payload = jwt.decode(token, secret, algorithms=["HS256"], audience=RESET_AUDIENCE, options={"require": ["exp", "aud", "sub"]})
+        return TokenClaims(int(payload["sub"]), int(payload["ver"]))
+    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
+        return None
+
+
+def access_claims(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> TokenClaims:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required", headers={"WWW-Authenticate": "Bearer"})
     try:
         payload = jwt.decode(credentials.credentials, Settings.from_environment().auth_secret, algorithms=["HS256"])
         user_id = int(payload["sub"])
+        version = int(payload.get("ver", 0))  # Tokens issued before versions existed.
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
     if user_id <= 0:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
-    return user_id
+    return TokenClaims(user_id, version)

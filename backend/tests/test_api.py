@@ -201,6 +201,7 @@ def test_saved_account_optimization_returns_recommendation(tmp_path, monkeypatch
 def test_saved_account_optimization_rejects_missing_account_and_invalid_horizon(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "optimization-errors.sqlite")))
 
+    ensure_test_user()
     missing_account = client.get("/api/v1/accounts/999/optimization")
     assert missing_account.status_code == 404
 
@@ -414,6 +415,7 @@ def test_account_export_returns_account_items_and_overrides_shape(tmp_path, monk
 def test_account_export_and_delete_enforce_auth_and_ownership(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "account-authz.sqlite")))
     account_id = client.post("/api/v1/accounts", json={"starting_balance": "10.00", "as_of": "2025-06-01"}).json()["id"]
+    ensure_test_user(2)
     other_user_headers = {"Authorization": f"Bearer {create_access_token(2, api.settings.auth_secret)}"}
 
     unauthenticated_export = TestClient(app).get(f"/api/v1/accounts/{account_id}/export")
@@ -461,11 +463,12 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
 
     deleted = client.delete(f"/api/v1/accounts/{account_id}")
     assert deleted.status_code == 204
-    assert client.get(f"/api/v1/accounts/{account_id}/export").status_code == 404
+    # The sign-in ends with the user.
+    assert client.get(f"/api/v1/accounts/{account_id}/export").status_code == 401
     assert client.get(f"/api/v1/accounts/{retained_account_id}/bills", headers=other_user).status_code == 200
 
     monkeypatch.setattr(api, "store", ScenarioStore(str(db_path)))
-    assert client.get(f"/api/v1/accounts/{account_id}/projection").status_code == 404
+    assert client.get(f"/api/v1/accounts/{account_id}/projection").status_code == 401
 
     with sqlite3.connect(db_path) as connection:
         accounts_after = connection.execute("SELECT COUNT(*) FROM accounts WHERE id = ?", (account_id,)).fetchone()[0]
@@ -501,7 +504,7 @@ def test_account_delete_removes_login_and_every_owned_account(tmp_path, monkeypa
 
     new_token = web.post("/api/v1/auth/register", json=credentials).json()["access_token"]
     new_account_id = web.post("/api/v1/accounts", json=start, headers={"Authorization": f"Bearer {new_token}"}).json()["id"]
-    assert web.get(f"/api/v1/accounts/{new_account_id}/export", headers=headers).status_code == 404
+    assert web.get(f"/api/v1/accounts/{new_account_id}/export", headers=headers).status_code == 401
 
 
 def test_deleting_another_users_account_removes_nothing(tmp_path, monkeypatch):

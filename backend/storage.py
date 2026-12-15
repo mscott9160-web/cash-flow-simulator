@@ -72,7 +72,7 @@ class ScenarioStore:
         # SQLite otherwise reuses a deleted user's id, which would let their unexpired token reach the next user's data.
         user_id_suffix = " AUTOINCREMENT" if engine.dialect.name == "sqlite" else ""
         with engine.begin() as connection:
-            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, expires_at TEXT, last_sign_in_at TEXT)"))
+            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, expires_at TEXT, last_sign_in_at TEXT, token_version INTEGER NOT NULL DEFAULT 0)"))
             connection.execute(text(f"CREATE TABLE IF NOT EXISTS accounts (id {id_type} PRIMARY KEY, user_id INTEGER, starting_balance TEXT NOT NULL, as_of TEXT NOT NULL)"))
             connection.execute(text(f"""CREATE TABLE IF NOT EXISTS items (
                 id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -96,6 +96,8 @@ class ScenarioStore:
                     connection.execute(text("ALTER TABLE users ADD COLUMN last_sign_in_at TEXT"))
                     # Existing users get a full retention period from now.
                     connection.execute(text("UPDATE users SET last_sign_in_at = :now WHERE expires_at IS NULL"), {"now": self._timestamp(datetime.now(timezone.utc))})
+                if "token_version" not in user_columns:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"))
                 account_columns = {column["name"] for column in inspect(connection).get_columns("accounts")}
                 if "user_id" not in account_columns:
                     connection.execute(text("ALTER TABLE accounts ADD COLUMN user_id INTEGER"))
@@ -164,11 +166,22 @@ class ScenarioStore:
 
     def get_user_by_email(self, email: str) -> Mapping | None:
         with self._connect() as connection:
-            return connection.execute(text("SELECT id, email, password_hash FROM users WHERE email = :email"), {"email": email}).mappings().first()
+            return connection.execute(text("SELECT id, email, password_hash, expires_at, token_version FROM users WHERE email = :email"), {"email": email}).mappings().first()
 
     def user_exists(self, user_id: int) -> bool:
         with self._connect() as connection:
             return connection.execute(text("SELECT 1 FROM users WHERE id = :user_id"), {"user_id": user_id}).first() is not None
+
+    def token_version(self, user_id: int) -> int | None:
+        """Sign-ins carrying any other version have been cancelled. Returns None if the user does not exist."""
+        with self._connect() as connection:
+            return connection.execute(text("SELECT token_version FROM users WHERE id = :user_id"), {"user_id": user_id}).scalar_one_or_none()
+
+    def reset_password(self, user_id: int, version: int, password_hash: str) -> bool:
+        """Change the password and cancel every sign-in and reset link. Returns False if the version is no longer current."""
+        with self._connect() as connection:
+            result = connection.execute(text("UPDATE users SET password_hash = :password_hash, token_version = token_version + 1 WHERE id = :user_id AND token_version = :version AND expires_at IS NULL"), {"password_hash": password_hash, "user_id": user_id, "version": version})
+            return result.rowcount == 1
 
     def create_account(self, account: Account, user_id: int | None = None) -> int:
         with self._connect() as connection:

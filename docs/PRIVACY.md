@@ -11,7 +11,7 @@ Cashflow Simulator is a planning tool operated by Myles B. Scott ("we"). It esti
 - **Your login:** email address, a hashed password (never the password itself), and the time you last signed in.
 - **Your plan:** starting balance and date, income, bills, schedules, and the bill moves you apply.
 - **Sample plans:** **Try with sample data** creates an anonymous copy of a made-up plan. It stores no email address or password. Copies are deleted about 24 hours after they are created, or sooner if the service reaches its limit of sample copies.
-- **Technical logs:** the time, address, and result of each request, which can include your IP address. The application does not log passwords, sign-in tokens, or the contents of your plan. Your IP address is also held in memory to limit repeated attempts. It is cleared when the service restarts, or sooner when many newer visitors replace it.
+- **Technical logs:** the time, address, and result of each request, which can include your IP address. The application does not log passwords, sign-in tokens, or the contents of your plan. Your IP address is also held in memory to limit repeated attempts. It is cleared when the service restarts, or sooner when many newer visitors replace it. If you ask for a password reset, your email address is held in memory the same way.
 
 Your browser or phone stores a sign-in token so you stay signed in for up to 24 hours. We do not use advertising, analytics, or tracking cookies.
 
