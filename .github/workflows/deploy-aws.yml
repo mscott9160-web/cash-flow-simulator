@@ -1,0 +1,58 @@
+name: Deploy AWS Demo
+
+# Only for the temporary AWS demo in infra/aws. Staging deploys from Render.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-aws
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04-arm # Matches the API's ARM64 task.
+    timeout-minutes: 45
+    env:
+      NAME: ${{ vars.AWS_NAME }}
+      IMAGE: ${{ vars.AWS_IMAGE }}
+      URL: ${{ vars.AWS_DEMO_URL }}
+      BUCKET: ${{ vars.AWS_WEB_BUCKET }}
+      DISTRIBUTION: ${{ vars.AWS_DISTRIBUTION_ID }}
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: us-east-1
+      - name: Push the API image
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGE%%/*}"
+          docker build --tag "$IMAGE:latest" --tag "$IMAGE:$GITHUB_SHA" .
+          docker push --all-tags "$IMAGE"
+      - name: Restart the API on the new image
+        run: |
+          aws ecs update-service --cluster "$NAME" --service api --force-new-deployment --query service.status
+          aws ecs wait services-stable --cluster "$NAME" --services api
+      - run: npm ci
+      - name: Publish the website
+        run: |
+          VITE_API_URL="$URL" npm run build
+          aws s3 sync dist "s3://$BUCKET" --delete
+          id=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths '/*' --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION" --id "$id"
+      - name: Check the API and database
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors "$URL/ready"
+      - run: npx playwright install --with-deps chromium
+      - name: Run the hosted E2E against AWS
+        run: npm run e2e:staging
+        env:
+          STAGING_WEB_URL: ${{ vars.AWS_DEMO_URL }}
+          STAGING_API_URL: ${{ vars.AWS_DEMO_URL }}
