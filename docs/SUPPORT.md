@@ -24,4 +24,4 @@ If you think someone has accessed your account, or you have found a security fla
 
 ## Who Handles Requests
 
-[OPERATOR NAME] handles all support and security requests. There is no separate status page.
+Myles B. Scott handles all support and security requests. There is no separate status page.

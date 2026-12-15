@@ -1,10 +1,10 @@
 # Terms of Use
 
-**Status:** Draft. Not in effect until the owner fills in the bracketed details. Until then, enter made-up data only.
+**Status:** Draft. Not in effect until the support address and effective date are added. Until then, enter made-up data only.
 **Effective date:** [EFFECTIVE DATE]
 **Last updated:** 2026-12-14
 
-These terms are between you and [OPERATOR NAME], who operates Cashflow Simulator ("we"). By using the service you agree to them. If you do not agree, please do not use it.
+These terms are between you and Myles B. Scott, who operates Cashflow Simulator ("we"). By using the service you agree to them. If you do not agree, please do not use it.
 
 ## What The Service Is
 
@@ -32,7 +32,7 @@ To the extent the law allows, we are not liable for losses that result from usin
 
 ## Governing Law
 
-These terms are governed by the laws of [STATE], United States, without affecting consumer protections that apply where you live.
+These terms are governed by the laws of Texas, United States, without affecting consumer protections that apply where you live.
 
 ## Changes and Contact
 

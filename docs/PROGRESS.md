@@ -132,7 +132,7 @@ npm run e2e:staging
 - The API is limited to one instance in `render.yaml`, because sign-in limits are kept in memory. Adding instances needs a shared limiter first.
 - Broader real-device regression testing beyond the completed iOS staging acceptance pass.
 - Account-level export and deletion workflow is implemented and covered by local and hosted E2E.
-- Privacy, terms, retention, and support pages are written. They need the operator name, support email, governing state, and effective date.
+- Privacy, terms, retention, and support pages are written. They need the support email and effective date.
 - Repository visibility decision.
 
 ## Scope Guardrails

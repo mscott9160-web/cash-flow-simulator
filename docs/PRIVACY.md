@@ -1,10 +1,10 @@
 # Privacy Notice
 
-**Status:** Draft. Not in effect until the owner fills in the bracketed details. Until then, enter made-up data only.
+**Status:** Draft. Not in effect until the support address and effective date are added. Until then, enter made-up data only.
 **Effective date:** [EFFECTIVE DATE]
 **Last updated:** 2026-12-14
 
-Cashflow Simulator is a planning tool operated by [OPERATOR NAME] ("we"). It estimates future balances from the income, bills, and dates you enter. It does not connect to a bank, import transactions, or move money.
+Cashflow Simulator is a planning tool operated by Myles B. Scott ("we"). It estimates future balances from the income, bills, and dates you enter. It does not connect to a bank, import transactions, or move money.
 
 ## What We Store
 
