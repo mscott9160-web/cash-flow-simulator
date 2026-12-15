@@ -36,8 +36,27 @@ def test_settings_reject_wildcard_cors_origin(monkeypatch):
         Settings.from_environment()
 
 
-def test_settings_require_auth_secret_in_production(monkeypatch):
-    monkeypatch.setenv("ENVIRONMENT", "production")
+@pytest.mark.parametrize("environment", ["prodution", "live", "", "  "])
+def test_settings_reject_an_unknown_environment(monkeypatch, environment):
+    monkeypatch.setenv("ENVIRONMENT", environment)
+    monkeypatch.setenv("AUTH_SECRET", "synthetic")
+
+    with pytest.raises(ValueError, match="ENVIRONMENT must be one of"):
+        Settings.from_environment()
+
+
+def test_settings_reject_real_email_when_the_environment_was_forgotten(monkeypatch):
+    for name, value in {"RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com", "WEB_URL": "https://app.example.com"}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+
+    with pytest.raises(ValueError, match="also needs ENVIRONMENT"):
+        Settings.from_environment()
+
+
+@pytest.mark.parametrize("environment", ["production", "staging", "aws-demo"])
+def test_settings_require_auth_secret_outside_development(monkeypatch, environment):
+    monkeypatch.setenv("ENVIRONMENT", environment)
     monkeypatch.delenv("AUTH_SECRET", raising=False)
 
     with pytest.raises(ValueError, match="AUTH_SECRET"):

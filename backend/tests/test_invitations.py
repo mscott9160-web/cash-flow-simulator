@@ -89,15 +89,17 @@ def _settings(monkeypatch, **environment):
     return Settings.from_environment()
 
 
-def test_production_is_closed_unless_opened_on_purpose(monkeypatch):
-    closed = _settings(monkeypatch, **PRODUCTION)
+@pytest.mark.parametrize("name", ["production", " Production ", "prod"])
+def test_production_is_closed_unless_opened_on_purpose(monkeypatch, name):
+    closed = _settings(monkeypatch, **{**PRODUCTION, "ENVIRONMENT": name})
     assert closed.invited_emails == frozenset() and not closed.can_sign_up(INVITED) and not closed.sample_data
     opened = _settings(monkeypatch, SIGN_UP="open", SAMPLE_DATA="true")
     assert opened.can_sign_up(STRANGER) and opened.sample_data
 
 
-def test_other_environments_stay_open(monkeypatch):
-    staging = _settings(monkeypatch, ENVIRONMENT="staging")
+@pytest.mark.parametrize("environment", ["staging", "aws-demo"])
+def test_other_environments_stay_open(monkeypatch, environment):
+    staging = _settings(monkeypatch, ENVIRONMENT=environment, AUTH_SECRET="synthetic")
     assert staging.can_sign_up(STRANGER) and staging.sample_data
 
 
@@ -106,7 +108,8 @@ def test_the_list_accepts_commas_and_line_breaks(monkeypatch):
     assert listed.invited_emails == {"a@example.com", "b@example.com", "c@example.com"}
 
 
-def test_a_mistyped_invitation_is_reported_without_the_address(monkeypatch):
+@pytest.mark.parametrize("entry", ["b.example.com", "*@example.com", "'b@example.com", "a..b@example.com"])
+def test_a_mistyped_invitation_is_reported_without_the_address(monkeypatch, entry):
     with pytest.raises(ValueError, match="entry 2") as refused:
-        _settings(monkeypatch, **PRODUCTION, INVITED_EMAILS="a@example.com, b.example.com")
-    assert "b.example.com" not in str(refused.value)
+        _settings(monkeypatch, **PRODUCTION, INVITED_EMAILS=f"a@example.com, {entry}")
+    assert entry not in str(refused.value)

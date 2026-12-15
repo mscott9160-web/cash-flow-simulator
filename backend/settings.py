@@ -11,6 +11,10 @@ def plain_address(value: str) -> str | None:
     return email
 
 
+# A misspelled name must not quietly open a production site, so anything else stops startup.
+ENVIRONMENTS = ("development", "staging", "aws-demo", "production", "prod")
+
+
 def _choice(name: str, default: str, other: str) -> str:
     value = os.getenv(name, "").strip().lower() or default
     if value not in {default, other}:
@@ -22,7 +26,8 @@ def _invited_emails() -> frozenset[str]:
     invited = set()
     for position, entry in enumerate(os.getenv("INVITED_EMAILS", "").replace(",", " ").split(), start=1):
         email = plain_address(entry)
-        if email is None:  # The address itself stays out of the logs.
+        # These are valid in an address, but here they are a wildcard or a typing mistake.
+        if email is None or "*" in email or ".." in email or email.startswith("'"):  # The address itself stays out of the logs.
             raise ValueError(f"INVITED_EMAILS entry {position} is not an email address")
         invited.add(email)
     return frozenset(invited)
@@ -67,12 +72,14 @@ class Settings:
         cors_origins = tuple(origin.strip() for origin in raw_origins.split(",") if origin.strip())
         if "*" in cors_origins:
             raise ValueError("CORS_ORIGINS must contain explicit origins")
-        environment = os.getenv("ENVIRONMENT", cls.environment).strip().lower() or cls.environment
+        environment = os.getenv("ENVIRONMENT", cls.environment).strip().lower()
+        if environment not in ENVIRONMENTS:
+            raise ValueError(f"ENVIRONMENT must be one of {', '.join(ENVIRONMENTS)}")
         is_production = environment in {"production", "prod"}
         auth_secret = os.getenv("AUTH_SECRET", "").strip()
         if not auth_secret:
-            if is_production:
-                raise ValueError("AUTH_SECRET is required in production")
+            if environment != "development":  # The fallback below is public.
+                raise ValueError("AUTH_SECRET is required outside development")
             auth_secret = cls.auth_secret
         try:
             auth_rate_limit_max_attempts = int(os.getenv("AUTH_RATE_LIMIT_MAX_ATTEMPTS", str(cls.auth_rate_limit_max_attempts)))
@@ -86,6 +93,8 @@ class Settings:
         resend_api_key = os.getenv("RESEND_API_KEY", "").strip() or None
         if resend_api_key and not (email_from and web_url.startswith("https://")):
             raise ValueError("RESEND_API_KEY also needs EMAIL_FROM and an https WEB_URL")
+        if resend_api_key and environment == "development":
+            raise ValueError("RESEND_API_KEY also needs ENVIRONMENT, such as production, so a hosted site never runs with development settings")
         email_outbox = os.getenv("EMAIL_OUTBOX", "").strip() or None
         if email_outbox and environment != "development":
             raise ValueError("EMAIL_OUTBOX is for development only, because it saves sign-in links to a file")
