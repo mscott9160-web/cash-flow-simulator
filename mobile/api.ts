@@ -111,6 +111,16 @@ export async function signIn(email: string, password: string, mode: "login" | "r
   else await SecureStore.deleteItemAsync(ACCOUNT_KEY);
 }
 
+/** Whether a new account starts with an emailed link or a password. */
+export async function getAuthOptions() {
+  const response = await request("/api/v1/auth/options");
+  return (await response.json()) as { verify_email: boolean };
+}
+
+export async function requestSignUp(email: string) {
+  await request("/api/v1/auth/sign-up", { method: "POST", body: JSON.stringify({ email }) });
+}
+
 export async function requestPasswordReset(email: string) {
   await request("/api/v1/auth/password-reset", {
     method: "POST",

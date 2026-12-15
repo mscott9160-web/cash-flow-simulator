@@ -2,7 +2,7 @@
 
 **Goal:** a public web and mobile app that people can trust with their own income and bill details.
 **Hosting:** Render (owner decision, 2026-12-15)
-**Status:** Direction approved. Password reset (Step 2) is built but cannot send email until Step 1 is done. Nothing has been bought yet.
+**Status:** Direction approved. Password reset and email verification (Step 2) are built but cannot send email until Step 1 is done. Nothing has been bought yet.
 
 Until the real-data gate in Step 4 is passed, every environment stays synthetic-only. Staging and the public demo stay that way permanently.
 
@@ -19,7 +19,7 @@ The app uses standard containers and PostgreSQL, so it can move later. Reconside
 | Gap | Why it matters |
 | --- | --- |
 | Password reset cannot send email yet | Until it can, someone who forgets their password loses access. |
-| No email verification | People can register an address they do not own, or mistype their own. |
+| Email verification is switched off | Until email can be sent, people can register an address they do not own, or mistype their own. |
 | No production environment | The public demo and staging share a database. Real data needs its own. |
 | No backup outside Render | Render's recovery does not survive deletion of the database. |
 | No alerts for errors or sign-in abuse | Current alerts cover outages, failed deploys, and failed E2E tests. |
@@ -43,7 +43,7 @@ Each step is one or more pull requests, verified by Sage and the full local gate
 ### Step 2: Account recovery
 
 1. **Password reset** on web and mobile. Links work once and expire. The response is the same whether or not the address has an account. A reset signs out every device.
-2. **Email verification** for new accounts, with a way to resend the message. A new account cannot save a plan until its address is verified, and sign-up no longer reveals whether an address is registered.
+2. **Email verification** for new accounts, with a way to resend the message. The account is created only when the emailed link is opened, and sign-up does not reveal whether an address is registered.
 3. **Limits** on how many emails one visitor or address can trigger.
 4. Keep the hosted tests working, with a test inbox or a pre-approved synthetic account.
 5. Update the privacy notice to name the email service, and the support page to describe the new reset.
@@ -54,7 +54,7 @@ Development can start before Step 1 by using a local test inbox. Sending real em
 
 ### Step 3: Production environment
 
-1. Create a separate Render API, website, and database with their own secrets. Set `ENVIRONMENT=production`, so the API refuses to start without its own sign-in secret.
+1. Create a separate Render API, website, and database with their own secrets. Set `VERIFY_EMAIL=true`. Set `ENVIRONMENT=production`, so the API refuses to start without its own sign-in secret.
 2. Turn off public sign-up and the sample-data demo in production. The demo stays on staging. Only invited addresses can create an account until Step 5.
 3. Put the website and API on the domain.
 4. Deploy to production only after staging passes, with a written rollback.

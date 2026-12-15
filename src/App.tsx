@@ -3,12 +3,14 @@ import type { FormEvent } from "react";
 import {
   addBill,
   addIncome,
+  confirmSignUp,
   createAccount,
   createOverride,
   deleteAccount,
   deleteItem,
   deleteOverride,
   exportAccount,
+  getAuthOptions,
   getItems,
   getOptimization,
   getOverrides,
@@ -16,6 +18,7 @@ import {
   login,
   register,
   requestPasswordReset,
+  requestSignUp,
   resetPassword,
   setItemEnabled,
   startDemo,
@@ -24,7 +27,8 @@ import {
 } from "./api";
 import type { RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
-import { clearResetToken, readResetToken } from "./resetLink";
+import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
+import type { EmailLink } from "./emailLink";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import "./App.css";
 
@@ -228,25 +232,40 @@ const authText = {
     intro: "This signs you out everywhere else.",
     submit: "Save new password →",
   },
+  signup: {
+    title: "Choose your password",
+    intro: "One step left.",
+    submit: "Create my workspace →",
+  },
 };
 
 function AuthScreen({
-  resetToken = "",
+  link,
   initialNotice = "",
   onAuthenticated,
-  onResetClosed,
+  onLinkClosed,
 }: {
-  resetToken?: string;
+  link?: EmailLink;
   initialNotice?: string;
-  onResetClosed?: (notice: string) => void;
+  onLinkClosed?: (notice: string) => void;
   onAuthenticated: (token: string, accountId?: number) => void;
 }) {
-  const [mode, setMode] = useState<keyof typeof authText>(resetToken ? "reset" : "login");
+  const [mode, setMode] = useState<keyof typeof authText>(link?.kind ?? "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(initialNotice);
   const [loading, setLoading] = useState(false);
+  const [verifyEmail, setVerifyEmail] = useState(false);
+  const needsEmail = !link;
+  const needsPassword = mode !== "forgot" && !(mode === "register" && verifyEmail);
+
+  useEffect(() => {
+    getAuthOptions().then(
+      (options) => setVerifyEmail(options.verify_email),
+      () => undefined, // The server explains if the form turns out to be the wrong one.
+    );
+  }, [mode]);
 
   function switchMode(next: keyof typeof authText, message = "") {
     setMode(next);
@@ -260,11 +279,11 @@ function AuthScreen({
     setError("");
     setNotice("");
     const normalizedEmail = email.trim();
-    if (mode !== "reset" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (needsEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError("Enter a valid email address.");
       return;
     }
-    if (mode !== "forgot" && password.length < 8) {
+    if (needsPassword && password.length < 8) {
       setError("Password must be at least 8 characters.");
       return;
     }
@@ -278,14 +297,20 @@ function AuthScreen({
         );
         return;
       }
-      if (mode === "reset") {
-        await resetPassword(resetToken, password);
-        clearSession();
-        onResetClosed?.("Password changed. Sign in here or in the phone app.");
+      if (mode === "register" && verifyEmail) {
+        await requestSignUp(normalizedEmail);
+        setNotice("Check your email for a link to finish. It works for one hour.");
         return;
       }
-      const result =
-        mode === "login"
+      if (link?.kind === "reset") {
+        await resetPassword(link.token, password);
+        clearSession();
+        onLinkClosed?.("Password changed. Sign in here or in the phone app.");
+        return;
+      }
+      const result = link
+        ? await confirmSignUp(link.token, password)
+        : mode === "login"
           ? await login(normalizedEmail, password)
           : await register(normalizedEmail, password);
       startSession(result.access_token, result.account_id ?? null);
@@ -338,7 +363,11 @@ function AuthScreen({
         <div className="auth-panel-heading">
           <p className="eyebrow">Your private workspace</p>
           <h2 id="auth-title">{authText[mode].title}</h2>
-          <p>{authText[mode].intro}</p>
+          <p>
+            {link?.kind === "signup"
+              ? `This creates an account for ${signUpAddress(link.token) || "an unknown address"}.`
+              : authText[mode].intro}
+          </p>
         </div>
         {(mode === "login" || mode === "register") && (
           <div className="auth-tabs" role="tablist">
@@ -363,7 +392,7 @@ function AuthScreen({
           </div>
         )}
         <form className="auth-form" onSubmit={handleSubmit}>
-          {mode !== "reset" && (
+          {needsEmail && (
             <label>
               Email address
               <input
@@ -376,7 +405,7 @@ function AuthScreen({
               />
             </label>
           )}
-          {mode !== "forgot" && (
+          {needsPassword && (
             <label>
               {mode === "reset" ? "New password" : "Password"}
               <input
@@ -401,7 +430,9 @@ function AuthScreen({
             </p>
           )}
           <button className="auth-submit" type="submit" disabled={loading}>
-            {loading ? "Connecting…" : authText[mode].submit}
+            {loading
+              ? "Connecting…"
+              : authText[mode === "register" && verifyEmail ? "forgot" : mode].submit}
           </button>
           {mode !== "register" && (
             <button
@@ -409,9 +440,7 @@ function AuthScreen({
               type="button"
               disabled={loading}
               onClick={() =>
-                mode === "reset"
-                  ? onResetClosed?.("")
-                  : switchMode(mode === "login" ? "forgot" : "login")
+                link ? onLinkClosed?.("") : switchMode(mode === "login" ? "forgot" : "login")
               }
             >
               {mode === "login" ? "Forgot your password?" : "Back to sign in"}
@@ -1594,31 +1623,31 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   );
 }
 
-/** Keeps the reset form apart from the app, so it never shares a signed-in person's data or requests. */
+/** Keeps forms opened from an email apart from the app, so they never share a signed-in person's data or requests. */
 function App() {
-  const [resetToken, setResetToken] = useState(readResetToken);
+  const [link, setLink] = useState(readEmailLink);
   const [authNotice, setAuthNotice] = useState("");
 
   useEffect(() => {
     // Opening a link in a tab that already shows the app only changes the hash.
-    const openLink = () => setResetToken(readResetToken());
+    const openLink = () => setLink(readEmailLink());
     window.addEventListener("hashchange", openLink);
     return () => window.removeEventListener("hashchange", openLink);
   }, []);
 
-  function closeReset(notice: string) {
-    clearResetToken();
+  function closeLink(notice: string) {
+    clearEmailLink();
     setAuthNotice(notice);
-    setResetToken("");
+    setLink(null);
   }
 
-  if (resetToken)
+  if (link)
     return (
       <AuthScreen
-        key={resetToken}
-        resetToken={resetToken}
-        onAuthenticated={() => closeReset("")}
-        onResetClosed={closeReset}
+        key={link.token}
+        link={link}
+        onAuthenticated={() => closeLink("")}
+        onLinkClosed={closeLink}
       />
     );
   return <CashflowApp authNotice={authNotice} />;

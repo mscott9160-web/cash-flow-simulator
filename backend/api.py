@@ -4,23 +4,25 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 import logging
+import re
 import sqlite3
 from threading import Lock
 from time import perf_counter
-from typing import Annotated
+from typing import Annotated, Callable
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+from pydantic_core import PydanticCustomError
 from sqlalchemy.exc import IntegrityError
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
 from .core.projection import project
-from .auth import RESET_LIFETIME, TokenClaims, access_claims, auth_rate_limiter, create_access_token, create_reset_token, enforce_auth_rate_limit, hash_password, read_reset_token, verify_password
+from .auth import EMAIL_LINK_LIFETIME, TokenClaims, access_claims, auth_rate_limiter, create_access_token, create_reset_token, create_sign_up_token, enforce_auth_rate_limit, hash_password, read_reset_token, read_sign_up_token, verify_password
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
 from .storage import ItemRecord, ScenarioStore
@@ -48,11 +50,19 @@ class AuthRequest(BaseModel):
     password: Password
 
 
-class PasswordResetRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=320)
+def _plain_address(value: str) -> str:
+    """Refuse names, lists, and other text that a mail service might act on, such as "Click here <a@example.com>"."""
+    email = value.strip().lower()
+    if len(email) > 254 or not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+", email):
+        raise PydanticCustomError("email", "Enter a valid email address")
+    return email
 
 
-class PasswordResetConfirmation(BaseModel):
+class EmailRequest(BaseModel):
+    email: Annotated[str, AfterValidator(_plain_address)]
+
+
+class EmailLinkConfirmation(BaseModel):
     token: str = Field(max_length=1000)
     password: Password
 
@@ -280,6 +290,8 @@ def ready() -> dict[str, str]:
 @app.post("/api/v1/auth/register")
 def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
     enforce_auth_rate_limit(http_request, "register", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
+    if settings.verify_email:
+        raise HTTPException(status_code=403, detail="New accounts now start with an email link. Reload the page or update the app.")
     email = request.email.strip().lower()
     if store.get_user_by_email(email) is not None:
         raise HTTPException(status_code=409, detail="Email is already registered")
@@ -289,54 +301,108 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
     return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
 
 
+@app.get("/api/v1/auth/options")
+def auth_options() -> dict[str, bool]:
+    """Tells the apps whether a new account starts with an emailed link or a password."""
+    return {"verify_email": settings.verify_email}
+
+
+@app.post("/api/v1/auth/sign-up", status_code=202)
+def request_sign_up(request: EmailRequest, http_request: Request, background: BackgroundTasks) -> dict[str, str]:
+    """Responds the same way, in the same time, whether or not the address has an account."""
+    enforce_auth_rate_limit(http_request, "register", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
+    if not settings.verify_email:
+        raise HTTPException(status_code=404, detail="Not found")
+    background.add_task(_without_details, _send_sign_up, request.email)
+    return {"status": "accepted"}
+
+
+@app.post("/api/v1/auth/sign-up/confirm")
+def confirm_sign_up(request: EmailLinkConfirmation, http_request: Request) -> dict[str, str]:
+    """Creates the account. Until now nothing about the address has been saved."""
+    enforce_auth_rate_limit(http_request, "sign-up-confirm", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
+    email = read_sign_up_token(request.token, settings.auth_secret)
+    user_id = store.create_user(email, hash_password(request.password)) if email else None
+    if user_id is None:
+        raise HTTPException(status_code=400, detail="This link has expired or was already used. Sign in, or create your account again.")
+    return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
+
+
 @app.post("/api/v1/auth/login", response_model_exclude_none=True)
 def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     enforce_auth_rate_limit(http_request, "login", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     user = store.get_user_by_email(request.email.strip().lower())
-    if user is None or not verify_password(request.password, user["password_hash"]) or not store.record_sign_in(int(user["id"])):
+    if not verify_password(request.password, user and user["password_hash"]) or not store.record_sign_in(int(user["id"])):
         raise HTTPException(status_code=401, detail="Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
     user_id = int(user["id"])
     return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret, user["token_version"]), account_id=store.latest_account_id(user_id))
 
 
 # Links last as long as this limit does, so if a stranger uses it up, the owner still has a working link.
-RESET_EMAILS_PER_HOUR = 3
+EMAILS_PER_ADDRESS = 3
+
+
+def _email_link(purpose: str, email: str, subject: str, body: str) -> None:
+    if auth_rate_limiter.allow(email, f"{purpose}-email", EMAILS_PER_ADDRESS, int(EMAIL_LINK_LIFETIME.total_seconds())):
+        send_email(settings, email, subject, body)
 
 
 def _send_password_reset(email: str) -> None:
-    try:
-        user = store.get_user_by_email(email)
-        if user is None or user["expires_at"] is not None:  # Sample users have no inbox.
-            return
-        if not auth_rate_limiter.allow(email, "reset-email", RESET_EMAILS_PER_HOUR, int(RESET_LIFETIME.total_seconds())):
-            return
-        token = create_reset_token(int(user["id"]), settings.auth_secret, user["token_version"])
-        minutes = int(RESET_LIFETIME.total_seconds() // 60)
-        send_email(
-            settings,
+    user = store.get_user_by_email(email)
+    if user is None or user["expires_at"] is not None:  # Sample users have no inbox.
+        return
+    token = create_reset_token(int(user["id"]), settings.auth_secret, user["token_version"])
+    _email_link(
+        "reset",
+        email,
+        "Reset your Cashflow password",
+        "Someone asked to reset the password for your Cashflow account.\n\n"
+        f"To choose a new password, open this link within one hour. It works once:\n{settings.web_url}/#reset={token}\n\n"
+        "If you did not ask for this, ignore this email. Your password has not changed.\n",
+    )
+
+
+def _send_sign_up(email: str) -> None:
+    if store.get_user_by_email(email) is not None:
+        _email_link(
+            "sign-up",
             email,
-            "Reset your Cashflow password",
-            "Someone asked to reset the password for your Cashflow account.\n\n"
-            f"To choose a new password, open this link within {minutes} minutes. It works once:\n{settings.web_url}/#reset={token}\n\n"
-            "If you did not ask for this, ignore this email. Your password has not changed.\n",
+            "You already have a Cashflow account",
+            "Someone tried to create a Cashflow account with this address, but you already have one.\n\n"
+            f"Sign in at {settings.web_url}. If you forgot your password, you can reset it there.\n\n"
+            "If this was not you, ignore this email. Nothing has changed.\n",
         )
+        return
+    _email_link(
+        "sign-up",
+        email,
+        "Finish creating your Cashflow account",
+        "To confirm this address and choose a password, open this link within one hour:\n"
+        f"{settings.web_url}/#signup={create_sign_up_token(email, settings.auth_secret)}\n\n"
+        "If you did not ask for this, ignore this email. No account has been created.\n",
+    )
+
+
+def _without_details(send: Callable[[str], None], email: str) -> None:
+    try:
+        send(email)
     except Exception as error:
         # Only the type: the details could include the address or the link.
-        logger.error("password reset email failed: %s", type(error).__name__)
+        logger.error("account email failed: %s", type(error).__name__)
 
 
 @app.post("/api/v1/auth/password-reset", status_code=202)
-def request_password_reset(request: PasswordResetRequest, http_request: Request, background: BackgroundTasks) -> dict[str, str]:
+def request_password_reset(request: EmailRequest, http_request: Request, background: BackgroundTasks) -> dict[str, str]:
     """Responds the same way, in the same time, whether or not the address has an account."""
     enforce_auth_rate_limit(http_request, "reset", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     if not settings.can_send_email:
         raise HTTPException(status_code=503, detail="Password reset is not available yet")
-    background.add_task(_send_password_reset, request.email.strip().lower())
+    background.add_task(_without_details, _send_password_reset, request.email)
     return {"status": "accepted"}
 
 
 @app.post("/api/v1/auth/password-reset/confirm", status_code=204)
-def confirm_password_reset(request: PasswordResetConfirmation, http_request: Request) -> None:
+def confirm_password_reset(request: EmailLinkConfirmation, http_request: Request) -> None:
     enforce_auth_rate_limit(http_request, "reset-confirm", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     claims = read_reset_token(request.token, settings.auth_secret)
     if claims is None or not store.reset_password(claims.user_id, claims.version, hash_password(request.password)):

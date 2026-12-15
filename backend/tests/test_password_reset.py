@@ -84,7 +84,7 @@ def test_using_one_link_cancels_it_and_every_other_link(outbox):
 
 def test_expired_altered_and_wrong_kinds_of_token_are_rejected(outbox, monkeypatch):
     session = _register()["Authorization"].split()[1]
-    monkeypatch.setattr(auth, "RESET_LIFETIME", timedelta(seconds=-1))
+    monkeypatch.setattr(auth, "EMAIL_LINK_LIFETIME", timedelta(seconds=-1))
     _ask()
     expired = _link_token(_sent(outbox)[0])
     forged = jwt.encode({"sub": "1", "ver": 0, "aud": auth.RESET_AUDIENCE, "exp": 9999999999}, "x" * 32, algorithm="HS256")
@@ -120,7 +120,7 @@ def test_emails_are_limited_per_address_and_requests_per_visitor(outbox):
     _register()
     statuses = [_ask().status_code for _ in range(11)]
     assert statuses == [202] * 10 + [429]
-    assert len(_sent(outbox)) == api.RESET_EMAILS_PER_HOUR
+    assert len(_sent(outbox)) == api.EMAILS_PER_ADDRESS
     # Whoever used up the limit, the owner can still get in with a link already sent.
     assert _confirm(_link_token(_sent(outbox)[0])).status_code == 204
 
@@ -133,7 +133,7 @@ def test_failures_are_hidden_from_the_visitor_and_logged_without_the_address(mon
 
     monkeypatch.setattr(api, "send_email", fail)
     assert _ask().status_code == 202
-    assert "password reset email failed: OSError" in caplog.text
+    assert "account email failed: OSError" in caplog.text
     assert EMAIL not in caplog.text
 
 
@@ -176,6 +176,8 @@ def test_resend_request(monkeypatch):
     {"RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com"},
     {"RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com", "WEB_URL": "http://app.example.com"},
     {"EMAIL_OUTBOX": "outbox.jsonl", "ENVIRONMENT": "staging"},
+    {"VERIFY_EMAIL": "true"},
+    {"VERIFY_EMAIL": "yes", "EMAIL_OUTBOX": "outbox.jsonl"},
 ])
 def test_unsafe_email_settings_are_refused(monkeypatch, environment):
     for name, value in environment.items():
