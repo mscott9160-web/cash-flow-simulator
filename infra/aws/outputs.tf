@@ -2,7 +2,7 @@ output "url" {
   value = "https://${aws_cloudfront_distribution.main.domain_name}"
 }
 
-# Copied into GitHub repository variables for the deploy workflow. None of these are secret.
+# Copied into GitHub for the deploy workflow. The role, image, and bucket contain the account number.
 output "github_variables" {
   value = {
     AWS_DEPLOY_ROLE     = aws_iam_role.deploy.arn

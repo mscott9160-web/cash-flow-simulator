@@ -80,10 +80,12 @@ Needs Terraform 1.11 or later, the AWS CLI 2.32 or later, and an AWS sign-in tha
    terraform apply demo.tfplan
    ```
 
-5. Copy the settings the workflow needs into GitHub. They are identifiers, not secrets:
+5. Copy the settings the workflow needs into GitHub. Three contain the AWS account number, so they are stored as secrets to keep it out of the public logs:
 
    ```bash
-   terraform output -json github_variables | python -c "import json,sys; [print(f'{k}={v}') for k,v in json.load(sys.stdin).items()]" | gh variable set -f -
+   settings=$(terraform output -json github_variables | python -c "import json,sys; [print(f'{k}={v}') for k,v in json.load(sys.stdin).items()]")
+   echo "$settings" | grep -E 'ROLE|IMAGE|BUCKET' | gh secret set -f -
+   echo "$settings" | grep -vE 'ROLE|IMAGE|BUCKET' | gh variable set -f -
    ```
 
 6. Deploy the app from `master`. The API stays down until this first run pushes an image. The workflow finishes by running the E2E tests against AWS.
@@ -153,10 +155,11 @@ The actual cost will be added after teardown.
 
    The first command should print nothing, and the others should not list anything from this demo. The tag search can show deleted resources for a while, so trust the direct checks.
 
-4. Remove the GitHub variables:
+4. Remove the GitHub settings:
 
    ```bash
-   for v in AWS_DEPLOY_ROLE AWS_DEMO_URL AWS_DISTRIBUTION_ID AWS_IMAGE AWS_NAME AWS_WEB_BUCKET; do gh variable delete "$v"; done
+   for v in AWS_DEPLOY_ROLE AWS_IMAGE AWS_WEB_BUCKET; do gh secret delete "$v"; done
+   for v in AWS_DEMO_URL AWS_DISTRIBUTION_ID AWS_NAME; do gh variable delete "$v"; done
    ```
 
 5. Check the bill again two days later.
