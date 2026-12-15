@@ -98,6 +98,24 @@ If the apply says the GitHub OIDC provider already exists, the account has one f
 
 If an apply fails partway, run `plan` again. If the database was created but `/cashflow-demo/database-url` was not, add `-var secrets_version=2` to every later plan so both get the same new password.
 
+## Result, 2026-12-15
+
+Terraform created all 44 resources in 14 minutes. The [first deployment](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/49644171933) signed in through OIDC, deployed the app, and passed all five E2E tests against AWS.
+
+| Sample plan on AWS | After applying the recommendation |
+| --- | --- |
+| ![Projection with three negative days](../../docs/images/aws-before.png) | ![Projection with no negative days](../../docs/images/aws-after.png) |
+
+Checked on the running deployment:
+
+- Direct requests to the S3 bucket and the API task were refused. The load balancer is internal and the database is not publicly accessible.
+- Terraform state contains no database password or sign-in secret.
+- Sending a different made-up `X-Client-IP` each time did not avoid the sign-in limit. The 11th attempt was refused.
+- A second plan showed no changes.
+- The image scan reported 16 high-severity findings, all in Debian packages from the base image. The `Dockerfile` now installs Debian's security updates when it builds, which fixes those that have an update available.
+
+The actual cost will be added after teardown.
+
 ## Evidence To Capture
 
 - `terraform output url`, with screenshots of the sample plan before and after **Apply**.

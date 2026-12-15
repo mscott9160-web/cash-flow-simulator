@@ -135,6 +135,10 @@ npm run e2e:staging
 - Privacy, terms, retention, and support pages are written. They need the support email and effective date.
 - Repository visibility decision.
 
+## AWS Portfolio Deployment
+
+A temporary copy of the app has been running on AWS since 2026-12-15, separate from Render staging, with synthetic data only. It passed the hosted E2E and will be deleted once the evidence is complete. See [the architecture, cost, results, and teardown steps](../infra/aws/README.md).
+
 ## Scope Guardrails
 
 Intentionally excluded from v1: Plaid/bank sync, transaction categorization, net worth, debt payoff, investment forecasting, household collaboration, and AI-generated financial advice.
