@@ -32,3 +32,11 @@ backups/
 *.njsproj
 *.sln
 *.sw?
+
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
