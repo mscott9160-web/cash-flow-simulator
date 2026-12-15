@@ -64,7 +64,7 @@ Needs Terraform 1.11 or later, the AWS CLI 2.32 or later, and an AWS sign-in tha
    export AWS_PROFILE=cashflow-terraform
    ```
 
-   Run the `export` line again in each new terminal.
+   Run the `export` line again in each new terminal. To sign in again later, use `aws login --profile default`.
 
 2. Create `terraform.tfvars` with `budget_email = "you@example.com"`. Git ignores this file.
 3. Save and review the plan:
@@ -94,7 +94,7 @@ Needs Terraform 1.11 or later, the AWS CLI 2.32 or later, and an AWS sign-in tha
 
 **Keep `terraform.tfstate` until teardown is verified.** It is the only record of what to delete.
 
-If the apply says the GitHub OIDC provider already exists, the account has one from another project. Stop and import it or remove it from this configuration, so teardown does not delete something another project uses.
+If the apply says the GitHub OIDC provider already exists, the account has one from another project. Do not import it, because teardown would then delete it. Instead, replace the `aws_iam_openid_connect_provider` resource in `deploy_access.tf` with a `data` source of the same type, and plan again.
 
 If an apply fails partway, run `plan` again. If the database was created but `/cashflow-demo/database-url` was not, add `-var secrets_version=2` to every later plan so both get the same new password.
 
