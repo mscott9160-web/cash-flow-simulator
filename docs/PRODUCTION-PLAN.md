@@ -2,7 +2,7 @@
 
 **Goal:** a public web and mobile app that people can trust with their own income and bill details.
 **Hosting:** Render (owner decision, 2026-12-15)
-**Status:** Direction approved. Nothing here has been built or bought yet.
+**Status:** Direction approved. Password reset (Step 2) is built but cannot send email until Step 1 is done. Nothing has been bought yet.
 
 Until the real-data gate in Step 4 is passed, every environment stays synthetic-only. Staging and the public demo stay that way permanently.
 

@@ -165,6 +165,12 @@ Step-by-step actions for Render notifications, the synthetic failure drill, poli
 
 GitHub Actions also runs a scheduled staging smoke check every 30 minutes for the API liveness/readiness endpoints and web origin. It can be started manually from the Actions tab with the `Staging Health` workflow.
 
+## Password Reset Email
+
+Reset emails are sent through [Resend](https://resend.com). Set `RESEND_API_KEY`, `EMAIL_FROM`, and `WEB_URL` on the API. Without them, asking for a reset returns a "not available yet" message.
+
+For local development, set `EMAIL_OUTBOX` to a file path instead. Emails are added to that file, including working reset links, so the API refuses this setting outside development.
+
 ## Deploy Staging To Render
 
 The locked hosting decision is represented by [render.yaml](render.yaml). It defines separate staging services for the Dockerized FastAPI API, a Render static web service for the Vite site, and PostgreSQL. It contains no credentials or committed secrets.

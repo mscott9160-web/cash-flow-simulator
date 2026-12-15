@@ -75,11 +75,18 @@ function describe(detail: ErrorDetail) {
     .join(". ");
 }
 
+let sessionEnded: (() => void) | undefined;
+/** Runs when the server no longer accepts the current sign-in, for example after a password reset. */
+export function onSessionEnded(handler: () => void) {
+  sessionEnded = handler;
+}
+
 async function request(path: string, init: RequestInit = {}, token?: string) {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  if (response.status === 401 && token && (await isActiveSession(token))) sessionEnded?.();
   if (!response.ok) {
     let message = "Something went wrong";
     try {
@@ -102,6 +109,13 @@ export async function signIn(email: string, password: string, mode: "login" | "r
   await SecureStore.setItemAsync(TOKEN_KEY, auth.access_token);
   if (auth.account_id) await SecureStore.setItemAsync(ACCOUNT_KEY, String(auth.account_id));
   else await SecureStore.deleteItemAsync(ACCOUNT_KEY);
+}
+
+export async function requestPasswordReset(email: string) {
+  await request("/api/v1/auth/password-reset", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
 }
 
 export async function restoreSession() {

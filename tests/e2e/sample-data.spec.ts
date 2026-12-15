@@ -87,6 +87,8 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   await expect(banner(page)).toHaveCount(0);
   await expect(banner(other)).toHaveCount(0);
 
+  const realToken = await page.evaluate(() => localStorage.getItem("cashflow-access-token")!);
+
   // Signing out in one tab signs out the other.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Sign out" }).first().click();
@@ -96,7 +98,10 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   await other.getByRole("button", { name: "Try with sample data" }).click();
   await expect(banner(other)).toBeVisible();
   const sampleToken = await other.evaluate(() => localStorage.getItem("cashflow-access-token"));
-  await other.evaluate(() => localStorage.setItem("cashflow-access-token", "another-tab"));
+  await other.evaluate((token) => {
+    localStorage.clear();
+    localStorage.setItem("cashflow-access-token", token);
+  }, realToken);
   const request = other.waitForRequest(
     (candidate) => candidate.method() === "DELETE" && candidate.url().endsWith("/users/me"),
   );
@@ -104,10 +109,9 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   other.once("dialog", (dialog) => void dialog.accept());
   await other.getByRole("button", { name: "Delete account" }).click();
   expect(await (await request).headerValue("authorization")).toBe(`Bearer ${sampleToken}`);
-  await expect(other.getByText(/could not be loaded/)).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("cashflow-access-token"))).toBe(
-    "another-tab",
-  );
+  await expect(banner(other)).toHaveCount(0);
+  await expect(other.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("cashflow-access-token"))).toBe(realToken);
   await page.evaluate(() => localStorage.clear());
 
   // The real account survived all of it.

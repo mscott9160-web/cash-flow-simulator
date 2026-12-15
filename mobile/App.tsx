@@ -25,6 +25,8 @@ import {
   createOverride,
   deleteAccount,
   isActiveSession,
+  onSessionEnded,
+  requestPasswordReset,
   deleteItem,
   deleteOverride,
   exportAccount,
@@ -146,6 +148,7 @@ export default function App() {
       })
       .catch(() => setLoading(false));
   }, []);
+  useEffect(() => onSessionEnded(logout), []);
   useEffect(() => {
     if (session?.accountId) refresh(session.token, session.accountId);
   }, [session?.token, session?.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -229,9 +232,30 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  async function forgotPassword() {
+    setError("");
+    setNotice("");
+    if (!email.trim()) {
+      setError("Enter your email above first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await requestPasswordReset(email.trim());
+      setNotice(
+        "If that address has an account, a reset link is on its way. Open it, choose a new password, then log in here.",
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not send the link");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit() {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await signIn(email, password, mode);
       onAuthenticated();
@@ -271,6 +295,17 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
           onPress={submit}
           disabled={busy || !email || password.length < 8}
         />
+        {mode === "login" ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={forgotPassword}
+            disabled={busy}
+            style={styles.forgot}
+          >
+            <Text style={itemStyles.actionText}>Forgot your password?</Text>
+          </Pressable>
+        ) : null}
+        {notice ? <Text style={styles.muted}>{notice}</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
     </Screen>
@@ -1508,6 +1543,7 @@ const styles = StyleSheet.create({
   markText: { color: "#FFF", fontFamily: "Georgia", fontSize: 17 },
   brandName: { color: color.ink, fontSize: 18, fontWeight: "700" },
   logout: { color: color.green, fontSize: 13, fontWeight: "700" },
+  forgot: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   authMark: {
     width: 46,
     height: 46,

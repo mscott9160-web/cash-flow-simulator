@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 
 const databasePath = path.join(os.tmpdir(), `cash-flow-simulator-e2e-${process.pid}.sqlite`);
+// The password reset test reads the emailed link from here.
+process.env.E2E_OUTBOX ??= path.join(os.tmpdir(), `cash-flow-simulator-e2e-${process.pid}.outbox`);
 const backendPort = process.env.E2E_BACKEND_PORT ?? "8000";
 const frontendPort = process.env.E2E_FRONTEND_PORT ?? "5173";
 
@@ -26,6 +28,8 @@ export default defineConfig({
       env: {
         DATABASE_PATH: databasePath,
         CORS_ORIGINS: `http://127.0.0.1:${frontendPort}`,
+        WEB_URL: `http://127.0.0.1:${frontendPort}`,
+        EMAIL_OUTBOX: process.env.E2E_OUTBOX,
       },
     },
     {
