@@ -4,7 +4,6 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 import logging
-import re
 import sqlite3
 from threading import Lock
 from time import perf_counter
@@ -26,7 +25,7 @@ from .auth import EMAIL_LINK_LIFETIME, TokenClaims, access_claims, auth_rate_lim
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
 from .storage import ItemRecord, ScenarioStore
-from .settings import Settings
+from .settings import Settings, plain_address
 
 
 class RecurrenceRequest(BaseModel):
@@ -51,9 +50,8 @@ class AuthRequest(BaseModel):
 
 
 def _plain_address(value: str) -> str:
-    """Refuse names, lists, and other text that a mail service might act on, such as "Click here <a@example.com>"."""
-    email = value.strip().lower()
-    if len(email) > 254 or not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+", email):
+    email = plain_address(value)
+    if email is None:
         raise PydanticCustomError("email", "Enter a valid email address")
     return email
 
@@ -303,13 +301,13 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
 
 @app.get("/api/v1/auth/options")
 def auth_options() -> dict[str, bool]:
-    """Tells the apps whether a new account starts with an emailed link or a password."""
-    return {"verify_email": settings.verify_email}
+    """Tells the apps how a new account starts, and whether to offer the sample plan."""
+    return {"verify_email": settings.verify_email, "invite_only": settings.invited_emails is not None, "sample_data": settings.sample_data}
 
 
 @app.post("/api/v1/auth/sign-up", status_code=202)
 def request_sign_up(request: EmailRequest, http_request: Request, background: BackgroundTasks) -> dict[str, str]:
-    """Responds the same way, in the same time, whether or not the address has an account."""
+    """Responds the same way, in the same time, whether or not the address has an account or an invitation."""
     enforce_auth_rate_limit(http_request, "register", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     if not settings.verify_email:
         raise HTTPException(status_code=404, detail="Not found")
@@ -322,7 +320,7 @@ def confirm_sign_up(request: EmailLinkConfirmation, http_request: Request) -> di
     """Creates the account. Until now nothing about the address has been saved."""
     enforce_auth_rate_limit(http_request, "sign-up-confirm", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     email = read_sign_up_token(request.token, settings.auth_secret)
-    user_id = store.create_user(email, hash_password(request.password)) if email else None
+    user_id = store.create_user(email, hash_password(request.password)) if email and settings.can_sign_up(email) else None
     if user_id is None:
         raise HTTPException(status_code=400, detail="This link has expired or was already used. Sign in, or create your account again.")
     return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
@@ -373,6 +371,8 @@ def _send_sign_up(email: str) -> None:
             "If this was not you, ignore this email. Nothing has changed.\n",
         )
         return
+    if not settings.can_sign_up(email):
+        return
     _email_link(
         "sign-up",
         email,
@@ -413,6 +413,8 @@ def confirm_password_reset(request: EmailLinkConfirmation, http_request: Request
 def start_demo(request: DemoRequest, http_request: Request) -> LoginResponse:
     """Give a visitor a private, temporary copy of the synthetic sample plan."""
     enforce_auth_rate_limit(http_request, "demo", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
+    if not settings.sample_data:
+        raise HTTPException(status_code=404, detail="Sample data is not available here")
     now = datetime.now(timezone.utc)
     # The visitor's own date can differ from UTC by a day.
     if abs(request.as_of - now.date()) > timedelta(days=1):

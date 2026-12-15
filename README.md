@@ -171,7 +171,21 @@ Password reset and sign-up emails are sent through [Resend](https://resend.com).
 
 Set `VERIFY_EMAIL` to `true` to require a working address for new accounts. People then enter only their email, and the link they receive lets them choose a password. The account is created at that point. Accounts that already exist are not affected. It is off by default, and needs an email service.
 
-For local development, set `EMAIL_OUTBOX` to a file path instead. Emails are added to that file, including working links, so the API refuses this setting outside development.
+### Who Can Sign Up
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| `SIGN_UP` | `open`, or `invited` to accept only the addresses in `INVITED_EMAILS` | `invited` when `ENVIRONMENT=production`, otherwise `open` |
+| `INVITED_EMAILS` | Addresses separated by commas or line breaks | Empty, so nobody new can join |
+| `SAMPLE_DATA` | `true` or `false`: whether visitors can open the sample plan | `false` when `ENVIRONMENT=production`, otherwise `true` |
+
+`SIGN_UP=invited` needs `VERIFY_EMAIL=true`, so that only the person who reads an invited address can use it. Someone who was not invited sees the same message as everyone else, and no email is sent. Taking an address off the list stops a new account, including from a link already sent, but does not affect an account that already exists.
+
+Invited addresses are personal data. Keep the list in the hosting provider's settings, never in the repository.
+
+### Local Development
+
+Set `EMAIL_OUTBOX` to a file path instead of the Resend settings. Emails are added to that file, including working links, so the API refuses this setting outside development.
 
 ## Deploy Staging To Render
 

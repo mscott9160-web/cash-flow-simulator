@@ -11,6 +11,7 @@ import {
   deleteOverride,
   exportAccount,
   getAuthOptions,
+  type AuthOptions,
   getItems,
   getOptimization,
   getOverrides,
@@ -256,14 +257,16 @@ function AuthScreen({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(initialNotice);
   const [loading, setLoading] = useState(false);
-  const [verifyEmail, setVerifyEmail] = useState(false);
+  const [options, setOptions] = useState<Partial<AuthOptions> | null>(null);
+  const verifyEmail = Boolean(options?.verify_email);
+  const inviteOnly = Boolean(options?.invite_only);
   const needsEmail = !link;
   const needsPassword = mode !== "forgot" && !(mode === "register" && verifyEmail);
 
   useEffect(() => {
     getAuthOptions().then(
-      (options) => setVerifyEmail(options.verify_email),
-      () => undefined, // The server explains if the form turns out to be the wrong one.
+      setOptions,
+      () => setOptions((known) => known ?? {}), // The server explains if the form turns out to be the wrong one.
     );
   }, [mode]);
 
@@ -299,7 +302,11 @@ function AuthScreen({
       }
       if (mode === "register" && verifyEmail) {
         await requestSignUp(normalizedEmail);
-        setNotice("Check your email for a link to finish. It works for one hour.");
+        setNotice(
+          inviteOnly
+            ? "If that address was invited, a link to finish is on its way. It works for one hour."
+            : "Check your email for a link to finish. It works for one hour.",
+        );
         return;
       }
       if (link?.kind === "reset") {
@@ -366,7 +373,9 @@ function AuthScreen({
           <p>
             {link?.kind === "signup"
               ? `This creates an account for ${signUpAddress(link.token) || "an unknown address"}.`
-              : authText[mode].intro}
+              : mode === "register" && inviteOnly
+                ? "Accounts are by invitation for now. Use the address that was invited."
+                : authText[mode].intro}
           </p>
         </div>
         {(mode === "login" || mode === "register") && (
@@ -448,12 +457,16 @@ function AuthScreen({
           )}
         </form>
         <p className="auth-footnote">Your projection stays private to your account.</p>
-        <button className="demo-button" type="button" onClick={handleDemo} disabled={loading}>
-          Try with sample data
-        </button>
-        <p className="demo-note">
-          No sign-up needed. You get your own copy of a made-up plan, deleted after 24 hours.
-        </p>
+        {options && options.sample_data !== false && (
+          <>
+            <button className="demo-button" type="button" onClick={handleDemo} disabled={loading}>
+              Try with sample data
+            </button>
+            <p className="demo-note">
+              No sign-up needed. You get your own copy of a made-up plan, deleted after 24 hours.
+            </p>
+          </>
+        )}
         <PolicyLinks />
       </section>
     </main>

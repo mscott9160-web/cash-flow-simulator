@@ -1,11 +1,12 @@
 # Data Retention
 
-**Status:** Draft. Periods approved by the owner on 2026-12-14. Takes effect with the [Privacy Notice](PRIVACY.md).
-**Last updated:** 2026-12-14
+**Status:** Draft. Periods approved by the owner on 2026-12-14, except for invited email addresses, which still need approval. Takes effect with the [Privacy Notice](PRIVACY.md).
+**Last updated:** 2026-12-15
 
 | Data | How long it is kept |
 | --- | --- |
 | Account and plan | Until you delete the account, or 12 months (365 days) after your last sign-in |
+| Invited email addresses | Until sign-up opens to everyone, or sooner if the person asks |
 | Sample-data copies | 24 hours |
 | Deleted data in automatic database backups | Up to 3 days |
 | Deleted data in a separate backup file, if one was made | Up to 7 days after the file was made |

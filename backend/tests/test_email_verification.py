@@ -46,7 +46,7 @@ def _login(password=PASSWORD):
 
 
 def test_the_account_is_created_only_when_the_link_is_used(outbox):
-    assert web.get("/api/v1/auth/options").json() == {"verify_email": True}
+    assert web.get("/api/v1/auth/options").json()["verify_email"] is True
     assert _ask(" Newcomer@Example.com ").status_code == 202
     (message,) = _sent(outbox)
     assert message["to"] == [EMAIL]
@@ -105,7 +105,7 @@ def test_emails_are_limited_per_address(outbox):
 
 def test_sign_up_links_are_off_by_default(monkeypatch):
     monkeypatch.setattr(api, "settings", replace(api.settings, verify_email=False))
-    assert web.get("/api/v1/auth/options").json() == {"verify_email": False}
+    assert web.get("/api/v1/auth/options").json() == {"verify_email": False, "invite_only": False, "sample_data": True}
     assert _ask().status_code == 404
     assert web.post("/api/v1/auth/register", json={"email": EMAIL, "password": PASSWORD}).status_code == 200
 

@@ -97,10 +97,12 @@ export async function register(email: string, password: string) {
   return (await response.json()) as AuthResponse;
 }
 
-/** Whether a new account starts with an emailed link or a password. */
+export type AuthOptions = { verify_email: boolean; invite_only: boolean; sample_data: boolean };
+
+/** How a new account starts, and whether the sample plan is offered. */
 export async function getAuthOptions() {
   const response = await request("/api/v1/auth/options");
-  return (await response.json()) as { verify_email: boolean };
+  return (await response.json()) as AuthOptions;
 }
 
 export async function requestSignUp(email: string) {

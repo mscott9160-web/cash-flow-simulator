@@ -178,8 +178,13 @@ def test_resend_request(monkeypatch):
     {"EMAIL_OUTBOX": "outbox.jsonl", "ENVIRONMENT": "staging"},
     {"VERIFY_EMAIL": "true"},
     {"VERIFY_EMAIL": "yes", "EMAIL_OUTBOX": "outbox.jsonl"},
+    {"SIGN_UP": "invited", "EMAIL_OUTBOX": "outbox.jsonl"},
+    {"SIGN_UP": "closed", "VERIFY_EMAIL": "true", "EMAIL_OUTBOX": "outbox.jsonl"},
+    {"INVITED_EMAILS": "a@example.com"},
+    {"SAMPLE_DATA": "off"},
+    {"ENVIRONMENT": "production", "AUTH_SECRET": "synthetic"},
 ])
-def test_unsafe_email_settings_are_refused(monkeypatch, environment):
+def test_unsafe_account_settings_are_refused(monkeypatch, environment):
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(ValueError):
