@@ -1,7 +1,7 @@
 # Support
 
 **Status:** Draft. Not in effect until the owner adds a support address.
-**Last updated:** 2026-12-14
+**Last updated:** 2026-12-15
 
 **Email:** not available yet. Until an address is listed here, use made-up data only.
 **Reply time:** within 5 business days

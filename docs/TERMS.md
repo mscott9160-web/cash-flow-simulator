@@ -1,8 +1,8 @@
 # Terms of Use
 
 **Status:** Draft. Not in effect until the support address and effective date are added. Until then, enter made-up data only.
-**Effective date:** [EFFECTIVE DATE]
-**Last updated:** 2026-12-14
+**Effective date:** not yet in effect
+**Last updated:** 2026-12-15
 
 These terms are between you and Myles B. Scott, who operates Cashflow Simulator ("we"). By using the service you agree to them. If you do not agree, please do not use it.
 

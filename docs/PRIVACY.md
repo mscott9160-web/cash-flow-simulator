@@ -1,8 +1,8 @@
 # Privacy Notice
 
 **Status:** Draft. Not in effect until the support address and effective date are added. Until then, enter made-up data only.
-**Effective date:** [EFFECTIVE DATE]
-**Last updated:** 2026-12-14
+**Effective date:** not yet in effect
+**Last updated:** 2026-12-15
 
 Cashflow Simulator is a planning tool operated by Myles B. Scott ("we"). It estimates future balances from the income, bills, and dates you enter. It does not connect to a bank, import transactions, or move money.
 
