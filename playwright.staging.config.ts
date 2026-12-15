@@ -11,8 +11,8 @@ try {
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  // Needs the local email file, which hosted environments do not have.
-  testIgnore: "**/password-reset.spec.ts",
+  // These need the local email file, which hosted environments do not have.
+  testIgnore: ["**/password-reset.spec.ts", "**/email-verification.spec.ts"],
   fullyParallel: false,
   forbidOnly: true,
   retries: process.env.CI ? 2 : 0,

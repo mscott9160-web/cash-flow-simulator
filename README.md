@@ -165,11 +165,13 @@ Step-by-step actions for Render notifications, the synthetic failure drill, poli
 
 GitHub Actions also runs a scheduled staging smoke check every 30 minutes for the API liveness/readiness endpoints and web origin. It can be started manually from the Actions tab with the `Staging Health` workflow.
 
-## Password Reset Email
+## Account Email
 
-Reset emails are sent through [Resend](https://resend.com). Set `RESEND_API_KEY`, `EMAIL_FROM`, and `WEB_URL` on the API. Without them, asking for a reset returns a "not available yet" message.
+Password reset and sign-up emails are sent through [Resend](https://resend.com). Set `RESEND_API_KEY`, `EMAIL_FROM`, and `WEB_URL` on the API. Without them, asking for a reset returns a "not available yet" message.
 
-For local development, set `EMAIL_OUTBOX` to a file path instead. Emails are added to that file, including working reset links, so the API refuses this setting outside development.
+Set `VERIFY_EMAIL` to `true` to require a working address for new accounts. People then enter only their email, and the link they receive lets them choose a password. The account is created at that point. Accounts that already exist are not affected. It is off by default, and needs an email service.
+
+For local development, set `EMAIL_OUTBOX` to a file path instead. Emails are added to that file, including working links, so the API refuses this setting outside development.
 
 ## Deploy Staging To Render
 

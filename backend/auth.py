@@ -72,9 +72,12 @@ def hash_password(password: str) -> str:
     return password_context.hash(password)
 
 
-def verify_password(password: str, password_hash: str) -> bool:
-    # Sample-data users have no password, so nobody can sign in to one.
-    return bool(password_hash) and password_context.verify(password, password_hash)
+def verify_password(password: str, password_hash: str | None) -> bool:
+    """Takes as long for an address with no account, so the delay does not reveal which addresses have one."""
+    if not password_hash:  # No such user, or a sample-data user, which nobody can sign in to.
+        password_context.dummy_verify()
+        return False
+    return password_context.verify(password, password_hash)
 
 
 class TokenClaims(NamedTuple):
@@ -82,9 +85,10 @@ class TokenClaims(NamedTuple):
     version: int
 
 
-# The audience keeps a reset link from working as a sign-in, and a sign-in from working as a reset link.
+# The audience keeps each kind of token from working as another.
 RESET_AUDIENCE = "password-reset"
-RESET_LIFETIME = timedelta(hours=1)
+SIGN_UP_AUDIENCE = "sign-up"
+EMAIL_LINK_LIFETIME = timedelta(hours=1)
 
 
 def create_access_token(user_id: int, secret: str, version: int = 0) -> str:
@@ -94,7 +98,7 @@ def create_access_token(user_id: int, secret: str, version: int = 0) -> str:
 
 def create_reset_token(user_id: int, secret: str, version: int) -> str:
     """A reset changes the user's version, so using one link also cancels every other link and sign-in."""
-    expires_at = datetime.now(timezone.utc) + RESET_LIFETIME
+    expires_at = datetime.now(timezone.utc) + EMAIL_LINK_LIFETIME
     return jwt.encode({"sub": str(user_id), "ver": version, "aud": RESET_AUDIENCE, "exp": expires_at}, secret, algorithm="HS256")
 
 
@@ -103,6 +107,19 @@ def read_reset_token(token: str, secret: str) -> TokenClaims | None:
         payload = jwt.decode(token, secret, algorithms=["HS256"], audience=RESET_AUDIENCE, options={"require": ["exp", "aud", "sub"]})
         return TokenClaims(int(payload["sub"]), int(payload["ver"]))
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
+        return None
+
+
+def create_sign_up_token(email: str, secret: str) -> str:
+    """Proves that whoever holds it received email at this address."""
+    expires_at = datetime.now(timezone.utc) + EMAIL_LINK_LIFETIME
+    return jwt.encode({"sub": email, "aud": SIGN_UP_AUDIENCE, "exp": expires_at}, secret, algorithm="HS256")
+
+
+def read_sign_up_token(token: str, secret: str) -> str | None:
+    try:
+        return jwt.decode(token, secret, algorithms=["HS256"], audience=SIGN_UP_AUDIENCE, options={"require": ["exp", "aud", "sub"]})["sub"]
+    except jwt.InvalidTokenError:
         return None
 
 

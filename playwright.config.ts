@@ -33,6 +33,20 @@ export default defineConfig({
       },
     },
     {
+      // A second API that requires email verification. email-verification.spec.ts sends its requests here.
+      command: `python -m uvicorn backend.api:app --host 127.0.0.1 --port ${Number(backendPort) + 1}`,
+      url: `http://127.0.0.1:${Number(backendPort) + 1}/ready`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        DATABASE_PATH: `${databasePath}.verify`,
+        CORS_ORIGINS: `http://127.0.0.1:${frontendPort}`,
+        WEB_URL: `http://127.0.0.1:${frontendPort}`,
+        EMAIL_OUTBOX: process.env.E2E_OUTBOX,
+        VERIFY_EMAIL: "true",
+      },
+    },
+    {
       command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort}`,
       url: `http://127.0.0.1:${frontendPort}`,
       reuseExistingServer: false,

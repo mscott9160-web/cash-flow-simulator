@@ -27,9 +27,11 @@ import {
   isActiveSession,
   onSessionEnded,
   requestPasswordReset,
+  requestSignUp,
   deleteItem,
   deleteOverride,
   exportAccount,
+  getAuthOptions,
   getBills,
   getIncomes,
   getOptimization,
@@ -233,6 +235,14 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [verifyEmail, setVerifyEmail] = useState(false);
+  const emailsLink = mode === "register" && verifyEmail;
+  useEffect(() => {
+    getAuthOptions().then(
+      (options) => setVerifyEmail(options.verify_email),
+      () => undefined, // The server explains if the form turns out to be the wrong one.
+    );
+  }, []);
   async function forgotPassword() {
     setError("");
     setNotice("");
@@ -257,6 +267,13 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
     setError("");
     setNotice("");
     try {
+      if (emailsLink) {
+        await requestSignUp(email.trim());
+        setNotice(
+          "Check your email for a link. Open it, choose a password, then log in here. It works for one hour.",
+        );
+        return;
+      }
       await signIn(email, password, mode);
       onAuthenticated();
     } catch (caught) {
@@ -289,11 +306,21 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
           keyboardType="email-address"
           autoCapitalize="none"
         />
-        <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry />
+        {emailsLink ? null : (
+          <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry />
+        )}
         <Action
-          title={busy ? "Working..." : mode === "login" ? "Open my plan" : "Create account"}
+          title={
+            busy
+              ? "Working..."
+              : mode === "login"
+                ? "Open my plan"
+                : emailsLink
+                  ? "Email me a link"
+                  : "Create account"
+          }
           onPress={submit}
-          disabled={busy || !email || password.length < 8}
+          disabled={busy || !email || (!emailsLink && password.length < 8)}
         />
         {mode === "login" ? (
           <Pressable

@@ -97,6 +97,24 @@ export async function register(email: string, password: string) {
   return (await response.json()) as AuthResponse;
 }
 
+/** Whether a new account starts with an emailed link or a password. */
+export async function getAuthOptions() {
+  const response = await request("/api/v1/auth/options");
+  return (await response.json()) as { verify_email: boolean };
+}
+
+export async function requestSignUp(email: string) {
+  await request("/api/v1/auth/sign-up", { method: "POST", body: JSON.stringify({ email }) });
+}
+
+export async function confirmSignUp(token: string, password: string) {
+  const response = await request("/api/v1/auth/sign-up/confirm", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+  return (await response.json()) as AuthResponse;
+}
+
 export async function login(email: string, password: string) {
   const response = await request("/api/v1/auth/login", {
     method: "POST",
