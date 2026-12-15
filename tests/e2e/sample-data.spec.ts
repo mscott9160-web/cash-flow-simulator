@@ -58,6 +58,17 @@ async function deleteAccount(page: Page) {
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 }
 
+test("a rejected form explains what is wrong", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Create account" }).click();
+  await page.getByLabel("Email address").fill(`e2e-${crypto.randomUUID()}@example.com`);
+  await page.getByLabel("Password").fill("x".repeat(73));
+  await page.getByRole("button", { name: /Create my workspace/ }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Password: String should have at most 72 characters",
+  );
+});
+
 test("the sample and a real account never mix across tabs", async ({ page, context }) => {
   const email = `e2e-${crypto.randomUUID()}@example.com`;
   const banner = (tab: Page) => tab.getByText("Sample data:");

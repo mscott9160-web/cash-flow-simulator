@@ -54,6 +54,19 @@ export type AccountExport = {
   overrides: Override[];
 };
 
+type ErrorDetail = string | { loc: (string | number)[]; msg: string }[];
+
+/** Rejected form values come back as a list, for example "Password: String should have at most 72 characters". */
+function describe(detail: ErrorDetail) {
+  if (typeof detail === "string") return detail;
+  return detail
+    .map(({ loc, msg }) => {
+      const field = String(loc.at(-1)).replaceAll("_", " ");
+      return `${field.charAt(0).toUpperCase()}${field.slice(1)}: ${msg}`;
+    })
+    .join(". ");
+}
+
 async function request(path: string, init: RequestInit = {}) {
   const { token } = getSession();
   const headers = new Headers(init.headers);
@@ -63,8 +76,8 @@ async function request(path: string, init: RequestInit = {}) {
   if (!response.ok) {
     let message = "Request failed";
     try {
-      const body = (await response.json()) as { detail?: string };
-      if (body.detail) message = body.detail;
+      const body = (await response.json()) as { detail?: ErrorDetail };
+      if (body.detail) message = describe(body.detail) || message;
     } catch {
       message = "Request failed";
     }

@@ -62,6 +62,19 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
 const TOKEN_KEY = "cashflow-access-token";
 const ACCOUNT_KEY = "cashflow-account-id";
 
+type ErrorDetail = string | { loc: (string | number)[]; msg: string }[];
+
+/** Rejected form values come back as a list, for example "Password: String should have at most 72 characters". */
+function describe(detail: ErrorDetail) {
+  if (typeof detail === "string") return detail;
+  return detail
+    .map(({ loc, msg }) => {
+      const field = String(loc.at(-1)).replaceAll("_", " ");
+      return `${field.charAt(0).toUpperCase()}${field.slice(1)}: ${msg}`;
+    })
+    .join(". ");
+}
+
 async function request(path: string, init: RequestInit = {}, token?: string) {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
@@ -70,8 +83,8 @@ async function request(path: string, init: RequestInit = {}, token?: string) {
   if (!response.ok) {
     let message = "Something went wrong";
     try {
-      const body = (await response.json()) as { detail?: string };
-      if (body.detail) message = body.detail;
+      const body = (await response.json()) as { detail?: ErrorDetail };
+      if (body.detail) message = describe(body.detail) || message;
     } catch {
       /* Empty error responses are valid. */
     }
