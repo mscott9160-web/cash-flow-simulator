@@ -17,9 +17,11 @@ jobs:
     timeout-minutes: 45
     env:
       NAME: ${{ vars.AWS_NAME }}
-      IMAGE: ${{ vars.AWS_IMAGE }}
+      # These three contain the AWS account number, so they are secrets to keep it out of public logs.
+      IMAGE: ${{ secrets.AWS_IMAGE }}
+      BUCKET: ${{ secrets.AWS_WEB_BUCKET }}
+      ROLE: ${{ secrets.AWS_DEPLOY_ROLE }}
       URL: ${{ vars.AWS_DEMO_URL }}
-      BUCKET: ${{ vars.AWS_WEB_BUCKET }}
       DISTRIBUTION: ${{ vars.AWS_DISTRIBUTION_ID }}
       AWS_REGION: us-east-1
     steps:
@@ -30,7 +32,8 @@ jobs:
           cache: npm
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          role-to-assume: ${{ env.ROLE }}
+          mask-aws-account-id: true
           aws-region: us-east-1
       - name: Push the API image
         run: |

@@ -80,10 +80,12 @@ Needs Terraform 1.11 or later, the AWS CLI 2.32 or later, and an AWS sign-in tha
    terraform apply demo.tfplan
    ```
 
-5. Copy the settings the workflow needs into GitHub. They are identifiers, not secrets:
+5. Copy the settings the workflow needs into GitHub. Three contain the AWS account number, so they are stored as secrets to keep it out of the public logs:
 
    ```bash
-   terraform output -json github_variables | python -c "import json,sys; [print(f'{k}={v}') for k,v in json.load(sys.stdin).items()]" | gh variable set -f -
+   settings=$(terraform output -json github_variables | python -c "import json,sys; [print(f'{k}={v}') for k,v in json.load(sys.stdin).items()]")
+   echo "$settings" | grep -E 'ROLE|IMAGE|BUCKET' | gh secret set -f -
+   echo "$settings" | grep -vE 'ROLE|IMAGE|BUCKET' | gh variable set -f -
    ```
 
 6. Deploy the app from `master`. The API stays down until this first run pushes an image. The workflow finishes by running the E2E tests against AWS.
@@ -97,6 +99,24 @@ Needs Terraform 1.11 or later, the AWS CLI 2.32 or later, and an AWS sign-in tha
 If the apply says the GitHub OIDC provider already exists, the account has one from another project. Do not import it, because teardown would then delete it. Instead, replace the `aws_iam_openid_connect_provider` resource in `deploy_access.tf` with a `data` source of the same type, and plan again.
 
 If an apply fails partway, run `plan` again. If the database was created but `/cashflow-demo/database-url` was not, add `-var secrets_version=2` to every later plan so both get the same new password.
+
+## Result, 2026-12-15
+
+Terraform created all 44 resources in 14 minutes. The [first deployment](https://github.com/mscott9160-web/cash-flow-simulator/actions/runs/49644171933) signed in through OIDC, deployed the app, and passed all five E2E tests against AWS.
+
+| Sample plan on AWS | After applying the recommendation |
+| --- | --- |
+| ![Projection with three negative days](../../docs/images/aws-before.png) | ![Projection with no negative days](../../docs/images/aws-after.png) |
+
+Checked on the running deployment:
+
+- Direct requests to the S3 bucket and the API task were refused. The load balancer is internal and the database is not publicly accessible.
+- Terraform state contains no database password or sign-in secret.
+- Sending a different made-up `X-Client-IP` each time did not avoid the sign-in limit. The 11th attempt was refused.
+- A second plan showed no changes.
+- The image scan reported 16 high-severity findings, all in Debian packages from the base image. The `Dockerfile` now installs Debian's security updates when it builds, which fixes those that have an update available.
+
+The actual cost will be added after teardown.
 
 ## Evidence To Capture
 
@@ -135,10 +155,11 @@ If an apply fails partway, run `plan` again. If the database was created but `/c
 
    The first command should print nothing, and the others should not list anything from this demo. The tag search can show deleted resources for a while, so trust the direct checks.
 
-4. Remove the GitHub variables:
+4. Remove the GitHub settings:
 
    ```bash
-   for v in AWS_DEPLOY_ROLE AWS_DEMO_URL AWS_DISTRIBUTION_ID AWS_IMAGE AWS_NAME AWS_WEB_BUCKET; do gh variable delete "$v"; done
+   for v in AWS_DEPLOY_ROLE AWS_IMAGE AWS_WEB_BUCKET; do gh secret delete "$v"; done
+   for v in AWS_DEMO_URL AWS_DISTRIBUTION_ID AWS_NAME; do gh variable delete "$v"; done
    ```
 
 5. Check the bill again two days later.
