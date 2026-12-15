@@ -57,7 +57,14 @@ Needs Terraform 1.11 or later, the AWS CLI 2.32 or later, and an AWS sign-in tha
    aws sts get-caller-identity
    ```
 
-   If Terraform cannot find the credentials, run `eval "$(aws configure export-credentials --format env)"`.
+   Then give Terraform a profile that refreshes those credentials during long runs:
+
+   ```bash
+   aws configure set credential_process "aws configure export-credentials --profile default --format process" --profile cashflow-terraform
+   export AWS_PROFILE=cashflow-terraform
+   ```
+
+   Run the `export` line again in each new terminal.
 
 2. Create `terraform.tfvars` with `budget_email = "you@example.com"`. Git ignores this file.
 3. Save and review the plan:
@@ -87,6 +94,8 @@ Needs Terraform 1.11 or later, the AWS CLI 2.32 or later, and an AWS sign-in tha
 
 **Keep `terraform.tfstate` until teardown is verified.** It is the only record of what to delete.
 
+If the apply says the GitHub OIDC provider already exists, the account has one from another project. Stop and import it or remove it from this configuration, so teardown does not delete something another project uses.
+
 If an apply fails partway, run `plan` again. If the database was created but `/cashflow-demo/database-url` was not, add `-var secrets_version=2` to every later plan so both get the same new password.
 
 ## Evidence To Capture
@@ -111,6 +120,8 @@ If an apply fails partway, run `plan` again. If the database was created but `/c
    ```
 
    The database is deleted without a final snapshot. If the run stops partway, plan and apply again.
+
+   If deleting the VPC fails with `DependencyViolation`, CloudFront may not have removed its own security group yet. Wait 15 minutes and repeat steps 1 and 2. If it still fails, delete the group named `CloudFront-VPCOrigins-Service-SG` in this VPC from the EC2 console, then repeat.
 
 3. Confirm nothing is left:
 

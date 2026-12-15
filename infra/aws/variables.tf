@@ -5,9 +5,9 @@ variable "name" {
 }
 
 variable "github_repository" {
-  description = "Repository whose master branch may deploy."
+  description = "Repository whose master branch may deploy, as owner@owner-id/name@repository-id. GitHub includes the IDs in this repository's OIDC tokens, so a renamed or recreated repository cannot take its place."
   type        = string
-  default     = "mscott9160-web/cash-flow-simulator"
+  default     = "mscott9160-web@317636987/cash-flow-simulator@1336604017"
 }
 
 variable "postgres_version" {

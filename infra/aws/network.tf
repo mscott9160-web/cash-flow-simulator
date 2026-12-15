@@ -1,5 +1,6 @@
 data "aws_availability_zones" "available" {
-  state = "available"
+  state            = "available"
+  exclude_zone_ids = ["use1-az3"] # CloudFront VPC origins do not support this zone.
 
   filter {
     name   = "opt-in-status"
