@@ -139,7 +139,9 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 - New passwords are checked against a list of common ones in `backend/common-passwords.txt.gz` ([source and license](backend/THIRD-PARTY-NOTICES.txt)). Existing passwords keep working.
 - All of these limits are kept in memory, so a restart clears them.
 - Account, income, and bill CRUD under `/api/v1/accounts`
-- `PUT /api/v1/accounts/{account_id}` (new balance and balance date)
+- `GET /api/v1/accounts/{account_id}` (balance, balance date, and cushion)
+- `PUT /api/v1/accounts/{account_id}` (new balance and balance date; the cushion stays)
+- `PUT /api/v1/accounts/{account_id}/cushion` (the least the person wants left in the account, $0 or more)
 - `GET /api/v1/accounts/{account_id}/export` (authenticated account-level data export)
 - `DELETE /api/v1/accounts/{account_id}` (authenticated account-level cascade delete)
 - `GET /api/v1/accounts/{account_id}/projection`

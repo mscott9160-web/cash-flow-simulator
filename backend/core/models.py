@@ -35,6 +35,7 @@ class RecurrenceRule:
 class Account:
     starting_balance: Decimal
     as_of: date
+    cushion: Decimal = Decimal("0")  # The least the person wants left. Projections ignore it.
 
 
 @dataclass(frozen=True)
