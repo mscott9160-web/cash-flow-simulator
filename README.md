@@ -145,7 +145,7 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 
 ## Persistence And Operations
 
-The API reads `DATABASE_URL`, `DATABASE_PATH`, `CORS_ORIGINS`, `AUTH_SECRET`, and `ENVIRONMENT`. `DATABASE_URL` takes precedence and accepts SQLAlchemy URLs such as `postgresql+psycopg://user:password@host/database`; when it is unset, local SQLite uses `DATABASE_PATH` or `cashflow.db`. Production requires an explicit `AUTH_SECRET`. Requests receive an `X-Request-ID`; logs contain request metadata only, not credentials or financial payloads.
+The API reads `DATABASE_URL`, `DATABASE_PATH`, `CORS_ORIGINS`, `AUTH_SECRET`, and `ENVIRONMENT`. `DATABASE_URL` takes precedence and accepts SQLAlchemy URLs such as `postgresql+psycopg://user:password@host/database`; when it is unset, local SQLite uses `DATABASE_PATH` or `cashflow.db`. `ENVIRONMENT` must be `development` (the default), `staging`, `aws-demo`, `production`, or `prod`; any other value stops startup. Everything except `development` requires an explicit `AUTH_SECRET`, and `RESEND_API_KEY` is refused in `development`. Requests receive an `X-Request-ID`; logs contain request metadata only, not credentials or financial payloads.
 
 The default compose setup remains SQLite. To start the optional local PostgreSQL service, run `docker compose --profile postgres up postgres`, then point the backend at its URL, for example `DATABASE_URL=postgresql+psycopg://cashflow:cashflow-local-only@localhost:5432/cashflow`. Run `alembic upgrade head` against the selected database before starting a production deployment. Alembic uses the same `DATABASE_URL` precedence as the API.
 
@@ -171,7 +171,21 @@ Password reset and sign-up emails are sent through [Resend](https://resend.com).
 
 Set `VERIFY_EMAIL` to `true` to require a working address for new accounts. People then enter only their email, and the link they receive lets them choose a password. The account is created at that point. Accounts that already exist are not affected. It is off by default, and needs an email service.
 
-For local development, set `EMAIL_OUTBOX` to a file path instead. Emails are added to that file, including working links, so the API refuses this setting outside development.
+### Who Can Sign Up
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| `SIGN_UP` | `open`, or `invited` to accept only the addresses in `INVITED_EMAILS` | `invited` when `ENVIRONMENT=production`, otherwise `open` |
+| `INVITED_EMAILS` | Addresses separated by commas or line breaks | Empty, so nobody new can join |
+| `SAMPLE_DATA` | `true` or `false`: whether visitors can open the sample plan | `false` when `ENVIRONMENT=production`, otherwise `true` |
+
+`SIGN_UP=invited` needs `VERIFY_EMAIL=true`, so that only the person who reads an invited address can use it. Someone who was not invited sees the same message as everyone else, and no email is sent. Taking an address off the list stops a new account, including from a link already sent, but does not affect an account that already exists.
+
+Invited addresses are personal data. Keep the list in the hosting provider's settings, never in the repository.
+
+### Local Development
+
+Set `EMAIL_OUTBOX` to a file path instead of the Resend settings. Emails are added to that file, including working links, so the API refuses this setting outside development.
 
 ## Deploy Staging To Render
 

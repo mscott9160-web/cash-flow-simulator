@@ -172,14 +172,19 @@ def test_resend_request(monkeypatch):
 
 
 @pytest.mark.parametrize("environment", [
-    {"RESEND_API_KEY": "synthetic", "WEB_URL": "https://app.example.com"},
-    {"RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com"},
-    {"RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com", "WEB_URL": "http://app.example.com"},
-    {"EMAIL_OUTBOX": "outbox.jsonl", "ENVIRONMENT": "staging"},
+    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic", "RESEND_API_KEY": "synthetic", "WEB_URL": "https://app.example.com"},
+    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic", "RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com"},
+    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic", "RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com", "WEB_URL": "http://app.example.com"},
+    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic", "EMAIL_OUTBOX": "outbox.jsonl"},
     {"VERIFY_EMAIL": "true"},
     {"VERIFY_EMAIL": "yes", "EMAIL_OUTBOX": "outbox.jsonl"},
+    {"SIGN_UP": "invited", "EMAIL_OUTBOX": "outbox.jsonl"},
+    {"SIGN_UP": "closed", "VERIFY_EMAIL": "true", "EMAIL_OUTBOX": "outbox.jsonl"},
+    {"INVITED_EMAILS": "a@example.com"},
+    {"SAMPLE_DATA": "off"},
+    {"ENVIRONMENT": "production", "AUTH_SECRET": "synthetic"},
 ])
-def test_unsafe_email_settings_are_refused(monkeypatch, environment):
+def test_unsafe_account_settings_are_refused(monkeypatch, environment):
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(ValueError):

@@ -236,10 +236,14 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [verifyEmail, setVerifyEmail] = useState(false);
+  const [inviteOnly, setInviteOnly] = useState(false);
   const emailsLink = mode === "register" && verifyEmail;
   useEffect(() => {
     getAuthOptions().then(
-      (options) => setVerifyEmail(options.verify_email),
+      (options) => {
+        setVerifyEmail(options.verify_email);
+        setInviteOnly(Boolean(options.invite_only));
+      },
       () => undefined, // The server explains if the form turns out to be the wrong one.
     );
   }, [mode]);
@@ -270,7 +274,9 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
       if (emailsLink) {
         await requestSignUp(email.trim());
         setNotice(
-          "Check your email for a link. Open it, choose a password, then log in here. It works for one hour.",
+          inviteOnly
+            ? "If that address was invited, a link is on its way. Open it, choose a password, then log in here. It works for one hour."
+            : "Check your email for a link. Open it, choose a password, then log in here. It works for one hour.",
         );
         return;
       }
@@ -299,6 +305,11 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
             onPress={() => setMode("register")}
           />
         </View>
+        {mode === "register" && inviteOnly ? (
+          <Text style={styles.muted}>
+            Accounts are by invitation for now. Use the address that was invited.
+          </Text>
+        ) : null}
         <Field
           label="Email"
           value={email}

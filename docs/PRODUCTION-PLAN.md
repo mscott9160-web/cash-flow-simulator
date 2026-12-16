@@ -2,7 +2,7 @@
 
 **Goal:** a public web and mobile app that people can trust with their own income and bill details.
 **Hosting:** Render (owner decision, 2026-12-15)
-**Status:** Direction approved. Password reset and email verification (Step 2) are built but cannot send email until Step 1 is done. Nothing has been bought yet.
+**Status:** Direction approved. Password reset and email verification (Step 2) are built but cannot send email until Step 1 is done. Invite-only sign-up for Step 3 is built. Nothing has been bought yet.
 
 Until the real-data gate in Step 4 is passed, every environment stays synthetic-only. Staging and the public demo stay that way permanently.
 
@@ -24,7 +24,6 @@ The app uses standard containers and PostgreSQL, so it can move later. Reconside
 | No backup outside Render | Render's recovery does not survive deletion of the database. |
 | No alerts for errors or sign-in abuse | Current alerts cover outages, failed deploys, and failed E2E tests. |
 | No support address | The policies cannot take effect, and the app stores require a contact. |
-| Sign-up is open to everyone | Production must be limited to invited people until it has been reviewed. |
 | Mobile production build has no API address | It would try to reach the phone itself instead of the server. |
 | Android untested on a real phone | Only the iPhone app has been tested on a device. |
 
@@ -54,8 +53,8 @@ Development can start before Step 1 by using a local test inbox. Sending real em
 
 ### Step 3: Production environment
 
-1. Create a separate Render API, website, and database with their own secrets. Set `VERIFY_EMAIL=true`. Set `ENVIRONMENT=production`, so the API refuses to start without its own sign-in secret.
-2. Turn off public sign-up and the sample-data demo in production. The demo stays on staging. Only invited addresses can create an account until Step 5.
+1. Create a separate Render API, website, and database with their own secrets. Set `VERIFY_EMAIL=true`. Set `ENVIRONMENT=production`, so the API refuses to start without its own sign-in secret. A misspelled value also stops it from starting.
+2. Put the invited addresses in `INVITED_EMAILS`. `ENVIRONMENT=production` already limits sign-up to that list and turns off the sample-data demo, which stays on staging. This lasts until Step 5.
 3. Put the website and API on the domain.
 4. Deploy to production only after staging passes, with a written rollback.
 5. Add encrypted daily backups stored outside Render, with a set deletion date, and rehearse a restore from one.
@@ -84,7 +83,7 @@ The gate covers the website and the iPhone app. Android stays on made-up data un
 
 **Website**
 
-- Open sign-up to everyone.
+- Open sign-up to everyone: set `SIGN_UP=open` and delete `INVITED_EMAILS`.
 
 **iPhone**
 

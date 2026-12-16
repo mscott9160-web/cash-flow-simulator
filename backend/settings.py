@@ -1,5 +1,36 @@
 import os
+import re
 from dataclasses import dataclass
+
+
+def plain_address(value: str) -> str | None:
+    """Refuse names, lists, and other text that a mail service might act on, such as "Click here <a@example.com>"."""
+    email = value.strip().lower()
+    if len(email) > 254 or not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+", email):
+        return None
+    return email
+
+
+# A misspelled name must not quietly open a production site, so anything else stops startup.
+ENVIRONMENTS = ("development", "staging", "aws-demo", "production", "prod")
+
+
+def _choice(name: str, default: str, other: str) -> str:
+    value = os.getenv(name, "").strip().lower() or default
+    if value not in {default, other}:
+        raise ValueError(f"{name} must be {default} or {other}")
+    return value
+
+
+def _invited_emails() -> frozenset[str]:
+    invited = set()
+    for position, entry in enumerate(os.getenv("INVITED_EMAILS", "").replace(",", " ").split(), start=1):
+        email = plain_address(entry)
+        # These are valid in an address, but here they are a wildcard or a typing mistake.
+        if email is None or "*" in email or ".." in email or email.startswith("'"):  # The address itself stays out of the logs.
+            raise ValueError(f"INVITED_EMAILS entry {position} is not an email address")
+        invited.add(email)
+    return frozenset(invited)
 
 
 @dataclass(frozen=True)
@@ -21,10 +52,17 @@ class Settings:
     email_outbox: str | None = None
     # New accounts are created from an emailed link instead of immediately.
     verify_email: bool = False
+    # Only these addresses can create an account. None means anyone can.
+    invited_emails: frozenset[str] | None = None
+    # Visitors can open a temporary sample plan without an account.
+    sample_data: bool = True
 
     @property
     def can_send_email(self) -> bool:
         return bool(self.resend_api_key or self.email_outbox)
+
+    def can_sign_up(self, email: str) -> bool:
+        return self.invited_emails is None or email in self.invited_emails
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -34,11 +72,14 @@ class Settings:
         cors_origins = tuple(origin.strip() for origin in raw_origins.split(",") if origin.strip())
         if "*" in cors_origins:
             raise ValueError("CORS_ORIGINS must contain explicit origins")
-        environment = os.getenv("ENVIRONMENT", cls.environment).strip().lower() or cls.environment
+        environment = os.getenv("ENVIRONMENT", cls.environment).strip().lower()
+        if environment not in ENVIRONMENTS:
+            raise ValueError(f"ENVIRONMENT must be one of {', '.join(ENVIRONMENTS)}")
+        is_production = environment in {"production", "prod"}
         auth_secret = os.getenv("AUTH_SECRET", "").strip()
         if not auth_secret:
-            if environment in {"production", "prod"}:
-                raise ValueError("AUTH_SECRET is required in production")
+            if environment != "development":  # The fallback below is public.
+                raise ValueError("AUTH_SECRET is required outside development")
             auth_secret = cls.auth_secret
         try:
             auth_rate_limit_max_attempts = int(os.getenv("AUTH_RATE_LIMIT_MAX_ATTEMPTS", str(cls.auth_rate_limit_max_attempts)))
@@ -52,13 +93,20 @@ class Settings:
         resend_api_key = os.getenv("RESEND_API_KEY", "").strip() or None
         if resend_api_key and not (email_from and web_url.startswith("https://")):
             raise ValueError("RESEND_API_KEY also needs EMAIL_FROM and an https WEB_URL")
+        if resend_api_key and environment == "development":
+            raise ValueError("RESEND_API_KEY also needs ENVIRONMENT, such as production, so a hosted site never runs with development settings")
         email_outbox = os.getenv("EMAIL_OUTBOX", "").strip() or None
         if email_outbox and environment != "development":
             raise ValueError("EMAIL_OUTBOX is for development only, because it saves sign-in links to a file")
-        raw_verify_email = os.getenv("VERIFY_EMAIL", "").strip().lower() or "false"
-        if raw_verify_email not in {"true", "false"}:
-            raise ValueError("VERIFY_EMAIL must be true or false")
-        verify_email = raw_verify_email == "true"
+        verify_email = _choice("VERIFY_EMAIL", "false", "true") == "true"
         if verify_email and not (resend_api_key or email_outbox):
             raise ValueError("VERIFY_EMAIL needs an email service")
-        return cls(verify_email=verify_email, web_url=web_url or cls.web_url, email_from=email_from, resend_api_key=resend_api_key, email_outbox=email_outbox, database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds, client_ip_header=os.getenv("CLIENT_IP_HEADER", "").strip() or None)
+        # Production stays closed unless it is opened on purpose.
+        invite_only = _choice("SIGN_UP", *(("invited", "open") if is_production else ("open", "invited"))) == "invited"
+        invited_emails = _invited_emails()
+        if invite_only and not verify_email:
+            raise ValueError("SIGN_UP=invited needs VERIFY_EMAIL=true, or anyone could use an invited address")
+        if invited_emails and not invite_only:
+            raise ValueError("INVITED_EMAILS is set, but SIGN_UP is open to everyone. Remove the list or use SIGN_UP=invited")
+        sample_data = _choice("SAMPLE_DATA", *(("false", "true") if is_production else ("true", "false"))) == "true"
+        return cls(invited_emails=invited_emails if invite_only else None, sample_data=sample_data, verify_email=verify_email, web_url=web_url or cls.web_url, email_from=email_from, resend_api_key=resend_api_key, email_outbox=email_outbox, database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds, client_ip_header=os.getenv("CLIENT_IP_HEADER", "").strip() or None)

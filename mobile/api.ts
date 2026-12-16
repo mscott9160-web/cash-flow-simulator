@@ -111,10 +111,12 @@ export async function signIn(email: string, password: string, mode: "login" | "r
   else await SecureStore.deleteItemAsync(ACCOUNT_KEY);
 }
 
-/** Whether a new account starts with an emailed link or a password. */
+export type AuthOptions = { verify_email: boolean; invite_only: boolean };
+
+/** How a new account starts. */
 export async function getAuthOptions() {
   const response = await request("/api/v1/auth/options");
-  return (await response.json()) as { verify_email: boolean };
+  return (await response.json()) as AuthOptions;
 }
 
 export async function requestSignUp(email: string) {

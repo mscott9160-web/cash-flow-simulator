@@ -33,7 +33,7 @@ export default defineConfig({
       },
     },
     {
-      // A second API that requires email verification. email-verification.spec.ts sends its requests here.
+      // A second API set up like production. email-verification.spec.ts sends its requests here.
       command: `python -m uvicorn backend.api:app --host 127.0.0.1 --port ${Number(backendPort) + 1}`,
       url: `http://127.0.0.1:${Number(backendPort) + 1}/ready`,
       reuseExistingServer: false,
@@ -44,6 +44,10 @@ export default defineConfig({
         WEB_URL: `http://127.0.0.1:${frontendPort}`,
         EMAIL_OUTBOX: process.env.E2E_OUTBOX,
         VERIFY_EMAIL: "true",
+        SIGN_UP: "invited",
+        // One for each attempt, because an attempt can use up its address.
+        INVITED_EMAILS: "invited-0@example.com, invited-1@example.com, invited-2@example.com",
+        SAMPLE_DATA: "false",
       },
     },
     {
