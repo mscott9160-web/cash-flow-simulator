@@ -1,4 +1,5 @@
 # Runs the real app against a local API. Every name, address, and amount is made up.
+# On an iPhone, a tap on a page that is still scrolling only stops it, so wait before tapping.
 # Fixed dates keep the projection the same whenever this runs. June 1, 2026 is a Monday.
 appId: com.developerfromspace.cashflow
 env:
@@ -68,6 +69,7 @@ env:
 - scrollUntilVisible:
     element: Apply hypothetical
     direction: UP
+- waitForAnimationToEnd
 - tapOn: Apply hypothetical
 - extendedWaitUntil:
     visible: Jun 3 to Jun 10
@@ -77,6 +79,7 @@ env:
 - scrollUntilVisible:
     element: Undo
     direction: UP
+- waitForAnimationToEnd
 - tapOn: Undo
 - extendedWaitUntil:
     visible: Apply hypothetical
@@ -91,6 +94,7 @@ env:
     element:
       id: update-balance
     direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: update-balance
 - tapOn:
@@ -127,6 +131,7 @@ env:
 - scrollUntilVisible:
     element: Bills tab
     direction: UP
+- waitForAnimationToEnd
 - tapOn: Bills tab
 - extendedWaitUntil:
     visible: Card payment

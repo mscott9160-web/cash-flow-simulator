@@ -4,6 +4,7 @@ appId: com.developerfromspace.cashflow
     element: Add income or bill
     timeout: 60000
     speed: 80
+- waitForAnimationToEnd
 - tapOn: Add income or bill
 - extendedWaitUntil:
     visible: Add to your plan
