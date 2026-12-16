@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { safeToSpend as phoneApp } from "../../mobile/safeToSpend";
 import { safeToSpend as web } from "../../src/safeToSpend";
 
-// Add the phone's copy here, so the two can never give different answers.
-const copies = { web };
+const copies = { web, phoneApp };
 
 const TODAY = "2026-12-16";
 

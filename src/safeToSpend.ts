@@ -1,16 +1,13 @@
-// src/safeToSpend.ts and mobile/safeToSpend.ts are the same file. Change both together.
-
+// The web and phone apps each have a copy of this file. Keep the two the same.
 export type SafeToSpend = { amount: number; shortfall: number; lowDate: string; lastDate: string };
 
-/** Variable bills can add up to fractions of a cent, so this counts in millionths of a dollar. */
-function millionths(value: string | number) {
-  return Math.round(Number(value) * 1_000_000);
+/** Whole cents, rounded down. The small extra stops 1.15 * 100 = 114.99999999999999 from losing a cent. */
+function cents(value: string | number) {
+  const exact = Number(value) * 100;
+  return Math.floor(exact + Math.abs(exact) * 2 ** -51);
 }
 
-/**
- * The most that can be spent today while every day from today on still ends at or above the cushion.
- * Null means the projection has no days left.
- */
+/** What could be spent today with every day from today on still ending at or above the cushion. */
 export function safeToSpend(
   days: { date: string; closing_balance: string | number }[],
   today: string,
@@ -19,13 +16,12 @@ export function safeToSpend(
   const left = days.filter((day) => day.date >= today);
   if (!left.length) return null;
   const low = left.reduce((lowest, day) =>
-    millionths(day.closing_balance) < millionths(lowest.closing_balance) ? day : lowest,
+    Number(day.closing_balance) < Number(lowest.closing_balance) ? day : lowest,
   );
-  // Rounded down to whole cents, so it never promises more than there is.
-  const cents = Math.floor((millionths(low.closing_balance) - millionths(cushion)) / 10_000);
+  const room = cents(low.closing_balance) - cents(cushion);
   return {
-    amount: Math.max(0, cents) / 100,
-    shortfall: Math.max(0, -cents) / 100,
+    amount: Math.max(0, room) / 100,
+    shortfall: Math.max(0, -room) / 100,
     lowDate: low.date,
     lastDate: left[left.length - 1].date,
   };
