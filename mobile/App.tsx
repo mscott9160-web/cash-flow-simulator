@@ -709,7 +709,7 @@ function MobileSettings({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
-        <View style={accountActionStyles.settingsSheet}>
+        <Sheet>
           <View style={styles.sheetHeader}>
             <View>
               <Text style={styles.kicker}>ACCOUNT</Text>
@@ -758,7 +758,7 @@ function MobileSettings({
           >
             <Text style={itemStyles.actionText}>Sign out</Text>
           </Pressable>
-        </View>
+        </Sheet>
       </View>
     </Modal>
   );
@@ -1675,12 +1675,6 @@ const accountActionStyles = StyleSheet.create({
     marginTop: 10,
   },
   retryText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
-  settingsSheet: {
-    backgroundColor: color.paper,
-    padding: 24,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-  },
   settingsAction: {
     minHeight: 64,
     flexDirection: "row",
