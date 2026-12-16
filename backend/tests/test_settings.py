@@ -1,3 +1,5 @@
+import secrets
+
 import pytest
 
 from backend.settings import Settings
@@ -39,7 +41,7 @@ def test_settings_reject_wildcard_cors_origin(monkeypatch):
 @pytest.mark.parametrize("environment", ["prodution", "live", "", "  "])
 def test_settings_reject_an_unknown_environment(monkeypatch, environment):
     monkeypatch.setenv("ENVIRONMENT", environment)
-    monkeypatch.setenv("AUTH_SECRET", "synthetic")
+    monkeypatch.setenv("AUTH_SECRET", secrets.token_hex(16))
 
     with pytest.raises(ValueError, match="ENVIRONMENT must be one of"):
         Settings.from_environment()
@@ -54,10 +56,11 @@ def test_settings_reject_real_email_when_the_environment_was_forgotten(monkeypat
         Settings.from_environment()
 
 
+@pytest.mark.parametrize("secret", ["", "x" * 31, "local-development-auth-secret-32-bytes", "replace-with-a-long-random-secret"])
 @pytest.mark.parametrize("environment", ["production", "staging", "aws-demo"])
-def test_settings_require_auth_secret_outside_development(monkeypatch, environment):
+def test_settings_require_a_private_auth_secret_outside_development(monkeypatch, environment, secret):
     monkeypatch.setenv("ENVIRONMENT", environment)
-    monkeypatch.delenv("AUTH_SECRET", raising=False)
+    monkeypatch.setenv("AUTH_SECRET", secret)
 
     with pytest.raises(ValueError, match="AUTH_SECRET"):
         Settings.from_environment()

@@ -2,10 +2,14 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from .models import Account, Bill, BillOccurrenceOverride, IncomeSource
-from .projection import project
+from .models import Account, Bill, BillOccurrenceOverride, Flexibility, IncomeSource
+from .projection import event_amount, index_overrides, posted_date, project
 from .recurrence import expand_recurrence
 from .scheduling import allowed_bill_dates
+
+
+# Both apps suggest one move at a time, so a longer list only costs time.
+MAX_MOVES = 10
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,30 @@ class OptimizationResult:
 
 def _metrics(series: list) -> tuple[Decimal, int]:
     return min(day.closing_balance for day in series), sum(day.closing_balance < 0 for day in series)
+
+
+class _Ranges:
+    """Scores moving one payment by recalculating only the days between its old and new dates."""
+
+    def __init__(self, closings: list[Decimal]):
+        self.closings = closings
+        size = len(closings)
+        nothing = Decimal("Infinity")
+        self.min_before, self.min_from = [nothing] * (size + 1), [nothing] * (size + 1)
+        self.negative_before = [0] * (size + 1)
+        for day in range(size):
+            self.min_before[day + 1] = min(self.min_before[day], closings[day])
+            self.negative_before[day + 1] = self.negative_before[day] + (closings[day] < 0)
+        for day in reversed(range(size)):
+            self.min_from[day] = min(self.min_from[day + 1], closings[day])
+
+    def after_move(self, old_day: int, new_day: int, amount: Decimal) -> tuple[Decimal, int]:
+        """Minimum balance and negative days. An old day past the end means the payment was not in the projection."""
+        first, last = min(old_day, new_day), max(old_day, new_day)
+        change = amount if new_day > old_day else -amount
+        changed = [balance + change for balance in self.closings[first:last]]
+        negative = self.negative_before[-1] - (self.negative_before[last] - self.negative_before[first])
+        return min(self.min_before[first], self.min_from[last], *changed), negative + sum(balance < 0 for balance in changed)
 
 
 def _replace_override(
@@ -81,40 +109,43 @@ def optimize_schedule(
     current_overrides = overrides
     moves: list[BillMove] = []
     current_min, current_negative = before_min, before_negative
+    closings = [day.closing_balance for day in baseline]
     end = account.as_of + timedelta(days=horizon_days - 1)
+    movable = [
+        (bill, occurrence, event_amount(bill.amount, bill.variance_pct), [day for day in allowed_bill_dates(bill, occurrence) if account.as_of <= day <= end])
+        for bill in bills
+        if bill.flexibility != Flexibility.FIXED
+        for occurrence in expand_recurrence(bill.recurrence, account.as_of, end)
+    ]
 
-    while current_negative:
-        best: tuple[tuple[Decimal, int], BillMove, tuple[BillOccurrenceOverride, ...]] | None = None
-        for bill in bills:
-            for occurrence in expand_recurrence(bill.recurrence, account.as_of, end):
-                current_date = occurrence
-                for override in current_overrides:
-                    if (
-                        override.bill_name == bill.name
-                        and override.occurrence_date == occurrence
-                        and (override.bill_id is None or override.bill_id == bill.item_id)
-                    ):
-                        current_date = override.new_date
-                        break
-                for candidate_date in allowed_bill_dates(bill, occurrence):
-                    if candidate_date == current_date or not account.as_of <= candidate_date <= end:
-                        continue
-                    trial_overrides = _replace_override(current_overrides, bill.name, occurrence, candidate_date, bill.item_id)
-                    trial_series = project(account, incomes, bills, horizon_days, trial_overrides)
-                    trial_min, trial_negative = _metrics(trial_series)
-                    trial_score = (trial_min, -trial_negative)
-                    current_score = (current_min, -current_negative)
-                    if trial_score <= current_score:
-                        continue
-                    move = BillMove(bill.name, occurrence, candidate_date)
-                    if best is None or trial_score > best[0]:
-                        best = (trial_score, move, trial_overrides)
+    while current_negative and len(moves) < MAX_MOVES:
+        best: tuple[tuple[Decimal, int], BillMove, int | None] | None = None
+        override_index = index_overrides(current_overrides)
+        ranges = _Ranges(closings)
+        for bill, occurrence, amount, candidates in movable:
+            current_date = posted_date(bill, occurrence, override_index)
+            for candidate_date in candidates:
+                if candidate_date == current_date:
+                    continue
+                trial_min, trial_negative = ranges.after_move(
+                    (current_date - account.as_of).days if account.as_of <= current_date <= end else horizon_days,
+                    (candidate_date - account.as_of).days,
+                    amount,
+                )
+                trial_score = (trial_min, -trial_negative)
+                if trial_score <= (current_min, -current_negative):
+                    continue
+                if best is None or trial_score > best[0]:
+                    best = (trial_score, BillMove(bill.name, occurrence, candidate_date), bill.item_id)
 
         if best is None:
             break
-        _, move, current_overrides = best
+        _, move, bill_id = best
         moves.append(move)
-        current_min, current_negative = _metrics(project(account, incomes, bills, horizon_days, current_overrides))
+        current_overrides = _replace_override(current_overrides, move.bill_name, move.original_date, move.new_date, bill_id)
+        series = project(account, incomes, bills, horizon_days, current_overrides)
+        closings = [day.closing_balance for day in series]
+        current_min, current_negative = _metrics(series)
 
     move_tuple = tuple(moves)
     return OptimizationResult(

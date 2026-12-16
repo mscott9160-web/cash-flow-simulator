@@ -53,7 +53,7 @@ Development can start before Step 1 by using a local test inbox. Sending real em
 
 ### Step 3: Production environment
 
-1. Create a separate Render API, website, and database with their own secrets. Set `VERIFY_EMAIL=true`. Set `ENVIRONMENT=production`, so the API refuses to start without its own sign-in secret. A misspelled value also stops it from starting.
+1. Create a separate Render API, website, and database with their own secrets. Set `VERIFY_EMAIL=true`. Set `ENVIRONMENT=production`, so the API refuses to start without its own sign-in secret. A misspelled value also stops it from starting, as do a short or published `AUTH_SECRET`, a missing `DATABASE_URL`, a missing `CLIENT_IP_HEADER`, or `VERIFY_EMAIL` left off. Also set `SIGN_UP=invited` and `SAMPLE_DATA=false` explicitly, so the site stays closed even if `ENVIRONMENT` is copied from staging. After every production release, check that `/api/v1/auth/options` returns `"invite_only":true` and `"sample_data":false`.
 2. Put the invited addresses in `INVITED_EMAILS`. `ENVIRONMENT=production` already limits sign-up to that list and turns off the sample-data demo, which stays on staging. This lasts until Step 5.
 3. Put the website and API on the domain.
 4. Deploy to production only after staging passes, with a written rollback.

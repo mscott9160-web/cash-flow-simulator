@@ -192,6 +192,19 @@ class ScenarioStore:
         result = connection.execute(text("INSERT INTO accounts (user_id, starting_balance, as_of) VALUES (:user_id, :starting_balance, :as_of) RETURNING id"), {"user_id": user_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat()})
         return int(result.scalar_one())
 
+    def _count(self, query: str, value: int) -> int:
+        with self._connect() as connection:
+            return int(connection.execute(text(query), {"value": value}).scalar_one())
+
+    def count_accounts(self, user_id: int) -> int:
+        return self._count("SELECT COUNT(*) FROM accounts WHERE user_id = :value", user_id)
+
+    def count_items(self, account_id: int) -> int:
+        return self._count("SELECT COUNT(*) FROM items WHERE account_id = :value", account_id)
+
+    def count_overrides(self, account_id: int) -> int:
+        return self._count("SELECT COUNT(*) FROM overrides WHERE account_id = :value", account_id)
+
     def get_account(self, account_id: int, user_id: int | None = None) -> Account | None:
         query = "SELECT starting_balance, as_of FROM accounts WHERE id = :account_id"
         params = {"account_id": account_id}

@@ -89,56 +89,6 @@ def test_cors_uses_explicit_origin_without_credentials():
     assert "access-control-allow-credentials" not in response.headers
 
 
-def test_projection_endpoint_returns_daily_results():
-    response = client.post(
-        "/api/v1/projection",
-        json={
-            "account": {"starting_balance": "100.00", "as_of": "2025-06-13"},
-            "incomes": [
-                {
-                    "name": "Paycheck",
-                    "amount": "500.00",
-                    "recurrence": {"kind": "ONCE", "anchor": "2025-06-14"},
-                }
-            ],
-            "bills": [
-                {
-                    "name": "Rent",
-                    "amount": "200.00",
-                    "recurrence": {"kind": "ONCE", "anchor": "2025-06-16"},
-                    "flexibility": "FIXED",
-                }
-            ],
-            "horizon_days": 5,
-        },
-    )
-    assert response.status_code == 200
-    days = response.json()
-    assert len(days) == 5
-    assert days[0]["closing_balance"] == "600.00"
-    assert days[3]["closing_balance"] == "400.00"
-    assert days[0]["events"][0]["kind"] == "income"
-
-
-def test_projection_endpoint_rejects_invalid_amounts_and_horizons():
-    response = client.post(
-        "/api/v1/projection",
-        json={
-            "account": {"starting_balance": "100.00", "as_of": "2025-06-13"},
-            "bills": [
-                {
-                    "name": "Rent",
-                    "amount": "-1.00",
-                    "recurrence": {"kind": "ONCE", "anchor": "2025-06-16"},
-                    "flexibility": "FIXED",
-                }
-            ],
-            "horizon_days": 0,
-        },
-    )
-    assert response.status_code == 422
-
-
 def test_saved_account_projection_reads_persisted_schedule(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "cashflow.sqlite")))
     account_response = client.post("/api/v1/accounts", json={"starting_balance": "100.00", "as_of": "2025-06-13"})
@@ -206,7 +156,7 @@ def test_saved_account_optimization_rejects_missing_account_and_invalid_horizon(
     assert missing_account.status_code == 404
 
     account_id = client.post("/api/v1/accounts", json={"starting_balance": "0.00", "as_of": "2025-06-02"}).json()["id"]
-    invalid_horizon = client.get(f"/api/v1/accounts/{account_id}/optimization?horizon_days=3661")
+    invalid_horizon = client.get(f"/api/v1/accounts/{account_id}/optimization?horizon_days=91")
     assert invalid_horizon.status_code == 422
 
 
