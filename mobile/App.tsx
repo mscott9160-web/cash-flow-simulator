@@ -719,6 +719,7 @@ function MobileSettings({
           <Text style={styles.intro}>Manage your saved cash-flow plan and account data.</Text>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Export account data"
             onPress={onExport}
             style={accountActionStyles.settingsAction}
           >
@@ -794,7 +795,7 @@ function ProjectionTab({
   return (
     <>
       <View style={styles.balanceCard}>
-        <Text style={styles.cardLabel}>CURRENT BALANCE</Text>
+        <Text style={[styles.cardLabel, { color: "#FFF" }]}>CURRENT BALANCE</Text>
         <Text style={styles.balance}>{money(summary.current)}</Text>
         <Text style={styles.cardHint}>
           {planStart ? `As of ${dateLabel(planStart)}` : "Starting point for this projection"}
@@ -868,8 +869,12 @@ function ProjectionTab({
         <DayRow day={day} key={day.date} onPress={(day) => setSelectedNegative(day)} />
       ))}
       {upcoming.length > 5 && (
-        <Pressable accessibilityRole="button" onPress={() => setShowAll(!showAll)}>
-          <Text style={styles.actionText}>{showAll ? "Show fewer days" : "View all days"}</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShowAll(!showAll)}
+          style={styles.showAll}
+        >
+          <Text style={itemStyles.actionText}>{showAll ? "Show fewer days" : "View all days"}</Text>
         </Pressable>
       )}
       {!upcoming.length && <Text style={styles.empty}>Add an income or bill to see it here.</Text>}
@@ -1542,6 +1547,7 @@ function Action({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title} // Without it, screen readers also read the arrow.
       onPress={onPress}
       disabled={disabled}
       style={[styles.action, disabled && styles.disabled]}
@@ -1796,6 +1802,7 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   actionText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
+  showAll: { minHeight: 44, justifyContent: "center" },
   disabled: { opacity: 0.55 },
   error: {
     color: color.red,

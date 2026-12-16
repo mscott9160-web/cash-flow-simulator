@@ -124,7 +124,10 @@ env:
     timeout: 20000
 
 # Items can be paused and resumed.
-- tapOn: Bills
+- scrollUntilVisible:
+    element: Bills tab
+    direction: UP
+- tapOn: Bills tab
 - extendedWaitUntil:
     visible: Card payment
     timeout: 20000
