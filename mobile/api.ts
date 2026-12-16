@@ -88,7 +88,12 @@ async function request(path: string, init: RequestInit = {}, token?: string) {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  let response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  // Calculations wait in a short queue, which can be full for a moment.
+  for (let retry = 1; response.status === 503 && !init.method && retry <= 3; retry += 1) {
+    await new Promise((resolve) => setTimeout(resolve, retry * 500 + Math.random() * 500));
+    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  }
   if (response.status === 401 && token && (await isActiveSession(token))) sessionEnded?.();
   if (!response.ok) {
     let message = "Something went wrong";
@@ -158,6 +163,19 @@ export async function createAccount(token: string, startingBalance: string, asOf
   const account = (await response.json()) as { id: number };
   if (await isActiveSession(token)) await SecureStore.setItemAsync(ACCOUNT_KEY, String(account.id));
   return account.id;
+}
+
+export async function updateAccount(
+  token: string,
+  accountId: number,
+  startingBalance: string,
+  asOf: string,
+) {
+  await request(
+    `/api/v1/accounts/${accountId}`,
+    { method: "PUT", body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf }) },
+    token,
+  );
 }
 
 export async function getProjection(token: string, accountId: number, horizonDays = 90) {

@@ -192,6 +192,14 @@ class ScenarioStore:
         result = connection.execute(text("INSERT INTO accounts (user_id, starting_balance, as_of) VALUES (:user_id, :starting_balance, :as_of) RETURNING id"), {"user_id": user_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat()})
         return int(result.scalar_one())
 
+    def update_account(self, account_id: int, user_id: int, account: Account) -> bool:
+        with self._connect() as connection:
+            result = connection.execute(
+                text("UPDATE accounts SET starting_balance = :starting_balance, as_of = :as_of WHERE id = :account_id AND user_id = :user_id"),
+                {"starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat(), "account_id": account_id, "user_id": user_id},
+            )
+            return result.rowcount == 1
+
     def _count(self, query: str, value: int) -> int:
         with self._connect() as connection:
             return int(connection.execute(text(query), {"value": value}).scalar_one())

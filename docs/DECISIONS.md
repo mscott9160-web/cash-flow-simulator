@@ -88,6 +88,18 @@ Owner decision, 2026-12-15:
 - Password reset, email verification, and App Store and Google Play releases are added to the approved scope. The rest of the product scope stays frozen.
 - Real financial data stays blocked until the real-data gate in the [production plan](PRODUCTION-PLAN.md) is passed. The gate covers the website and iPhone app. Android follows after testing on a real phone, so Android testing and store listings no longer block real data on the other two.
 
+## Approved Product Additions
+
+Owner decision, 2026-12-16. Build these before the production launch, in this order. The rest of the product scope stays frozen.
+
+1. **Update my balance:** enter a new balance and date. The projection starts again from there, and incomes, bills, and moved dates stay.
+2. **Automated iPhone and Android tests** that run the real app in a simulator and an emulator.
+3. **Safe to spend:** what can be spent today without going below a cushion later. The person chooses the cushion.
+4. **Themes:** Light, Dark, match the device, and a few color themes.
+5. **What if I buy this?** Try a purchase before making it.
+
+A balance is entered as it was before that day's bills and income, because the projection counts everything dated on the balance date.
+
 ## Open Infrastructure Inputs
 
 These require owner credentials or account decisions before implementation:

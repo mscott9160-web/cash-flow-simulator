@@ -485,6 +485,14 @@ def create_account(request: AccountRequest, user_id: int = Depends(current_user_
     return {"id": account_id}
 
 
+@app.put("/api/v1/accounts/{account_id}")
+def update_account(account_id: Id, request: AccountRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+    """Starts the projection again from a new balance and date. Incomes, bills, and moved bills stay."""
+    if not store.update_account(account_id, user_id, Account(request.starting_balance, request.as_of)):
+        raise HTTPException(status_code=404, detail="Account not found")
+    return {"id": account_id}
+
+
 @app.post("/api/v1/accounts/{account_id}/incomes")
 def create_income(account_id: Id, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:

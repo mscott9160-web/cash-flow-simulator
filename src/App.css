@@ -182,6 +182,26 @@ h2 {
 .balance-card .positive {
   color: #f4f0e7;
 }
+.balance-card .balance-date {
+  color: #f4f0e7;
+  font: 12px var(--sans);
+  margin: 8px 0 10px;
+}
+.balance-button {
+  position: relative;
+  z-index: 1;
+  padding: 8px 12px;
+  border: 1px solid #f4f0e7;
+  border-radius: 4px;
+  background: transparent;
+  color: #f4f0e7;
+  font: 700 11px var(--sans);
+  cursor: pointer;
+}
+.form-error {
+  color: var(--red);
+  font: 12px var(--sans);
+}
 .card-label {
   color: var(--muted);
   font: 700 10px var(--sans);
@@ -712,6 +732,9 @@ footer {
 }
 .item-form {
   width: min(440px, 100%);
+  /* Keeps the save button reachable on short screens. */
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 15px;

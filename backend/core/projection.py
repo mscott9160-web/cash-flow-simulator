@@ -10,6 +10,10 @@ def event_amount(value: Decimal, variance_pct: Decimal) -> Decimal:
     return value * (Decimal("1") + variance_pct / Decimal("100"))
 
 
+# How far a payment can post from its own date: a bill can move within its month. Looking this far past
+# both ends keeps, for example, a bill due before the balance date that was moved to after it.
+MAX_SHIFT = timedelta(days=31)
+
 OverrideIndex = dict[tuple[str, date], list[BillOccurrenceOverride]]
 
 
@@ -43,12 +47,12 @@ def project(
     events: dict[date, list[Event]] = {}
     override_index = index_overrides(overrides)
     for income in incomes:
-        for source_date in expand_recurrence(income.recurrence, account.as_of, end):
+        for source_date in expand_recurrence(income.recurrence, account.as_of, end + MAX_SHIFT):
             posted = shift_business_day(source_date, -1)
             if account.as_of <= posted <= end:
                 events.setdefault(posted, []).append(Event(income.name, event_amount(income.amount, income.variance_pct), source_date, posted, EventKind.INCOME))
     for bill in bills:
-        for source_date in expand_recurrence(bill.recurrence, account.as_of, end):
+        for source_date in expand_recurrence(bill.recurrence, account.as_of - MAX_SHIFT, end + MAX_SHIFT):
             posted = posted_date(bill, source_date, override_index)
             if account.as_of <= posted <= end:
                 events.setdefault(posted, []).append(Event(bill.name, -event_amount(bill.amount, bill.variance_pct), source_date, posted, EventKind.BILL))
