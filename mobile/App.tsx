@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import ReactNative from "react-native";
 // React Native 0.86.3's strict export map omits these runtime barrel exports.
 const {
@@ -133,8 +133,15 @@ const today = () => {
     .map((part) => String(part).padStart(2, "0"))
     .join("-");
 };
-/** Accepts an amount as people type it, such as $1,200.50. */
-const plainAmount = (value: string) => value.replace(/[$,\s]/g, "");
+/** Accepts an amount as people type it, such as $1,200.50. Anything unclear, such as 1200,50, is left for the server to refuse. */
+const plainAmount = (value: string) => {
+  const typed = value.replace(/[$\s]/g, "").replace(/[−–]/g, "-");
+  return /^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(typed) ? typed.replaceAll(",", "") : typed;
+};
+function balanceDateProblem(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Enter the date as YYYY-MM-DD.";
+  return value > today() ? "The balance date cannot be in the future." : "";
+}
 const money = (value: string) =>
   `${Number(value) < 0 ? "-" : ""}$${Math.abs(Number(value)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dateLabel = (value: string) =>
@@ -163,8 +170,12 @@ export default function App() {
   useEffect(() => {
     if (session?.accountId) refresh(session.token, session.accountId);
   }, [session?.token, session?.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A slow refresh must not replace the result of a later one.
+  const latestRefresh = useRef(0);
   async function refresh(token = session?.token, accountId = session?.accountId) {
     if (!token || !accountId) return;
+    const turn = ++latestRefresh.current;
+    const isCurrent = async () => (await isActiveSession(token)) && turn === latestRefresh.current;
     setLoading(true);
     setError("");
     try {
@@ -176,17 +187,17 @@ export default function App() {
           getIncomes(token, accountId),
           getBills(token, accountId),
         ]);
-      if (!(await isActiveSession(token))) return;
+      if (!(await isCurrent())) return;
       setProjection(nextProjection);
       setOptimization(nextOptimization);
       setOverrides(nextOverrides);
       setIncomes(nextIncomes);
       setBills(nextBills);
     } catch (caught) {
-      if (!(await isActiveSession(token))) return;
+      if (!(await isCurrent())) return;
       setError(caught instanceof Error ? caught.message : "Could not load your plan");
     } finally {
-      setLoading(false);
+      if (turn === latestRefresh.current) setLoading(false);
     }
   }
   function logout() {
@@ -373,10 +384,13 @@ function AccountSetup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit() {
+    const date = asOf.trim();
+    const problem = balanceDateProblem(date);
+    setError(problem);
+    if (problem) return;
     setBusy(true);
-    setError("");
     try {
-      onCreated(await createAccount(token, plainAmount(balance), asOf));
+      onCreated(await createAccount(token, plainAmount(balance), date));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create account");
     } finally {
@@ -455,14 +469,13 @@ function BalanceModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit() {
-    if (asOf > today()) {
-      setError("The balance date cannot be in the future.");
-      return;
-    }
+    const date = asOf.trim();
+    const problem = balanceDateProblem(date);
+    setError(problem);
+    if (problem) return;
     setBusy(true);
-    setError("");
     try {
-      await updateAccount(token, accountId, plainAmount(balance), asOf);
+      await updateAccount(token, accountId, plainAmount(balance), date);
       onSaved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not update your balance.");

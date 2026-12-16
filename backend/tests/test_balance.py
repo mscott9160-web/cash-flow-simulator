@@ -46,6 +46,38 @@ def test_a_new_balance_restarts_the_projection_and_keeps_the_plan(owner, plan):
     assert len(exported["bills"]) == len(exported["overrides"]) == 1
 
 
+def test_a_recommendation_can_replace_an_earlier_move(owner):
+    """The best move can be for a bill that was already moved."""
+    account_id = web.post("/api/v1/accounts", headers=owner, json={"starting_balance": "35", "as_of": "2025-05-28"}).json()["id"]
+    plan = f"/api/v1/accounts/{account_id}"
+    web.post(f"{plan}/incomes", headers=owner, json={"name": "Pay", "amount": "280", "recurrence": {"kind": "BIWEEKLY", "anchor": "2025-05-30"}})
+    ids = {}
+    for name, amount, kind, anchor in (("A", "240", "MONTHLY", "2025-06-02"), ("B", "183", "BIWEEKLY", "2025-06-07"), ("C", "137", "ONCE", "2025-05-19")):
+        bill = {"name": name, "amount": amount, "recurrence": {"kind": kind, "anchor": anchor}, "flexibility": "FLEXIBLE"}
+        ids[name] = web.post(f"{plan}/bills", headers=owner, json=bill).json()["id"]
+
+    def move(name, occurrence, new):
+        return web.post(f"{plan}/overrides", headers=owner, json={"item_id": ids[name], "occurrence_date": occurrence, "new_date": new})
+
+    for occurrence, new in (("2025-06-02", "2025-06-27"), ("2025-07-02", "2025-07-25"), ("2025-08-02", "2025-08-08")):
+        move("A", occurrence, new)
+    best = web.get(f"{plan}/optimization", headers=owner).json()["moves"][0]
+    moved = web.get(f"{plan}/overrides", headers=owner).json()
+    assert (best["bill_name"], best["original_date"]) in [(item["bill_name"], item["occurrence_date"]) for item in moved]
+    assert move(best["bill_name"], best["original_date"], best["new_date"]).status_code == 200
+    after = web.get(f"{plan}/overrides", headers=owner).json()
+    assert len(after) == len(moved) and best["new_date"] in [item["new_date"] for item in after]
+
+
+def test_a_bill_moves_at_most_31_days(owner, plan):
+    bill = {"name": "Rent", "amount": "50", "recurrence": {"kind": "ONCE", "anchor": "2025-07-01"}, "flexibility": "FLEXIBLE"}
+    move = {"item_id": web.post(f"{plan}/bills", headers=owner, json=bill).json()["id"], "occurrence_date": "2025-07-01"}
+    assert web.post(f"{plan}/overrides", headers=owner, json={**move, "new_date": "2025-08-02"}).status_code == 422
+    assert web.post(f"{plan}/overrides", headers=owner, json={**move, "new_date": "2025-08-01"}).status_code == 200
+    web.put(plan, headers=owner, json={**BALANCE, "as_of": "2025-08-01"})
+    assert web.get(f"{plan}/projection", headers=owner).json()[0]["events"][0]["source_date"] == "2025-07-01"
+
+
 def test_only_the_owner_can_change_a_balance(owner, plan):
     stranger = _sign_in("stranger@example.com")
     assert web.put(plan, json=BALANCE).status_code == 401

@@ -730,6 +730,16 @@ footer {
   padding: 20px;
   background: #20251f55;
 }
+dialog.modal-backdrop {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+}
+dialog.modal-backdrop::backdrop {
+  background: none;
+}
 .item-form {
   width: min(440px, 100%);
   /* Keeps the save button reachable on short screens. */

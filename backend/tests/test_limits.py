@@ -163,9 +163,11 @@ def test_a_failed_calculation_does_not_block_the_queue():
 def test_the_queue_has_a_total_limit(monkeypatch):
     queue = api.CalculationQueue()
     monkeypatch.setattr(queue, "MAX_WAITING", 1)
+    started = perf_counter()
     with queue.turn("one"):
         with pytest.raises(api.HTTPException), queue.turn("two"):
             pass
+    assert perf_counter() - started < 5  # Refused at once, not after waiting for a turn.
 
 
 @pytest.mark.parametrize("kind", ["projection", "optimization"])

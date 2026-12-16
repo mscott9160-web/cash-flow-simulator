@@ -46,6 +46,31 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(card).toContainText("$500");
 
+  // The keyboard stays inside the form, and Escape closes it and returns to the button.
+  const open = card.getByRole("button", { name: "Update balance" });
+  await open.press("Enter");
+  await expect(dialog.getByLabel("Current balance")).toBeFocused();
+  for (let press = 0; press < 12; press += 1) {
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(
+        () =>
+          document.activeElement === document.body || !!document.activeElement?.closest("dialog"),
+      ),
+    ).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+
+  // A refused balance is explained in the form only.
+  await open.click();
+  await dialog.getByLabel("Current balance").fill("999999999999999");
+  await dialog.getByRole("button", { name: "Save balance" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Starting balance");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".error-notice")).toHaveCount(0);
+
   await card.getByRole("button", { name: "Update balance" }).click();
   await expect(dialog.getByLabel("Current balance")).toHaveValue("");
   await expect(dialog.getByLabel("Balance date")).toHaveValue(await localDate(page, 0));

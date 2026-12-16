@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   addBill,
@@ -607,34 +607,51 @@ const BALANCE_HINT =
   "Use your balance from before that day's bills and income. The projection still counts them.";
 
 function BalanceForm({
-  loading,
-  error,
   onSave,
   onClose,
 }: {
-  loading: boolean;
-  error: string;
-  onSave: (balance: string, date: string) => void;
+  onSave: (balance: string, date: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [balance, setBalance] = useState("");
   const [date, setDate] = useState(() => relativeDate(0));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const balanceInput = useRef<HTMLInputElement>(null);
+
+  // The browser keeps the keyboard inside an open dialog, and returns it to the button afterwards.
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    balanceInput.current?.focus();
+    return () => element?.close();
+  }, []);
+
+  async function handleSave(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(balance, date);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not update your balance.");
+      setSaving(false);
+    }
+  }
+
   return (
-    <div
+    <dialog
+      ref={dialog}
       className="modal-backdrop"
-      role="presentation"
+      aria-labelledby="balance-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <form
-        className="item-form"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="balance-title"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSave(balance, date);
-        }}
-      >
+      <form className="item-form" onSubmit={handleSave}>
         <div className="panel-heading">
           <div>
             <p className="eyebrow">Keep your projection current</p>
@@ -648,7 +665,7 @@ function BalanceForm({
           Current balance
           <input
             required
-            autoFocus
+            ref={balanceInput}
             type="number"
             step="0.01"
             value={balance}
@@ -674,11 +691,11 @@ function BalanceForm({
             {error}
           </p>
         )}
-        <button className="primary-button form-submit" disabled={loading}>
-          {loading ? "Saving…" : "Save balance"}
+        <button className="primary-button form-submit" disabled={saving}>
+          {saving ? "Saving…" : "Save balance"}
         </button>
       </form>
-    </div>
+    </dialog>
   );
 }
 
@@ -922,19 +939,14 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
 
   async function handleUpdateBalance(balance: string, date: string) {
     if (!accountId) return;
-    setLoading(true);
+    await updateAccount(accountId, balance, date); // The form shows a failure here.
+    setShowBalance(false);
+    setNotice("Balance updated");
     setError("");
     try {
-      await updateAccount(accountId, balance, date);
-      setShowBalance(false);
-      setNotice("Balance updated");
       await refreshAccount(accountId);
-    } catch (balanceError) {
-      setError(
-        balanceError instanceof Error ? balanceError.message : "Could not update your balance.",
-      );
-    } finally {
-      setLoading(false);
+    } catch {
+      setError("Your balance was saved, but the new projection could not be loaded.");
     }
   }
 
@@ -1181,14 +1193,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                           As of {shortDate(planStart)}
                           {planStart < relativeDate(0) && ". Update it to keep this accurate."}
                         </p>
-                        <button
-                          className="balance-button"
-                          onClick={() => {
-                            setError("");
-                            setShowBalance(true);
-                          }}
-                          disabled={loading}
-                        >
+                        <button className="balance-button" onClick={() => setShowBalance(true)}>
                           Update balance
                         </button>
                       </>
@@ -1529,12 +1534,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         )}
       </section>
       {showBalance && (
-        <BalanceForm
-          loading={loading}
-          error={error}
-          onSave={handleUpdateBalance}
-          onClose={() => setShowBalance(false)}
-        />
+        <BalanceForm onSave={handleUpdateBalance} onClose={() => setShowBalance(false)} />
       )}
       {deletingItem && (
         <div
