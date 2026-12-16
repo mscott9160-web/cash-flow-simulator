@@ -1,6 +1,11 @@
+import gzip
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import datetime, timezone
 from itertools import count
+from pathlib import Path
+from threading import Barrier
 from time import monotonic
 
 import pytest
@@ -8,7 +13,6 @@ from fastapi.testclient import TestClient
 
 import backend.api as api
 import backend.auth as auth
-from backend.settings import Settings
 from backend.storage import ScenarioStore
 
 
@@ -103,8 +107,53 @@ def test_the_sign_in_limit_expires(strangers, later):
     assert _login(PASSWORD, AWAY).status_code == 200
 
 
-def test_one_network_cannot_use_up_an_address():
-    assert Settings.auth_rate_limit_max_attempts * 3600 / Settings.auth_rate_limit_window_seconds < REAL_LIMIT
+def test_one_home_cannot_use_up_an_address(monkeypatch):
+    assert api.SIGN_INS_PER_ADDRESS_PER_HOME < REAL_LIMIT
+    monkeypatch.setattr(api, "SIGN_INS_PER_ADDRESS_PER_HOME", 2)
+    _post("register", HOME, email=EMAIL, password=PASSWORD)
+    for email in (EMAIL, UNKNOWN):  # Every request comes from another /64 in the same /56.
+        statuses = [_login("wrong password", f"2001:db8:0:{number:x}::1", email).status_code for number in range(5)]
+        assert statuses == [401, 401, 429, 429, 429]
+    assert _login(PASSWORD, "2001:db8:0:100::1").status_code == 200  # The next /56.
+
+
+def test_a_successful_sign_in_does_not_use_up_the_limit(strangers):
+    _post("register", HOME, email=EMAIL, password=PASSWORD)
+    for _ in range(5):
+        assert _login(PASSWORD, HOME).status_code == 200
+    # Exactly what a stranger sees when the owner has not signed in.
+    assert [_login("wrong password", next(strangers)).status_code for _ in range(4)] == [401, 401, 401, 429]
+    assert _login(PASSWORD, HOME).status_code == 200  # Past the limit nothing was counted, so nothing is taken back.
+    assert _login("wrong password", next(strangers)).status_code == 429
+
+
+def test_simultaneous_guesses_cannot_slip_past_the_limit(strangers, monkeypatch):
+    _post("register", HOME, email=EMAIL, password=PASSWORD)
+    together, check = Barrier(6, timeout=20), auth.bcrypt.checkpw
+    monkeypatch.setattr(auth.bcrypt, "checkpw", lambda *details: together.wait() >= 0 and check(*details))
+    with ThreadPoolExecutor(6) as pool:
+        statuses = [answer.status_code for answer in pool.map(lambda network: _login("wrong password", network), [next(strangers) for _ in range(6)])]
+    assert sorted(statuses) == [401] * 3 + [429] * 3
+
+
+def test_a_reset_forgets_earlier_familiar_networks(outbox, strangers):
+    _post("register", HOME, email=EMAIL, password=PASSWORD)
+    _post("password-reset", AWAY, email=EMAIL)
+    token = _sent(outbox)[0]["text"].split("#reset=")[1].split()[0]
+    assert _post("password-reset/confirm", AWAY, token=token, password=NEW).status_code == 204
+    while _login("wrong password", next(strangers)).status_code != 429:
+        pass
+    assert [_login(NEW, network).status_code for network in (HOME, AWAY)] == [429, 200]
+
+
+@pytest.mark.parametrize("whole_user", [True, False])
+def test_deleting_an_account_forgets_its_networks(whole_user):
+    headers = {"Authorization": f"Bearer {_post('register', HOME, email=EMAIL, password=PASSWORD).json()['access_token']}"}
+    user_id = api.store.get_user_by_email(EMAIL)["id"]
+    plan = web.post("/api/v1/accounts", json={"starting_balance": "1", "as_of": "2025-01-01"}, headers=headers).json()["id"]
+    assert auth.familiar_networks.knows(user_id, HOME)
+    assert web.delete("/api/v1/users/me" if whole_user else f"/api/v1/accounts/{plan}", headers=headers).status_code == 204
+    assert not auth.familiar_networks.knows(user_id, HOME)
 
 
 def test_familiar_networks_are_bounded_for_each_person_and_in_total(monkeypatch):
@@ -126,7 +175,7 @@ def test_a_refused_attempt_counts_against_nothing():
     assert limiter.allow("a", "email", 1, 60)
 
 
-@pytest.mark.parametrize("password", ["password", "Password1", "12345678", "QWERTY123"])
+@pytest.mark.parametrize("password", ["password", "Password1", "12345678", "QWERTY123", "  Password1 "])
 def test_common_passwords_are_refused_wherever_one_is_set(outbox, monkeypatch, password):
     refused = [_post("register", HOME, email=EMAIL, password=password)]
     _post("register", HOME, email=EMAIL, password=PASSWORD)
@@ -150,31 +199,135 @@ def test_an_existing_common_password_still_works():
     assert _login("password1", HOME).status_code == 200
 
 
+def test_outer_spaces_stay_part_of_a_saved_password():
+    padded = f" {PASSWORD} "
+    assert _post("register", HOME, email=EMAIL, password=padded).status_code == 200
+    assert [_login(password, HOME).status_code for password in (PASSWORD, padded)] == [401, 200]
+
+
+def test_the_list_has_no_repeats_and_comes_with_its_license():
+    folder = Path(auth.__file__).parent  # The Docker image copies all of it.
+    listed = gzip.decompress((folder / "common-passwords.txt.gz").read_bytes()).decode().splitlines()
+    assert len(listed) == len(set(listed)) > 8000
+    notice = (folder / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+    assert all(words in notice for words in ("Royce Williams", "Copyright (c) Django Software Foundation", "Redistributions in binary form", "POSSIBILITY OF SUCH DAMAGE"))
+
+
 def test_the_list_only_has_passwords_that_are_long_enough():
-    assert len(auth._COMMON_PASSWORDS) > 8000
     assert all(len(password) >= 8 and password == password.lower() for password in auth._COMMON_PASSWORDS)
 
 
-def test_an_address_gets_a_few_emails_a_day_and_the_answer_never_changes(outbox, strangers, later, monkeypatch):
+def test_an_address_gets_two_emails_of_each_kind_and_the_answer_never_changes(outbox, strangers, monkeypatch):
     _post("register", HOME, email=EMAIL, password=PASSWORD)
     _verify_email(monkeypatch)
-
-    def received():
-        return sum(message["to"] == [EMAIL] for message in _sent(outbox))
-
-    answers = []
-    for hour in range(4):
-        later(hour * 3601)
-        for path in ("password-reset", "sign-up"):
-            answers += [_answer(_post(path, next(strangers), email=email)) for email in [EMAIL] * 4 + [UNKNOWN]]
+    answers = [
+        _answer(_post(path, next(strangers), email=email))
+        for path in ("password-reset", "sign-up") for email in [EMAIL] * 4 + [UNKNOWN]
+    ]
     assert all(answer == (202, {"status": "accepted"}, None, None) for answer in answers)
-    assert received() == 2 * api.EMAILS_PER_ADDRESS_PER_DAY
-    # Strangers have used up the resets, but the owner can still ask from home.
+    subjects = [message["subject"] for message in _sent(outbox) if message["to"] == [EMAIL]]
+    assert len(subjects) == 4 and len(set(subjects)) == 2
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Moves every clock together: the limits, new links, and the check for expired links."""
+    moved = [0.0]
+    start = datetime.now(timezone.utc).replace(microsecond=999_999)  # Links drop the fraction, so this is the worst case.
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(start.timestamp() + moved[0], tz)
+
+    monkeypatch.setattr(auth, "monotonic", lambda: moved[0])
+    monkeypatch.setattr(auth, "datetime", Clock)
+    monkeypatch.setattr("jwt.api_jwt.datetime", Clock)
+    return moved
+
+
+@pytest.mark.parametrize(("send", "read", "marker"), [
+    ("_send_password_reset", auth.read_reset_token, "#reset="),
+    ("_send_sign_up", auth.read_sign_up_token, "#signup="),
+])
+@pytest.mark.parametrize("pause", [97, 3 * 3600, auth.EMAIL_LINK_HOURS * 3600])
+def test_a_working_link_always_exists_during_a_sustained_attack(monkeypatch, clock, send, read, marker, pause):
+    links = []
+    monkeypatch.setattr(api, "send_email", lambda settings, to, subject, body: links.append(body.split(marker)[1].split()[0]))
+    if marker == "#reset=":
+        api.store.create_user(EMAIL, "unused")
+    while clock[0] < 30 * 3600:
+        before = links[-1:]
+        getattr(api, send)(EMAIL)
+        # Links already there must also outlast the delivery of a new one.
+        assert all(read(link, api.settings.auth_secret) for link in before)
+        clock[0] += 60
+        assert any(read(link, api.settings.auth_secret) for link in links[-2:])
+        clock[0] += pause - 60
+    assert len(links) <= 2 * (30 / auth.EMAIL_LINK_HOURS + 1)
+
+
+def test_the_limit_never_outlasts_the_link(clock, outbox):
+    api.store.create_user(EMAIL, "unused")
+    for _ in range(3):
+        api._send_password_reset(EMAIL)
+    oldest = _sent(outbox)[0]["text"].split("#reset=")[1].split()[0]
+    window = auth.EMAIL_LINK_HOURS * 3600
+    clock[0] = window - 1
+    api._send_password_reset(EMAIL)
+    assert len(_sent(outbox)) == 2  # Still held back.
+    clock[0] = window
+    api._send_password_reset(EMAIL)
+    assert len(_sent(outbox)) == 3
+    clock[0] = window + 240  # The new email can take minutes to arrive, and the oldest link still works.
+    assert auth.read_reset_token(oldest, api.settings.auth_secret)
+    clock[0] = window + 301
+    assert auth.read_reset_token(oldest, api.settings.auth_secret) is None
+
+
+def test_emails_say_how_long_their_links_last(outbox, monkeypatch):
+    _post("register", HOME, email=EMAIL, password=PASSWORD)
+    _verify_email(monkeypatch)
     _post("password-reset", HOME, email=EMAIL)
-    assert received() == 2 * api.EMAILS_PER_ADDRESS_PER_DAY + 1
-    later(4 * 3601 + api.DAY)
-    _post("password-reset", next(strangers), email=EMAIL)
-    assert received() == 2 * api.EMAILS_PER_ADDRESS_PER_DAY + 2
+    _post("sign-up", HOME, email=UNKNOWN)
+    assert all("within 6 hours" in message["text"] for message in _sent(outbox))
+
+
+def test_an_email_that_was_not_sent_does_not_count_toward_the_address(outbox, monkeypatch):
+    api.store.create_user(EMAIL, "unused")
+    with monkeypatch.context() as failing:
+        failing.setattr(api, "send_email", lambda *_: 1 / 0)
+        for _ in range(3):
+            assert _post("password-reset", HOME, email=EMAIL).status_code == 202
+    with monkeypatch.context() as full:
+        full.setattr(api, "EMAILS_PER_DAY", 0)
+        for _ in range(3):
+            _post("password-reset", HOME, email=EMAIL)
+    _post("password-reset", HOME, email=EMAIL)
+    assert len(_sent(outbox)) == 1
+
+
+def test_a_reset_allows_new_links_because_the_old_ones_stop_working(outbox):
+    _post("register", HOME, email=EMAIL, password=PASSWORD)
+    for _ in range(3):
+        _post("password-reset", AWAY, email=EMAIL)
+    links = [message["text"].split("#reset=")[1].split()[0] for message in _sent(outbox)]
+    assert _post("password-reset/confirm", HOME, token=links[1], password=NEW).status_code == 204
+    _post("password-reset", HOME, email=EMAIL)
+    assert len(_sent(outbox)) == 3
+
+
+def test_plus_addresses_share_an_inbox_but_not_an_account(outbox, monkeypatch):
+    _verify_email(monkeypatch)
+    for tag in ("", "+a", "+b", "+c"):
+        _post("sign-up", HOME, email=f"person{tag}@example.com")
+    _post("sign-up", HOME, email="+a@example.com")
+    assert [message["to"] for message in _sent(outbox)] == [["person@example.com"], ["person+a@example.com"], ["+a@example.com"]]
+    api.store.create_user("person@example.com", auth.hash_password(PASSWORD))
+    for _ in range(4):
+        tagged = _login(PASSWORD, AWAY, "person+a@example.com").status_code
+    assert tagged == 429
+    assert _login(PASSWORD, AWAY, "person@example.com").status_code == 200  # Sign-in limits are separate too.
 
 
 def test_the_daily_total_keeps_some_emails_for_resets(outbox, strangers, later, monkeypatch, caplog):
@@ -193,10 +346,17 @@ def test_the_daily_total_keeps_some_emails_for_resets(outbox, strangers, later, 
 
     assert ask("sign-up", [f"new{number}@example.com" for number in range(4)]) == 2
     assert ask("password-reset", people) == 2
-    assert "account email not sent: reset limit reached" in caplog.text
+    assert "reset email not sent: daily limit for the whole service" in caplog.text
+    assert "limit for one address" not in caplog.text
+    caplog.clear()
+    for _ in range(3):
+        _post("sign-up", HOME, email="person0@example.com")
+    assert "sign-up email not sent: daily limit for the whole service" in caplog.text
     assert "@example.com" not in caplog.text
     later(api.DAY + 10)
-    assert ask("password-reset", people) == 4
+    caplog.clear()
+    assert ask("password-reset", [people[0]] * 3) == 2
+    assert "reset email not sent: limit for one address" in caplog.text and "whole service" not in caplog.text
 
 
 def test_the_daily_total_fits_the_free_email_plan():

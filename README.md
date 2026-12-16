@@ -135,8 +135,8 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/demo` (creates a private sample plan, deleted after 24 hours)
 - Auth registration, login, and sample-plan creation apply configurable per-IP rate limits through `AUTH_RATE_LIMIT_MAX_ATTEMPTS` and `AUTH_RATE_LIMIT_WINDOW_SECONDS`. Behind a proxy, set `CLIENT_IP_HEADER` to the header that carries the visitor's address, or every visitor shares one limit. Only use a header that the proxy sets itself and clients cannot forge.
-- Sign-in is also limited to 50 attempts an hour for each email address, from all networks together. Past that, the right password still works on a network where the person has signed in before, and a password reset makes the current network one of those. If you raise `AUTH_RATE_LIMIT_MAX_ATTEMPTS`, one visitor can use up this limit alone.
-- New passwords are checked against a list of common ones in `backend/common-passwords.txt.gz`. Existing passwords keep working.
+- Sign-in is also limited to 50 wrong passwords an hour for each email address, from all networks together, and 40 from one home connection (an IPv4 address or an IPv6 /56). Past that, the right password still works on a network where the person has signed up, signed in, or reset their password since the last restart. A password reset makes the current network the only one of those. Someone who controls several connections can still use up the 50.
+- New passwords are checked against a list of common ones in `backend/common-passwords.txt.gz` ([source and license](backend/THIRD-PARTY-NOTICES.txt)). Existing passwords keep working.
 - All of these limits are kept in memory, so a restart clears them.
 - Account, income, and bill CRUD under `/api/v1/accounts`
 - `PUT /api/v1/accounts/{account_id}` (new balance and balance date)
@@ -174,7 +174,7 @@ GitHub Actions also runs a scheduled staging smoke check every 30 minutes for th
 
 Password reset and sign-up emails are sent through [Resend](https://resend.com). Set `RESEND_API_KEY`, `EMAIL_FROM`, and `WEB_URL` on the API. Without them, asking for a reset returns a "not available yet" message.
 
-To protect inboxes and the provider's free allowance, the API sends each address at most 3 emails of each kind an hour and 5 a day, and at most 90 emails a day in total, of which 60 can be for sign-up. Resets requested from a network where the person has signed in before are counted as their own kind. The response is the same when an email is held back, and the log says `account email not sent`. If you change email plans, change the numbers in `backend/api.py`.
+Links in these emails work for 6 hours. In any 6 hours, the API sends each address at most 2 password reset emails and 2 sign-up emails, so someone who is held back still has a link that works. `name+tag@` counts as `name@` here, so emails to one tag can hold back another. In any 24 hours it sends at most 90 emails in total, of which 60 can be for sign-up, to stay within the provider's free plan. The response is the same when an email is held back. The log says `limit for one address` or, for the totals, `daily limit for the whole service`. If you change email plans, change the numbers in `backend/api.py`.
 
 Set `VERIFY_EMAIL` to `true` to require a working address for new accounts. People then enter only their email, and the link they receive lets them choose a password. The account is created at that point. Accounts that already exist are not affected. It is off by default, and needs an email service.
 

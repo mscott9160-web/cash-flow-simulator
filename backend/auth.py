@@ -48,6 +48,17 @@ class AuthRateLimiter:
                     self._attempts.popitem(last=False)  # Least recently seen, so memory stays bounded.
             return True
 
+    def undo(self, *limits: tuple[str, str, int, int]) -> None:
+        """Take back one attempt that was allowed."""
+        with self._lock:
+            for key, action, *_ in limits:
+                if attempts := self._attempts.get((key, action)):
+                    attempts.pop()
+
+    def forget(self, key: str, action: str) -> None:
+        with self._lock:
+            self._attempts.pop((key, action), None)
+
     def clear(self) -> None:
         with self._lock:
             self._attempts.clear()
@@ -77,6 +88,10 @@ class FamiliarNetworks:
         with self._lock:
             return network in self._networks.get(user_id, ())
 
+    def forget(self, user_id: int) -> None:
+        with self._lock:
+            self._networks.pop(user_id, None)
+
     def clear(self) -> None:
         with self._lock:
             self._networks.clear()
@@ -104,17 +119,23 @@ def client_key(request: Request, ip_header: str | None) -> str:
     return str(address)
 
 
+def home_network(network: str) -> str:
+    """One home can have a whole IPv6 /56, which is 256 of the networks above."""
+    return str(ip_network(network).supernet(new_prefix=56)) if network.endswith("/64") else network
+
+
 def enforce_auth_rate_limit(request: Request, action: str, maximum: int, window_seconds: int, ip_header: str | None = None) -> None:
     if not auth_rate_limiter.allow(client_key(request, ip_header), action, maximum, window_seconds):
         raise HTTPException(status_code=429, detail="Too many authentication attempts", headers={"Retry-After": str(window_seconds)})
 
 
-# The passwords of at least 8 characters from the list in Django 5.0, created by Royce Williams. Compressed because many are offensive.
+# Django's list, created by Royce Williams. Left out: entries under 8 characters, repeats, encoded entries, and mail domains.
+# THIRD-PARTY-NOTICES.txt has the details and license. Compressed because many entries are offensive.
 _COMMON_PASSWORDS = frozenset(gzip.decompress(Path(__file__).with_name("common-passwords.txt.gz").read_bytes()).decode().splitlines())
 
 
 def is_common_password(password: str) -> bool:
-    return password.lower() in _COMMON_PASSWORDS
+    return password.strip().lower() in _COMMON_PASSWORDS
 
 
 def _bcrypt_input(password: str) -> bytes:
@@ -145,7 +166,9 @@ class TokenClaims(NamedTuple):
 # The audience keeps each kind of token from working as another.
 RESET_AUDIENCE = "password-reset"
 SIGN_UP_AUDIENCE = "sign-up"
-EMAIL_LINK_LIFETIME = timedelta(hours=1)
+EMAIL_LINK_HOURS = 6  # Also how long each email counts toward its address's limit.
+# The extra minutes cover slow delivery, so an old link still works when the next one arrives.
+EMAIL_LINK_LIFETIME = timedelta(hours=EMAIL_LINK_HOURS, minutes=5)
 
 
 def create_access_token(user_id: int, secret: str, version: int = 0) -> str:

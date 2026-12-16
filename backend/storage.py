@@ -177,11 +177,11 @@ class ScenarioStore:
         with self._connect() as connection:
             return connection.execute(text("SELECT token_version FROM users WHERE id = :user_id"), {"user_id": user_id}).scalar_one_or_none()
 
-    def reset_password(self, user_id: int, version: int, password_hash: str) -> bool:
-        """Change the password and cancel every sign-in and reset link. Returns False if the version is no longer current."""
+    def reset_password(self, user_id: int, version: int, password_hash: str) -> str | None:
+        """Change the password and cancel every sign-in and reset link. Returns the user's email, or None if the version is no longer current."""
         with self._connect() as connection:
-            result = connection.execute(text("UPDATE users SET password_hash = :password_hash, token_version = token_version + 1 WHERE id = :user_id AND token_version = :version AND expires_at IS NULL"), {"password_hash": password_hash, "user_id": user_id, "version": version})
-            return result.rowcount == 1
+            result = connection.execute(text("UPDATE users SET password_hash = :password_hash, token_version = token_version + 1 WHERE id = :user_id AND token_version = :version AND expires_at IS NULL RETURNING email"), {"password_hash": password_hash, "user_id": user_id, "version": version})
+            return result.scalar_one_or_none()
 
     def create_account(self, account: Account, user_id: int | None = None) -> int:
         with self._connect() as connection:
