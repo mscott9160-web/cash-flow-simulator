@@ -172,17 +172,17 @@ def test_resend_request(monkeypatch):
 
 
 @pytest.mark.parametrize("environment", [
-    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic", "RESEND_API_KEY": "synthetic", "WEB_URL": "https://app.example.com"},
-    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic", "RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com"},
-    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic", "RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com", "WEB_URL": "http://app.example.com"},
-    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic", "EMAIL_OUTBOX": "outbox.jsonl"},
+    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic-secret-that-is-long-enough", "RESEND_API_KEY": "synthetic", "WEB_URL": "https://app.example.com"},
+    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic-secret-that-is-long-enough", "RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com"},
+    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic-secret-that-is-long-enough", "RESEND_API_KEY": "synthetic", "EMAIL_FROM": "a@example.com", "WEB_URL": "http://app.example.com"},
+    {"ENVIRONMENT": "staging", "AUTH_SECRET": "synthetic-secret-that-is-long-enough", "EMAIL_OUTBOX": "outbox.jsonl"},
     {"VERIFY_EMAIL": "true"},
     {"VERIFY_EMAIL": "yes", "EMAIL_OUTBOX": "outbox.jsonl"},
     {"SIGN_UP": "invited", "EMAIL_OUTBOX": "outbox.jsonl"},
     {"SIGN_UP": "closed", "VERIFY_EMAIL": "true", "EMAIL_OUTBOX": "outbox.jsonl"},
     {"INVITED_EMAILS": "a@example.com"},
     {"SAMPLE_DATA": "off"},
-    {"ENVIRONMENT": "production", "AUTH_SECRET": "synthetic"},
+    {"ENVIRONMENT": "production", "AUTH_SECRET": "synthetic-secret-that-is-long-enough"},
 ])
 def test_unsafe_account_settings_are_refused(monkeypatch, environment):
     for name, value in environment.items():

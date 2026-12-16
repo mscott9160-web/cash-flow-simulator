@@ -15,8 +15,8 @@ def expand_recurrence(rule: RecurrenceRule, start: date, end: date) -> list[date
     if rule.kind in (RecurrenceType.WEEKLY, RecurrenceType.BIWEEKLY):
         step = 7 if rule.kind == RecurrenceType.WEEKLY else 14
         current = rule.anchor
-        while current < start:
-            current += timedelta(days=step)
+        if current < start:  # Jump straight there: an old anchor would otherwise take thousands of steps.
+            current += timedelta(days=-(-(start - current).days // step) * step)
         while current <= end:
             dates.append(current)
             current += timedelta(days=step)

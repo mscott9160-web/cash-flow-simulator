@@ -6,8 +6,26 @@ from .models import Account, Bill, BillOccurrenceOverride, Event, EventKind, Fle
 from .recurrence import expand_recurrence
 
 
-def _amount(value: Decimal, variance_pct: Decimal) -> Decimal:
+def event_amount(value: Decimal, variance_pct: Decimal) -> Decimal:
     return value * (Decimal("1") + variance_pct / Decimal("100"))
+
+
+OverrideIndex = dict[tuple[str, date], list[BillOccurrenceOverride]]
+
+
+def index_overrides(overrides: tuple[BillOccurrenceOverride, ...]) -> OverrideIndex:
+    index: OverrideIndex = {}
+    for override in overrides:
+        index.setdefault((override.bill_name, override.occurrence_date), []).append(override)
+    return index
+
+
+def posted_date(bill: Bill, occurrence: date, overrides: OverrideIndex) -> date:
+    """The day a bill is paid: where it was moved to, or its own date."""
+    for override in overrides.get((bill.name, occurrence), ()):
+        if override.bill_id is None or override.bill_id == bill.item_id:
+            return override.new_date
+    return shift_business_day(occurrence, 1) if bill.flexibility == Flexibility.FIXED else occurrence
 
 
 def project(
@@ -23,24 +41,17 @@ def project(
         raise ValueError("horizon_days cannot exceed 3660")
     end = account.as_of + timedelta(days=horizon_days - 1)
     events: dict[date, list[Event]] = {}
+    override_index = index_overrides(overrides)
     for income in incomes:
         for source_date in expand_recurrence(income.recurrence, account.as_of, end):
             posted = shift_business_day(source_date, -1)
             if account.as_of <= posted <= end:
-                events.setdefault(posted, []).append(Event(income.name, _amount(income.amount, income.variance_pct), source_date, posted, EventKind.INCOME))
+                events.setdefault(posted, []).append(Event(income.name, event_amount(income.amount, income.variance_pct), source_date, posted, EventKind.INCOME))
     for bill in bills:
         for source_date in expand_recurrence(bill.recurrence, account.as_of, end):
-            posted = shift_business_day(source_date, 1) if bill.flexibility == Flexibility.FIXED else source_date
-            for override in overrides:
-                if (
-                    override.occurrence_date == source_date
-                    and override.bill_name == bill.name
-                    and (override.bill_id is None or override.bill_id == bill.item_id)
-                ):
-                    posted = override.new_date
-                    break
+            posted = posted_date(bill, source_date, override_index)
             if account.as_of <= posted <= end:
-                events.setdefault(posted, []).append(Event(bill.name, -_amount(bill.amount, bill.variance_pct), source_date, posted, EventKind.BILL))
+                events.setdefault(posted, []).append(Event(bill.name, -event_amount(bill.amount, bill.variance_pct), source_date, posted, EventKind.BILL))
     result: list[ProjectedDay] = []
     balance = account.starting_balance
     for offset in range(horizon_days):

@@ -11,6 +11,10 @@ def plain_address(value: str) -> str | None:
     return email
 
 
+# Published in this repository, so anyone could sign in as anyone with them.
+PUBLIC_SECRETS = {"local-development-auth-secret-32-bytes", "replace-with-a-long-random-secret", "local-compose-secret-change-me"}
+MIN_SECRET_LENGTH = 32
+
 # A misspelled name must not quietly open a production site, so anything else stops startup.
 ENVIRONMENTS = ("development", "staging", "aws-demo", "production", "prod")
 
@@ -81,6 +85,13 @@ class Settings:
             if environment != "development":  # The fallback below is public.
                 raise ValueError("AUTH_SECRET is required outside development")
             auth_secret = cls.auth_secret
+        if environment != "development" and (auth_secret in PUBLIC_SECRETS or len(auth_secret) < MIN_SECRET_LENGTH):
+            raise ValueError(f"AUTH_SECRET must be a private random value of at least {MIN_SECRET_LENGTH} characters")
+        client_ip_header = os.getenv("CLIENT_IP_HEADER", "").strip() or None
+        if is_production and not raw_database_url:
+            raise ValueError("DATABASE_URL is required in production, or a redeploy would erase every account")
+        if is_production and not client_ip_header:
+            raise ValueError("CLIENT_IP_HEADER is required in production, or every visitor would share one sign-in limit")
         try:
             auth_rate_limit_max_attempts = int(os.getenv("AUTH_RATE_LIMIT_MAX_ATTEMPTS", str(cls.auth_rate_limit_max_attempts)))
             auth_rate_limit_window_seconds = int(os.getenv("AUTH_RATE_LIMIT_WINDOW_SECONDS", str(cls.auth_rate_limit_window_seconds)))
@@ -106,7 +117,9 @@ class Settings:
         invited_emails = _invited_emails()
         if invite_only and not verify_email:
             raise ValueError("SIGN_UP=invited needs VERIFY_EMAIL=true, or anyone could use an invited address")
+        if is_production and not verify_email:
+            raise ValueError("VERIFY_EMAIL=true is required in production")
         if invited_emails and not invite_only:
             raise ValueError("INVITED_EMAILS is set, but SIGN_UP is open to everyone. Remove the list or use SIGN_UP=invited")
         sample_data = _choice("SAMPLE_DATA", *(("false", "true") if is_production else ("true", "false"))) == "true"
-        return cls(invited_emails=invited_emails if invite_only else None, sample_data=sample_data, verify_email=verify_email, web_url=web_url or cls.web_url, email_from=email_from, resend_api_key=resend_api_key, email_outbox=email_outbox, database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds, client_ip_header=os.getenv("CLIENT_IP_HEADER", "").strip() or None)
+        return cls(invited_emails=invited_emails if invite_only else None, sample_data=sample_data, verify_email=verify_email, web_url=web_url or cls.web_url, email_from=email_from, resend_api_key=resend_api_key, email_outbox=email_outbox, database_path=database_path, database_url=raw_database_url or None, cors_origins=cors_origins, auth_secret=auth_secret, environment=environment, auth_rate_limit_max_attempts=auth_rate_limit_max_attempts, auth_rate_limit_window_seconds=auth_rate_limit_window_seconds, client_ip_header=client_ip_header)

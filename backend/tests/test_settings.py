@@ -39,7 +39,7 @@ def test_settings_reject_wildcard_cors_origin(monkeypatch):
 @pytest.mark.parametrize("environment", ["prodution", "live", "", "  "])
 def test_settings_reject_an_unknown_environment(monkeypatch, environment):
     monkeypatch.setenv("ENVIRONMENT", environment)
-    monkeypatch.setenv("AUTH_SECRET", "synthetic")
+    monkeypatch.setenv("AUTH_SECRET", "synthetic-secret-that-is-long-enough")
 
     with pytest.raises(ValueError, match="ENVIRONMENT must be one of"):
         Settings.from_environment()

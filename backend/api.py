@@ -10,7 +10,7 @@ from time import perf_counter
 from typing import Annotated, Callable
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -28,16 +28,33 @@ from .storage import ItemRecord, ScenarioStore
 from .settings import Settings, plain_address
 
 
+# Limits that keep one person's requests from slowing the API for everyone.
+MAX_BODY_BYTES = 64 * 1024
+MAX_PROJECTION_DAYS = 366
+MAX_OPTIMIZATION_DAYS = 90
+MAX_ACCOUNTS = 20
+MAX_ITEMS = 100
+MAX_OVERRIDES = 500
+OPTIMIZATIONS_PER_MINUTE = 30
+
+PlanDate = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 12, 31))]
+# Without a limit, a short value such as 1E+999999 turns into a million digits.
+MAX_MONEY = Decimal("1000000000000")
+Amount = Annotated[Decimal, Field(gt=0, le=MAX_MONEY)]
+# PostgreSQL cannot store the NUL character.
+Name = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^\x00]*$")]
+
+
 class RecurrenceRequest(BaseModel):
     kind: RecurrenceType
-    anchor: date
+    anchor: PlanDate
     day_of_month: int | None = Field(default=None, ge=1, le=31)
     second_day_of_month: int | None = Field(default=None, ge=1, le=31)
 
 
 class AccountRequest(BaseModel):
-    starting_balance: Decimal
-    as_of: date
+    starting_balance: Decimal = Field(ge=-MAX_MONEY, le=MAX_MONEY)
+    as_of: PlanDate
 
 
 # bcrypt rejects the NUL character.
@@ -45,7 +62,7 @@ Password = Annotated[str, Field(min_length=8, max_length=72, pattern=r"^[^\x00]*
 
 
 class AuthRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=320)
+    email: str = Field(min_length=3, max_length=320, pattern=r"^[^\x00]*$")
     password: Password
 
 
@@ -76,16 +93,16 @@ class DemoRequest(BaseModel):
 
 
 class IncomeRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    amount: Decimal = Field(gt=0)
+    name: Name
+    amount: Amount
     recurrence: RecurrenceRequest
     variance_pct: Decimal = Field(default=Decimal("0"), ge=0, le=100)
     enabled: bool = True
 
 
 class BillRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    amount: Decimal = Field(gt=0)
+    name: Name
+    amount: Amount
     recurrence: RecurrenceRequest
     flexibility: Flexibility
     variance_pct: Decimal = Field(default=Decimal("0"), ge=0, le=100)
@@ -101,8 +118,8 @@ class EnabledRequest(BaseModel):
 class OverrideRequest(BaseModel):
     item_id: int | None = Field(default=None, gt=0)
     bill_id: int | None = Field(default=None, gt=0)
-    occurrence_date: date
-    new_date: date
+    occurrence_date: PlanDate
+    new_date: PlanDate
 
 
 class OverrideResponse(BaseModel):
@@ -146,13 +163,6 @@ class AccountExportResponse(BaseModel):
     incomes: list[AccountExportItemResponse]
     bills: list[AccountExportItemResponse]
     overrides: list[OverrideResponse]
-
-
-class ProjectionRequest(BaseModel):
-    account: AccountRequest
-    incomes: list[IncomeRequest] = Field(default_factory=list)
-    bills: list[BillRequest] = Field(default_factory=list)
-    horizon_days: int = Field(default=90, ge=1, le=3660)
 
 
 class EventResponse(BaseModel):
@@ -227,6 +237,39 @@ async def validation_error_response(_: Request, error: RequestValidationError) -
     return JSONResponse({"detail": [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]}, status_code=422)
 
 
+class BodyLimit:
+    """Refuses large requests before anything reads them into memory."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        body, more = b"", True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_BODY_BYTES:
+                return await JSONResponse({"detail": "This request is too large"}, status_code=413, headers={"Connection": "close"})(scope, receive, send)
+        unread = True
+
+        async def replay():
+            nonlocal unread
+            if unread:
+                unread = False
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
+app.add_middleware(BodyLimit)
+
+
 @app.middleware("http")
 async def request_context_middleware(request, call_next):
     request_id = request.headers.get("X-Request-ID", "").strip() or str(uuid4())
@@ -272,7 +315,7 @@ def _recurrence(request: RecurrenceRequest) -> RecurrenceRule:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
@@ -431,6 +474,8 @@ def start_demo(request: DemoRequest, http_request: Request) -> LoginResponse:
 def create_account(request: AccountRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if not store.user_exists(user_id):
         raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
+    if store.count_accounts(user_id) >= MAX_ACCOUNTS:
+        raise HTTPException(status_code=409, detail=f"You can have up to {MAX_ACCOUNTS} plans")
     account_id = store.create_account(Account(request.starting_balance, request.as_of), user_id)
     return {"id": account_id}
 
@@ -439,8 +484,14 @@ def create_account(request: AccountRequest, user_id: int = Depends(current_user_
 def create_income(account_id: int, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
+    _check_item_limit(account_id)
     income = IncomeSource(request.name, request.amount, _recurrence(request.recurrence), request.variance_pct)
     return {"id": store.create_income(account_id, income, request.enabled)}
+
+
+def _check_item_limit(account_id: int) -> None:
+    if store.count_items(account_id) >= MAX_ITEMS:
+        raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_ITEMS} incomes and bills. Delete one to add another.")
 
 
 def _item_response(record: ItemRecord) -> dict:
@@ -532,6 +583,7 @@ def set_income_enabled(account_id: int, item_id: int, request: EnabledRequest, u
 def create_bill(account_id: int, request: BillRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
+    _check_item_limit(account_id)
     bill = Bill(request.name, request.amount, _recurrence(request.recurrence), request.flexibility, request.variance_pct, request.window_start, request.window_end)
     return {"id": store.create_bill(account_id, bill, request.enabled)}
 
@@ -577,6 +629,8 @@ def create_override(account_id: int, request: OverrideRequest, user_id: int = De
     item_id = request.item_id or request.bill_id
     if item_id is None:
         raise HTTPException(status_code=422, detail="item_id or bill_id is required")
+    if store.count_overrides(account_id) >= MAX_OVERRIDES:
+        raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved bills. Undo one to move another.")
     try:
         override_id = store.create_override(account_id, item_id, request.occurrence_date, request.new_date)
     except (sqlite3.IntegrityError, IntegrityError) as error:
@@ -615,12 +669,10 @@ def _projection_response(account: Account, incomes: list[IncomeSource], bills: l
 
 
 @app.get("/api/v1/accounts/{account_id}/projection", response_model=list[ProjectedDayResponse])
-def saved_projection(account_id: int, horizon_days: int = 90, user_id: int = Depends(current_user_id)) -> list[ProjectedDayResponse]:
+def saved_projection(account_id: int, horizon_days: int = Query(default=90, ge=1, le=MAX_PROJECTION_DAYS), user_id: int = Depends(current_user_id)) -> list[ProjectedDayResponse]:
     account = store.get_account(account_id, user_id)
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    if horizon_days < 1 or horizon_days > 3660:
-        raise HTTPException(status_code=422, detail="horizon_days must be between 1 and 3660")
     return _projection_response(account, store.get_items(account_id, "income"), store.get_items(account_id, "bill"), horizon_days, store.get_core_overrides(account_id))
 
 
@@ -636,30 +688,11 @@ def _optimization_response(result: OptimizationResult) -> OptimizationResponse:
 
 
 @app.get("/api/v1/accounts/{account_id}/optimization", response_model=OptimizationResponse)
-def saved_optimization(account_id: int, horizon_days: int = 90, user_id: int = Depends(current_user_id)) -> OptimizationResponse:
+def saved_optimization(account_id: int, horizon_days: int = Query(default=90, ge=1, le=MAX_OPTIMIZATION_DAYS), user_id: int = Depends(current_user_id)) -> OptimizationResponse:
     account = store.get_account(account_id, user_id)
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    if horizon_days < 1 or horizon_days > 3660:
-        raise HTTPException(status_code=422, detail="horizon_days must be between 1 and 3660")
+    if not auth_rate_limiter.allow(str(user_id), "optimization", OPTIMIZATIONS_PER_MINUTE, 60):
+        raise HTTPException(status_code=429, detail="Too many requests. Wait a minute and try again.", headers={"Retry-After": "60"})
     result = optimize_schedule(account, store.get_items(account_id, "income"), store.get_items(account_id, "bill"), horizon_days, store.get_core_overrides(account_id))
     return _optimization_response(result)
-
-
-@app.post("/api/v1/projection", response_model=list[ProjectedDayResponse])
-def projection(request: ProjectionRequest) -> list[ProjectedDayResponse]:
-    account = Account(request.account.starting_balance, request.account.as_of)
-    incomes = [IncomeSource(item.name, item.amount, _recurrence(item.recurrence), item.variance_pct) for item in request.incomes]
-    bills = [
-        Bill(
-            item.name,
-            item.amount,
-            _recurrence(item.recurrence),
-            item.flexibility,
-            item.variance_pct,
-            item.window_start,
-            item.window_end,
-        )
-        for item in request.bills
-    ]
-    return _projection_response(account, incomes, bills, request.horizon_days)

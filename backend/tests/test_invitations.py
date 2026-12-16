@@ -22,6 +22,8 @@ PRODUCTION = {
     "EMAIL_FROM": "a@example.com",
     "WEB_URL": "https://app.example.com",
     "VERIFY_EMAIL": "true",
+    "DATABASE_URL": "postgresql://synthetic@localhost/synthetic",
+    "CLIENT_IP_HEADER": "CF-Connecting-IP",
 }
 
 
@@ -99,8 +101,26 @@ def test_production_is_closed_unless_opened_on_purpose(monkeypatch, name):
 
 @pytest.mark.parametrize("environment", ["staging", "aws-demo"])
 def test_other_environments_stay_open(monkeypatch, environment):
-    staging = _settings(monkeypatch, ENVIRONMENT=environment, AUTH_SECRET="synthetic")
+    staging = _settings(monkeypatch, ENVIRONMENT=environment, AUTH_SECRET=PRODUCTION["AUTH_SECRET"])
     assert staging.can_sign_up(STRANGER) and staging.sample_data
+
+
+@pytest.mark.parametrize(("name", "value", "message"), [
+    ("DATABASE_URL", "", "DATABASE_URL"),
+    ("CLIENT_IP_HEADER", " ", "CLIENT_IP_HEADER"),
+    ("AUTH_SECRET", "x", "AUTH_SECRET"),
+    ("AUTH_SECRET", "local-development-auth-secret-32-bytes", "AUTH_SECRET"),
+    ("AUTH_SECRET", "replace-with-a-long-random-secret", "AUTH_SECRET"),
+])
+def test_production_refuses_unsafe_settings(monkeypatch, name, value, message):
+    with pytest.raises(ValueError, match=message) as refused:
+        _settings(monkeypatch, **{**PRODUCTION, name: value})
+    assert not value.strip() or value not in str(refused.value).split()
+
+
+def test_open_production_still_needs_verified_addresses(monkeypatch):
+    with pytest.raises(ValueError, match="VERIFY_EMAIL=true is required"):
+        _settings(monkeypatch, **{**PRODUCTION, "SIGN_UP": "open", "VERIFY_EMAIL": "false"})
 
 
 def test_the_list_accepts_commas_and_line_breaks(monkeypatch):
