@@ -76,8 +76,9 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
   await open.click();
   await dialog.getByLabel("Current balance").fill("1");
   await dialog.getByRole("button", { name: "Save balance" }).click();
-  await page.keyboard.press("Escape");
+  for (let press = 0; press < 4; press += 1) await page.keyboard.press("Escape");
   await expect(dialog.getByRole("alert")).toContainText("Synthetic failure");
+  expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
   await page.unroute("**/api/v1/accounts/*");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

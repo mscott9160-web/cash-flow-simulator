@@ -1,5 +1,4 @@
 # Runs the real app against a local API. Every name, address, and amount is made up.
-# On an iPhone, a tap on a page that is still scrolling only stops it, so wait before tapping.
 # Fixed dates keep the projection the same whenever this runs. June 1, 2026 is a Monday.
 appId: com.developerfromspace.cashflow
 env:
@@ -66,9 +65,9 @@ env:
 - takeScreenshot: ${maestro.platform}-shortfall
 
 # The suggestion fixes it, undo brings it back, and it can be applied again.
+- runFlow: go-to-top.yaml
 - scrollUntilVisible:
     element: Apply hypothetical
-    direction: UP
 - waitForAnimationToEnd
 - tapOn: Apply hypothetical
 - extendedWaitUntil:
@@ -76,25 +75,52 @@ env:
     timeout: 20000
 - scrollUntilVisible:
     element: No negative days
+- runFlow: go-to-top.yaml
 - scrollUntilVisible:
     element: Undo
-    direction: UP
 - waitForAnimationToEnd
 - tapOn: Undo
 - extendedWaitUntil:
     visible: Apply hypothetical
     timeout: 20000
+- scrollUntilVisible:
+    element: 7 negative days
+
+# Pausing the bill also removes the shortfall, and resuming it brings the shortfall back.
+- runFlow: go-to-top.yaml
+- tapOn: Bills tab
+- extendedWaitUntil:
+    visible: Pause Card payment
+    timeout: 20000
+- tapOn: Pause Card payment
+- extendedWaitUntil:
+    visible: Resume Card payment
+    timeout: 20000
+- runFlow: go-to-top.yaml
+- tapOn: Projection tab
+- scrollUntilVisible:
+    element: No negative days
+- runFlow: go-to-top.yaml
+- tapOn: Bills tab
+- tapOn: Resume Card payment
+- extendedWaitUntil:
+    visible: Pause Card payment
+    timeout: 20000
+- runFlow: go-to-top.yaml
+- tapOn: Projection tab
+- scrollUntilVisible:
+    element: 7 negative days
+- runFlow: go-to-top.yaml
+- scrollUntilVisible:
+    element: Apply hypothetical
+- waitForAnimationToEnd
 - tapOn: Apply hypothetical
 - extendedWaitUntil:
     visible: Jun 3 to Jun 10
     timeout: 20000
 
 # The balance can be updated, including an overdrawn one, and unclear amounts are refused.
-- scrollUntilVisible:
-    element:
-      id: update-balance
-    direction: UP
-- waitForAnimationToEnd
+- runFlow: go-to-top.yaml
 - tapOn:
     id: update-balance
 - tapOn:
@@ -115,7 +141,8 @@ env:
 - extendedWaitUntil:
     visible: "-[$]20[.]50"
     timeout: 20000
-- assertNotVisible: .*Update it to keep this accurate.*
+- waitForAnimationToEnd
+- assertVisible: As of [A-Z][a-z]+ [0-9]+ # The reminder to update it is gone.
 - tapOn:
     id: update-balance
 - tapOn:
@@ -127,24 +154,6 @@ env:
     visible: "[$]1,200[.]50"
     timeout: 20000
 
-# Items can be paused and resumed.
-- scrollUntilVisible:
-    element: Bills tab
-    direction: UP
-- waitForAnimationToEnd
-- tapOn: Bills tab
-- extendedWaitUntil:
-    visible: Card payment
-    timeout: 20000
-- tapOn: Pause Card payment
-- extendedWaitUntil:
-    visible: Resume Card payment
-    timeout: 20000
-- tapOn: Resume Card payment
-- extendedWaitUntil:
-    visible: Pause Card payment
-    timeout: 20000
-
 # The plan is still there after closing the app, and after signing out and in.
 - stopApp
 - launchApp
@@ -152,7 +161,16 @@ env:
     visible: "[$]1,200[.]50"
     timeout: 60000
 - takeScreenshot: ${maestro.platform}-plan
+- tapOn: Bills tab
+- extendedWaitUntil:
+    visible: Card payment
+    timeout: 20000
+- tapOn: Income tab
+- extendedWaitUntil:
+    visible: Paycheck
+    timeout: 20000
 - tapOn: Settings
+- waitForAnimationToEnd
 - tapOn: Sign out
 - runFlow: log-in.yaml
 - extendedWaitUntil:
@@ -161,6 +179,7 @@ env:
 
 # Deleting the account ends access.
 - tapOn: Settings
+- waitForAnimationToEnd
 - tapOn:
     id: delete-account
 - tapOn: Delete permanently

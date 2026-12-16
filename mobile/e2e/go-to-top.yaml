@@ -1,0 +1,12 @@
+# The test tool also sees buttons hidden under the status bar, and a tap there does not reach them.
+# Starting from the top of the page keeps them in view.
+appId: com.developerfromspace.cashflow
+---
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 85%
+          duration: 300
+- waitForAnimationToEnd

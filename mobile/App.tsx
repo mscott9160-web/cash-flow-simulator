@@ -1643,7 +1643,16 @@ function NavigationTabs({
 /** The panel that slides up from the bottom, clear of the phone's own buttons. */
 function Sheet({ children }: { children: React.ReactNode }) {
   const { bottom } = useSafeAreaInsets();
-  return <View style={[styles.sheet, { paddingBottom: 24 + bottom }]}>{children}</View>;
+  return (
+    <View style={styles.sheet}>
+      <ScrollView
+        contentContainerStyle={{ padding: 24, paddingBottom: 24 + bottom }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+    </View>
+  );
 }
 function Screen({ children }: { children: React.ReactNode }) {
   return (
@@ -1885,8 +1894,9 @@ const styles = StyleSheet.create({
   addButtonText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
   modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#20251F55" },
   sheet: {
+    maxHeight: "90%", // Taller panels scroll.
+    overflow: "hidden",
     backgroundColor: color.paper,
-    padding: 24,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
   },

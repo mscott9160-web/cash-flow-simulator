@@ -2,6 +2,11 @@
 # Starts a temporary API and runs the phone tests on the simulator or emulator that is already open.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+unset DATABASE_URL # Never test against a real database.
+if curl --silent --output /dev/null http://localhost:8000; then
+  echo "Port 8000 is in use. Stop the program using it, then try again." >&2
+  exit 1
+fi
 data="$(mktemp -d)"
 DATABASE_PATH="$data/e2e.sqlite" AUTH_RATE_LIMIT_MAX_ATTEMPTS=100 \
   python -m uvicorn backend.api:app --port 8000 >"$data/api.log" 2>&1 &

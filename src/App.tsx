@@ -650,9 +650,19 @@ function BalanceForm({
       ref={dialog}
       className="modal-backdrop"
       aria-labelledby="balance-title"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault(); // Browsers force a dialog closed when Escape is pressed repeatedly.
+        close();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         close();
+      }}
+      onClose={() => {
+        if (dialog.current?.open) return;
+        if (saving) dialog.current?.showModal();
+        else onClose();
       }}
       onMouseDown={(event) => {
         if (event.target !== event.currentTarget) return;
