@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from collections import OrderedDict, deque
+import gzip
 from ipaddress import ip_address, ip_network
+from pathlib import Path
 from threading import Lock
 from time import monotonic
 from typing import NamedTuple
@@ -25,18 +27,25 @@ class AuthRateLimiter:
         self._lock = Lock()
 
     def allow(self, key: str, action: str, maximum: int, window_seconds: int) -> bool:
-        now = monotonic()
-        cutoff = now - window_seconds
+        return self.allow_all((key, action, maximum, window_seconds))
+
+    def allow_all(self, *limits: tuple[str, str, int, int]) -> bool:
+        """Count one attempt against every limit, or against none of them if any is used up."""
         with self._lock:
-            attempts = self._attempts.setdefault((key, action), deque())
-            self._attempts.move_to_end((key, action))
-            if len(self._attempts) > self.MAX_TRACKED:
-                self._attempts.popitem(last=False)  # Least recently seen, so memory stays bounded.
-            while attempts and attempts[0] <= cutoff:
-                attempts.popleft()
-            if len(attempts) >= maximum:
-                return False
-            attempts.append(now)
+            now = monotonic()
+            for key, action, maximum, window_seconds in limits:
+                attempts = self._attempts.get((key, action))
+                if attempts is None:
+                    continue
+                self._attempts.move_to_end((key, action))
+                while attempts and attempts[0] <= now - window_seconds:
+                    attempts.popleft()
+                if len(attempts) >= maximum:
+                    return False
+            for key, action, *_ in limits:
+                self._attempts.setdefault((key, action), deque()).append(now)
+                if len(self._attempts) > self.MAX_TRACKED:
+                    self._attempts.popitem(last=False)  # Least recently seen, so memory stays bounded.
             return True
 
     def clear(self) -> None:
@@ -44,7 +53,40 @@ class AuthRateLimiter:
             self._attempts.clear()
 
 
+class FamiliarNetworks:
+    """Remembers where each person has signed in, so guesses from elsewhere cannot lock them out."""
+
+    MAX_USERS = 10_000
+    MAX_NETWORKS = 20  # For each person, so nobody can push out everyone else's.
+
+    def __init__(self) -> None:
+        self._networks: OrderedDict[int, deque[str]] = OrderedDict()
+        self._lock = Lock()
+
+    def add(self, user_id: int, network: str) -> None:
+        with self._lock:
+            networks = self._networks.setdefault(user_id, deque(maxlen=self.MAX_NETWORKS))
+            self._networks.move_to_end(user_id)
+            if network in networks:
+                networks.remove(network)
+            networks.append(network)
+            if len(self._networks) > self.MAX_USERS:
+                self._networks.popitem(last=False)
+
+    def knows(self, user_id: int, network: str) -> bool:
+        with self._lock:
+            return network in self._networks.get(user_id, ())
+
+    def clear(self) -> None:
+        with self._lock:
+            self._networks.clear()
+
+
 auth_rate_limiter = AuthRateLimiter()
+# Separate, so a flood of visitors cannot push these counts out of memory.
+sign_in_limiter = AuthRateLimiter()
+email_limiter = AuthRateLimiter()
+familiar_networks = FamiliarNetworks()
 
 
 def client_key(request: Request, ip_header: str | None) -> str:
@@ -65,6 +107,14 @@ def client_key(request: Request, ip_header: str | None) -> str:
 def enforce_auth_rate_limit(request: Request, action: str, maximum: int, window_seconds: int, ip_header: str | None = None) -> None:
     if not auth_rate_limiter.allow(client_key(request, ip_header), action, maximum, window_seconds):
         raise HTTPException(status_code=429, detail="Too many authentication attempts", headers={"Retry-After": str(window_seconds)})
+
+
+# The passwords of at least 8 characters from the list in Django 5.0, created by Royce Williams. Compressed because many are offensive.
+_COMMON_PASSWORDS = frozenset(gzip.decompress(Path(__file__).with_name("common-passwords.txt.gz").read_bytes()).decode().splitlines())
+
+
+def is_common_password(password: str) -> bool:
+    return password.lower() in _COMMON_PASSWORDS
 
 
 def _bcrypt_input(password: str) -> bytes:

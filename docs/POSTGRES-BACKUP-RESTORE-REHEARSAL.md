@@ -76,4 +76,4 @@ Render dashboard access is required to confirm automated backup retention, point
 
 ## Auth deployment note
 
-Registration and login use a process-local per-IP limiter configured by `AUTH_RATE_LIMIT_MAX_ATTEMPTS` and `AUTH_RATE_LIMIT_WINDOW_SECONDS`. This is useful for a single API instance and is intentionally dependency-free. For multiple API instances, configure an edge/WAF or shared rate-limit store before treating this as a distributed control.
+Registration and login use a process-local per-IP limiter configured by `AUTH_RATE_LIMIT_MAX_ATTEMPTS` and `AUTH_RATE_LIMIT_WINDOW_SECONDS`. Limits for each email address and on emails sent are process-local too. This is useful for a single API instance and is intentionally dependency-free. For multiple API instances, configure an edge/WAF or shared rate-limit store before treating this as a distributed control.
