@@ -65,11 +65,14 @@ const ACCOUNT_KEY = "cashflow-account-id";
 type ErrorDetail = string | { loc: (string | number)[]; msg: string }[];
 
 /** Rejected form values come back as a list, for example "Password: String should have at most 72 characters". */
+const FIELD_LABELS: Record<string, string> = { anchor: "First date", as_of: "Balance date" };
+
 function describe(detail: ErrorDetail) {
   if (typeof detail === "string") return detail;
   return detail
     .map(({ loc, msg }) => {
-      const field = String(loc.at(-1)).replaceAll("_", " ");
+      const name = String(loc.at(-1));
+      const field = (FIELD_LABELS[name] ?? name).replaceAll("_", " ");
       return `${field.charAt(0).toUpperCase()}${field.slice(1)}: ${msg}`;
     })
     .join(". ");

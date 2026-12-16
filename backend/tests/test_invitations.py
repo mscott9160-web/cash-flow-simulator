@@ -1,4 +1,5 @@
 import json
+import secrets
 from dataclasses import replace
 from datetime import date
 
@@ -17,7 +18,7 @@ STRANGER = "stranger@example.com"
 PASSWORD = "synthetic password"
 PRODUCTION = {
     "ENVIRONMENT": "production",
-    "AUTH_SECRET": "synthetic-secret-that-is-long-enough",
+    "AUTH_SECRET": secrets.token_hex(16),
     "RESEND_API_KEY": "synthetic",
     "EMAIL_FROM": "a@example.com",
     "WEB_URL": "https://app.example.com",

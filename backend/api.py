@@ -1,5 +1,6 @@
 import asyncio
-from contextlib import asynccontextmanager
+from collections import Counter
+from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
@@ -10,18 +11,18 @@ from time import perf_counter
 from typing import Annotated, Callable
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from pydantic import AfterValidator, BaseModel, Field
+from fastapi.responses import JSONResponse, Response
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
 from pydantic_core import PydanticCustomError
 from sqlalchemy.exc import IntegrityError
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
 from .core.projection import project
-from .auth import EMAIL_LINK_LIFETIME, TokenClaims, access_claims, auth_rate_limiter, create_access_token, create_reset_token, create_sign_up_token, enforce_auth_rate_limit, hash_password, read_reset_token, read_sign_up_token, verify_password
+from .auth import EMAIL_LINK_LIFETIME, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, enforce_auth_rate_limit, hash_password, read_reset_token, read_sign_up_token, verify_password
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
 from .storage import ItemRecord, ScenarioStore
@@ -30,17 +31,20 @@ from .settings import Settings, plain_address
 
 # Limits that keep one person's requests from slowing the API for everyone.
 MAX_BODY_BYTES = 64 * 1024
-MAX_PROJECTION_DAYS = 366
-MAX_OPTIMIZATION_DAYS = 90
+MAX_HORIZON_DAYS = 90
 MAX_ACCOUNTS = 20
 MAX_ITEMS = 100
 MAX_OVERRIDES = 500
-OPTIMIZATIONS_PER_MINUTE = 30
+OPTIMIZATIONS_PER_MINUTE = 30  # For each person.
+CALCULATIONS_PER_MINUTE = 240  # For each network, because one visitor can open several sample plans.
 
-PlanDate = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 12, 31))]
-# Without a limit, a short value such as 1E+999999 turns into a million digits.
-MAX_MONEY = Decimal("1000000000000")
-Amount = Annotated[Decimal, Field(gt=0, le=MAX_MONEY)]
+PlanDate = Annotated[date, Field(ge=date(1900, 1, 1), le=date(2100, 12, 31))]
+# Cents, up to about a trillion dollars. Unlimited digits would fill the database and slow every calculation.
+Money = Annotated[Decimal, Field(max_digits=14, decimal_places=2)]
+Amount = Annotated[Money, Field(gt=0)]
+Percent = Annotated[Decimal, Field(ge=0, le=100, max_digits=5, decimal_places=2)]
+MAX_ID = 2**31 - 1
+Id = Annotated[int, Path(ge=1, le=MAX_ID)]
 # PostgreSQL cannot store the NUL character.
 Name = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^\x00]*$")]
 
@@ -53,7 +57,7 @@ class RecurrenceRequest(BaseModel):
 
 
 class AccountRequest(BaseModel):
-    starting_balance: Decimal = Field(ge=-MAX_MONEY, le=MAX_MONEY)
+    starting_balance: Money
     as_of: PlanDate
 
 
@@ -96,7 +100,7 @@ class IncomeRequest(BaseModel):
     name: Name
     amount: Amount
     recurrence: RecurrenceRequest
-    variance_pct: Decimal = Field(default=Decimal("0"), ge=0, le=100)
+    variance_pct: Percent = Decimal("0")
     enabled: bool = True
 
 
@@ -105,7 +109,7 @@ class BillRequest(BaseModel):
     amount: Amount
     recurrence: RecurrenceRequest
     flexibility: Flexibility
-    variance_pct: Decimal = Field(default=Decimal("0"), ge=0, le=100)
+    variance_pct: Percent = Decimal("0")
     window_start: int | None = Field(default=None, ge=1, le=31)
     window_end: int | None = Field(default=None, ge=1, le=31)
     enabled: bool = True
@@ -116,8 +120,8 @@ class EnabledRequest(BaseModel):
 
 
 class OverrideRequest(BaseModel):
-    item_id: int | None = Field(default=None, gt=0)
-    bill_id: int | None = Field(default=None, gt=0)
+    item_id: int | None = Field(default=None, gt=0, le=MAX_ID)
+    bill_id: int | None = Field(default=None, gt=0, le=MAX_ID)
     occurrence_date: PlanDate
     new_date: PlanDate
 
@@ -246,11 +250,12 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        body, more = b"", True
+        body, more, connected = b"", True, True
         while more:
             message = await receive()
             if message["type"] == "http.disconnect":
-                return
+                connected = False  # Let the app handle it as usual.
+                break
             body += message.get("body", b"")
             more = message.get("more_body", False)
             if len(body) > MAX_BODY_BYTES:
@@ -261,7 +266,7 @@ class BodyLimit:
             nonlocal unread
             if unread:
                 unread = False
-                return {"type": "http.request", "body": body, "more_body": False}
+                return {"type": "http.request", "body": body, "more_body": not connected}
             return await receive()
 
         await self.app(scope, replay, send)
@@ -481,7 +486,7 @@ def create_account(request: AccountRequest, user_id: int = Depends(current_user_
 
 
 @app.post("/api/v1/accounts/{account_id}/incomes")
-def create_income(account_id: int, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+def create_income(account_id: Id, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     _check_item_limit(account_id)
@@ -521,14 +526,14 @@ def _account_response(account_id: int, account: Account) -> dict:
 
 
 @app.get("/api/v1/accounts/{account_id}/incomes")
-def list_incomes(account_id: int, user_id: int = Depends(current_user_id)) -> list[dict]:
+def list_incomes(account_id: Id, user_id: int = Depends(current_user_id)) -> list[dict]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     return [_item_response(record) for record in store.list_items(account_id, "income")]
 
 
 @app.get("/api/v1/accounts/{account_id}/export", response_model=AccountExportResponse)
-def export_account(account_id: int, user_id: int = Depends(current_user_id)) -> dict:
+def export_account(account_id: Id, user_id: int = Depends(current_user_id)) -> dict:
     account = store.get_account(account_id, user_id)
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
@@ -541,7 +546,7 @@ def export_account(account_id: int, user_id: int = Depends(current_user_id)) -> 
 
 
 @app.delete("/api/v1/accounts/{account_id}", status_code=204)
-def delete_account(account_id: int, user_id: int = Depends(current_user_id)) -> None:
+def delete_account(account_id: Id, user_id: int = Depends(current_user_id)) -> None:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     store.delete_user(user_id)
@@ -553,7 +558,7 @@ def delete_current_user(user_id: int = Depends(current_user_id)) -> None:
 
 
 @app.put("/api/v1/accounts/{account_id}/incomes/{item_id}")
-def update_income(account_id: int, item_id: int, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+def update_income(account_id: Id, item_id: Id, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     item = IncomeSource(request.name, request.amount, _recurrence(request.recurrence), request.variance_pct)
@@ -563,7 +568,7 @@ def update_income(account_id: int, item_id: int, request: IncomeRequest, user_id
 
 
 @app.delete("/api/v1/accounts/{account_id}/incomes/{item_id}", status_code=204)
-def delete_income(account_id: int, item_id: int, user_id: int = Depends(current_user_id)) -> None:
+def delete_income(account_id: Id, item_id: Id, user_id: int = Depends(current_user_id)) -> None:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     if not store.delete_item(account_id, item_id, "income"):
@@ -571,7 +576,7 @@ def delete_income(account_id: int, item_id: int, user_id: int = Depends(current_
 
 
 @app.patch("/api/v1/accounts/{account_id}/incomes/{item_id}/enabled")
-def set_income_enabled(account_id: int, item_id: int, request: EnabledRequest, user_id: int = Depends(current_user_id)) -> dict[str, int | bool]:
+def set_income_enabled(account_id: Id, item_id: Id, request: EnabledRequest, user_id: int = Depends(current_user_id)) -> dict[str, int | bool]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     if not store.set_item_enabled(account_id, item_id, "income", request.enabled):
@@ -580,7 +585,7 @@ def set_income_enabled(account_id: int, item_id: int, request: EnabledRequest, u
 
 
 @app.post("/api/v1/accounts/{account_id}/bills")
-def create_bill(account_id: int, request: BillRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+def create_bill(account_id: Id, request: BillRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     _check_item_limit(account_id)
@@ -589,14 +594,14 @@ def create_bill(account_id: int, request: BillRequest, user_id: int = Depends(cu
 
 
 @app.get("/api/v1/accounts/{account_id}/bills")
-def list_bills(account_id: int, user_id: int = Depends(current_user_id)) -> list[dict]:
+def list_bills(account_id: Id, user_id: int = Depends(current_user_id)) -> list[dict]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     return [_item_response(record) for record in store.list_items(account_id, "bill")]
 
 
 @app.put("/api/v1/accounts/{account_id}/bills/{item_id}")
-def update_bill(account_id: int, item_id: int, request: BillRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+def update_bill(account_id: Id, item_id: Id, request: BillRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     item = Bill(request.name, request.amount, _recurrence(request.recurrence), request.flexibility, request.variance_pct, request.window_start, request.window_end)
@@ -606,7 +611,7 @@ def update_bill(account_id: int, item_id: int, request: BillRequest, user_id: in
 
 
 @app.delete("/api/v1/accounts/{account_id}/bills/{item_id}", status_code=204)
-def delete_bill(account_id: int, item_id: int, user_id: int = Depends(current_user_id)) -> None:
+def delete_bill(account_id: Id, item_id: Id, user_id: int = Depends(current_user_id)) -> None:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     if not store.delete_item(account_id, item_id, "bill"):
@@ -614,7 +619,7 @@ def delete_bill(account_id: int, item_id: int, user_id: int = Depends(current_us
 
 
 @app.patch("/api/v1/accounts/{account_id}/bills/{item_id}/enabled")
-def set_bill_enabled(account_id: int, item_id: int, request: EnabledRequest, user_id: int = Depends(current_user_id)) -> dict[str, int | bool]:
+def set_bill_enabled(account_id: Id, item_id: Id, request: EnabledRequest, user_id: int = Depends(current_user_id)) -> dict[str, int | bool]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     if not store.set_item_enabled(account_id, item_id, "bill", request.enabled):
@@ -623,7 +628,7 @@ def set_bill_enabled(account_id: int, item_id: int, request: EnabledRequest, use
 
 
 @app.post("/api/v1/accounts/{account_id}/overrides", response_model=dict[str, int])
-def create_override(account_id: int, request: OverrideRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+def create_override(account_id: Id, request: OverrideRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     item_id = request.item_id or request.bill_id
@@ -641,18 +646,61 @@ def create_override(account_id: int, request: OverrideRequest, user_id: int = De
 
 
 @app.get("/api/v1/accounts/{account_id}/overrides", response_model=list[OverrideResponse])
-def list_overrides(account_id: int, user_id: int = Depends(current_user_id)) -> list[dict]:
+def list_overrides(account_id: Id, user_id: int = Depends(current_user_id)) -> list[dict]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     return store.list_overrides(account_id)
 
 
 @app.delete("/api/v1/accounts/{account_id}/overrides/{override_id}", status_code=204)
-def delete_override(account_id: int, override_id: int, user_id: int = Depends(current_user_id)) -> None:
+def delete_override(account_id: Id, override_id: Id, user_id: int = Depends(current_user_id)) -> None:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     if not store.delete_override(account_id, override_id):
         raise HTTPException(status_code=404, detail="Override not found")
+
+
+class CalculationQueue:
+    """Runs one calculation at a time, so a flood of them cannot take every thread from ordinary requests."""
+
+    MAX_WAITING = 12
+    MAX_WAITING_PER_NETWORK = 6
+    MAX_SECONDS = 15
+
+    def __init__(self) -> None:
+        self._turn = Lock()
+        self._counts_lock = Lock()
+        self._waiting: Counter[str] = Counter()
+
+    @contextmanager
+    def turn(self, network: str):
+        busy = HTTPException(status_code=503, detail="The service is busy. Try again in a moment.", headers={"Retry-After": "5"})
+        with self._counts_lock:
+            if self._waiting.total() >= self.MAX_WAITING or self._waiting[network] >= self.MAX_WAITING_PER_NETWORK:
+                raise busy
+            self._waiting[network] += 1
+        try:
+            if not self._turn.acquire(timeout=self.MAX_SECONDS):
+                raise busy
+            try:
+                yield
+            finally:
+                self._turn.release()
+        finally:
+            with self._counts_lock:
+                self._waiting[network] -= 1
+                if not self._waiting[network]:
+                    del self._waiting[network]
+
+
+calculations = CalculationQueue()
+
+
+def _limit_calculations(request: Request) -> str:
+    network = client_key(request, settings.client_ip_header)
+    if not auth_rate_limiter.allow(network, "calculation", CALCULATIONS_PER_MINUTE, 60):
+        raise HTTPException(status_code=429, detail="Too many requests. Wait a minute and try again.", headers={"Retry-After": "60"})
+    return network
 
 
 def _projection_response(account: Account, incomes: list[IncomeSource], bills: list[Bill], horizon_days: int, overrides=()) -> list[ProjectedDayResponse]:
@@ -668,12 +716,19 @@ def _projection_response(account: Account, incomes: list[IncomeSource], bills: l
     ]
 
 
+_projection_json = TypeAdapter(list[ProjectedDayResponse])
+Horizon = Annotated[int, Query(ge=1, le=MAX_HORIZON_DAYS)]
+
+
 @app.get("/api/v1/accounts/{account_id}/projection", response_model=list[ProjectedDayResponse])
-def saved_projection(account_id: int, horizon_days: int = Query(default=90, ge=1, le=MAX_PROJECTION_DAYS), user_id: int = Depends(current_user_id)) -> list[ProjectedDayResponse]:
+def saved_projection(account_id: Id, http_request: Request, horizon_days: Horizon = MAX_HORIZON_DAYS, user_id: int = Depends(current_user_id)) -> Response:
     account = store.get_account(account_id, user_id)
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    return _projection_response(account, store.get_items(account_id, "income"), store.get_items(account_id, "bill"), horizon_days, store.get_core_overrides(account_id))
+    with calculations.turn(_limit_calculations(http_request)):
+        days = _projection_response(account, store.get_items(account_id, "income"), store.get_items(account_id, "bill"), horizon_days, store.get_core_overrides(account_id))
+        # Written here rather than by FastAPI, which would do it outside the queue.
+        return Response(_projection_json.dump_json(days), media_type="application/json")
 
 
 def _optimization_response(result: OptimizationResult) -> OptimizationResponse:
@@ -688,11 +743,12 @@ def _optimization_response(result: OptimizationResult) -> OptimizationResponse:
 
 
 @app.get("/api/v1/accounts/{account_id}/optimization", response_model=OptimizationResponse)
-def saved_optimization(account_id: int, horizon_days: int = Query(default=90, ge=1, le=MAX_OPTIMIZATION_DAYS), user_id: int = Depends(current_user_id)) -> OptimizationResponse:
+def saved_optimization(account_id: Id, http_request: Request, horizon_days: Horizon = MAX_HORIZON_DAYS, user_id: int = Depends(current_user_id)) -> OptimizationResponse:
     account = store.get_account(account_id, user_id)
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
     if not auth_rate_limiter.allow(str(user_id), "optimization", OPTIMIZATIONS_PER_MINUTE, 60):
         raise HTTPException(status_code=429, detail="Too many requests. Wait a minute and try again.", headers={"Retry-After": "60"})
-    result = optimize_schedule(account, store.get_items(account_id, "income"), store.get_items(account_id, "bill"), horizon_days, store.get_core_overrides(account_id))
+    with calculations.turn(_limit_calculations(http_request)):
+        result = optimize_schedule(account, store.get_items(account_id, "income"), store.get_items(account_id, "bill"), horizon_days, store.get_core_overrides(account_id))
     return _optimization_response(result)

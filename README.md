@@ -141,7 +141,7 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 - `GET /api/v1/accounts/{account_id}/projection`
 - `GET /api/v1/accounts/{account_id}/optimization`
 - Reversible override create/list/delete endpoints
-- Limits: 64 KB per request, 20 plans per person, 100 incomes and bills and 500 moved bills per plan, dates from 2000 to 2100, projections up to 366 days, and optimizations up to 90 days and 30 a minute
+- Limits: 64 KB per request, 20 plans per person, 100 incomes and bills and 500 moved bills per plan, dates from 1900 to 2100, amounts in cents, 90 days per projection, 30 optimizations a minute per person, and 240 calculations a minute per network, which run one at a time
 - Public `GET /health` and `GET /ready`
 
 ## Persistence And Operations
