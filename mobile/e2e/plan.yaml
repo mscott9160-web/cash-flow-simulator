@@ -81,7 +81,7 @@ env:
 - waitForAnimationToEnd
 - tapOn: Undo
 - extendedWaitUntil:
-    visible: Apply hypothetical
+    visible: Move Card payment
     timeout: 20000
 - scrollUntilVisible:
     element: 7 negative days
