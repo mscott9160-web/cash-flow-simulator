@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Starts a temporary API and runs the phone tests on the simulator or emulator that is already open.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+unset DATABASE_URL # Never test against a real database.
+if curl --silent --output /dev/null http://localhost:8000; then
+  echo "Port 8000 is in use. Stop the program using it, then try again." >&2
+  exit 1
+fi
+data="$(mktemp -d)"
+DATABASE_PATH="$data/e2e.sqlite" AUTH_RATE_LIMIT_MAX_ATTEMPTS=100 \
+  python -m uvicorn backend.api:app --port 8000 >"$data/api.log" 2>&1 &
+api=$!
+trap 'kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
+curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/health
+export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
+maestro test --test-output-dir "${OUTPUT:-mobile/e2e/output}" mobile/e2e/plan.yaml

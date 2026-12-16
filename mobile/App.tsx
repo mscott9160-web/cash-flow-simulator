@@ -8,7 +8,6 @@ const {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   Share,
   StatusBar,
@@ -19,6 +18,7 @@ const {
 } = ReactNative as unknown as typeof import("react-native");
 
 import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addItem,
   createAccount,
@@ -150,6 +150,13 @@ const dateLabel = (value: string) =>
 type Session = { token: string; accountId: number | null };
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <CashflowApp />
+    </SafeAreaProvider>
+  );
+}
+function CashflowApp() {
   const [session, setSession] = useState<Session | null>(null);
   const [projection, setProjection] = useState<ProjectedDay[]>([]);
   const [optimization, setOptimization] = useState<Optimization | null>(null);
@@ -488,7 +495,7 @@ function BalanceModal({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.modalBackdrop}
       >
-        <View style={styles.sheet}>
+        <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Update balance</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}>
@@ -505,7 +512,7 @@ function BalanceModal({
             disabled={busy || !balance.trim() || !asOf}
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
-        </View>
+        </Sheet>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -527,7 +534,7 @@ function confirmDeleteAccount(token: string, onDeleted: () => void) {
     "This permanently removes your account and all saved cash-flow data.",
     [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete account", style: "destructive", onPress: () => void remove() },
+      { text: "Delete permanently", style: "destructive", onPress: () => void remove() },
     ],
   );
 }
@@ -702,7 +709,7 @@ function MobileSettings({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
-        <View style={accountActionStyles.settingsSheet}>
+        <Sheet>
           <View style={styles.sheetHeader}>
             <View>
               <Text style={styles.kicker}>ACCOUNT</Text>
@@ -719,6 +726,7 @@ function MobileSettings({
           <Text style={styles.intro}>Manage your saved cash-flow plan and account data.</Text>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Export account data"
             onPress={onExport}
             style={accountActionStyles.settingsAction}
           >
@@ -736,6 +744,7 @@ function MobileSettings({
             </Text>
             <Pressable
               accessibilityRole="button"
+              testID="delete-account"
               onPress={onDelete}
               style={accountActionStyles.deleteAction}
             >
@@ -747,9 +756,9 @@ function MobileSettings({
             onPress={onLogout}
             style={accountActionStyles.signOutAction}
           >
-            <Text style={styles.actionText}>Sign out</Text>
+            <Text style={itemStyles.actionText}>Sign out</Text>
           </Pressable>
-        </View>
+        </Sheet>
       </View>
     </Modal>
   );
@@ -793,7 +802,7 @@ function ProjectionTab({
   return (
     <>
       <View style={styles.balanceCard}>
-        <Text style={styles.cardLabel}>CURRENT BALANCE</Text>
+        <Text style={[styles.cardLabel, { color: "#FFF" }]}>CURRENT BALANCE</Text>
         <Text style={styles.balance}>{money(summary.current)}</Text>
         <Text style={styles.cardHint}>
           {planStart ? `As of ${dateLabel(planStart)}` : "Starting point for this projection"}
@@ -802,6 +811,7 @@ function ProjectionTab({
         {planStart ? (
           <Pressable
             accessibilityRole="button"
+            testID="update-balance"
             onPress={() => setShowBalance(true)}
             style={styles.balanceButton}
           >
@@ -866,8 +876,12 @@ function ProjectionTab({
         <DayRow day={day} key={day.date} onPress={(day) => setSelectedNegative(day)} />
       ))}
       {upcoming.length > 5 && (
-        <Pressable accessibilityRole="button" onPress={() => setShowAll(!showAll)}>
-          <Text style={styles.actionText}>{showAll ? "Show fewer days" : "View all days"}</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShowAll(!showAll)}
+          style={styles.showAll}
+        >
+          <Text style={itemStyles.actionText}>{showAll ? "Show fewer days" : "View all days"}</Text>
         </Pressable>
       )}
       {!upcoming.length && <Text style={styles.empty}>Add an income or bill to see it here.</Text>}
@@ -1271,7 +1285,7 @@ function AddModal({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.modalBackdrop}
       >
-        <View style={styles.sheet}>
+        <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>
               {editingItem ? `Edit ${kind}` : "Add to your plan"}
@@ -1382,7 +1396,7 @@ function AddModal({
             disabled={busy || !name || !amount || !anchor}
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
-        </View>
+        </Sheet>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -1427,7 +1441,7 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
   return (
     <Modal visible={Boolean(day)} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
-        <View style={styles.sheet}>
+        <Sheet>
           <View style={styles.sheetHeader}>
             <View>
               <Text style={styles.kicker}>NEGATIVE DAY</Text>
@@ -1462,7 +1476,7 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
               </Text>
             </>
           )}
-        </View>
+        </Sheet>
       </View>
     </Modal>
   );
@@ -1518,7 +1532,13 @@ function Field({ label, ...props }: { label: string } & ComponentProps<typeof Te
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput {...props} placeholderTextColor="#A1A298" style={styles.input} />
+      <TextInput
+        {...props}
+        accessibilityLabel={label}
+        testID={`field-${label.toLowerCase().replaceAll(" ", "-")}`}
+        placeholderTextColor="#A1A298"
+        style={styles.input}
+      />
     </View>
   );
 }
@@ -1534,6 +1554,7 @@ function Action({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title} // Without it, screen readers also read the arrow.
       onPress={onPress}
       disabled={disabled}
       style={[styles.action, disabled && styles.disabled]}
@@ -1619,6 +1640,20 @@ function NavigationTabs({
     </View>
   );
 }
+/** The panel that slides up from the bottom, clear of the phone's own buttons. */
+function Sheet({ children }: { children: React.ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <View style={styles.sheet}>
+      <ScrollView
+        contentContainerStyle={{ padding: 24, paddingBottom: 24 + bottom }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
 function Screen({ children }: { children: React.ReactNode }) {
   return (
     <SafeAreaView style={styles.safe}>
@@ -1649,12 +1684,6 @@ const accountActionStyles = StyleSheet.create({
     marginTop: 10,
   },
   retryText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
-  settingsSheet: {
-    backgroundColor: color.paper,
-    padding: 24,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-  },
   settingsAction: {
     minHeight: 64,
     flexDirection: "row",
@@ -1788,6 +1817,7 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   actionText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
+  showAll: { minHeight: 44, justifyContent: "center" },
   disabled: { opacity: 0.55 },
   error: {
     color: color.red,
@@ -1864,9 +1894,9 @@ const styles = StyleSheet.create({
   addButtonText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
   modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#20251F55" },
   sheet: {
+    maxHeight: "90%", // Taller panels scroll.
+    overflow: "hidden",
     backgroundColor: color.paper,
-    padding: 24,
-    paddingBottom: Platform.OS === "ios" ? 38 : 24,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
   },

@@ -40,4 +40,12 @@ npx expo-doctor
 npm run export
 ```
 
+### Phone tests
+
+The **Phone tests** workflow on GitHub builds the real app and uses it on an iPhone simulator and an Android emulator. It runs for pull requests that change `mobile/`, `backend/`, or the workflow, and can be started by hand from the Actions tab. It uses made-up data and a temporary API, never staging.
+
+- The steps are in `e2e/plan.yaml` and run with [Maestro](https://docs.maestro.dev/).
+- Each run keeps screenshots and logs for 14 days under **Artifacts**. Look there first when a test fails.
+- To run them on your own computer, install Maestro and the backend requirements, open a simulator or emulator with the app installed, and run `bash mobile/e2e/run.sh` from the repository root. Build the app with `EXPO_PUBLIC_API_URL` set to `http://localhost:8000`, or `http://10.0.2.2:8000` for Android. An Android release build also needs the manifest change in the workflow, because Android blocks plain HTTP.
+
 The app stores the bearer token and selected account ID in `expo-secure-store`. Financial recommendations remain hypothetical schedule changes; the app does not initiate real payments.

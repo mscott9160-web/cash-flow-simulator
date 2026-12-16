@@ -43,3 +43,8 @@ backups/
 
 # Local email outbox
 outbox.jsonl
+
+# Phone app builds and test output
+mobile/android/
+mobile/ios/
+mobile/e2e/output/

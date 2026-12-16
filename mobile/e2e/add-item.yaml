@@ -1,0 +1,34 @@
+appId: com.developerfromspace.cashflow
+---
+- scrollUntilVisible:
+    element: Add income or bill
+    timeout: 60000
+    speed: 80
+- waitForAnimationToEnd
+- tapOn: Add income or bill
+- extendedWaitUntil:
+    visible: Add to your plan
+    timeout: 20000
+- tapOn: ${KIND}
+- tapOn:
+    id: field-name
+- inputText: ${NAME}
+- pressKey: Enter
+- tapOn:
+    id: field-amount
+- inputText: ${AMOUNT}
+- pressKey: Enter
+- tapOn:
+    id: field-first-date
+- eraseText
+- inputText: ${DATE}
+- pressKey: Enter
+- runFlow:
+    when:
+      visible: FLEXIBLE
+    commands:
+      - tapOn: FLEXIBLE
+- tapOn: ${SAVE}
+- extendedWaitUntil:
+    notVisible: Add to your plan
+    timeout: 20000
