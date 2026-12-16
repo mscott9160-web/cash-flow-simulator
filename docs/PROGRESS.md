@@ -13,8 +13,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 ## Current Status
 
 **Overall:** Core product complete; stable portfolio release published, public production planned on Render
-**Last verified:** 2026-12-14
-**Latest commit deployed to staging:** `4631c1d`
+**Last verified:** 2026-12-16
+**Latest commit deployed to staging:** `b826736`
 **Stable portfolio commit:** `e0b59db`
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
@@ -27,7 +27,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 | 2. FastAPI and persistence | Complete | Auth, ownership, CRUD, SQLite, Alembic, SQLAlchemy, PostgreSQL URL support |
 | 3. Web product workflow | Complete | Login, setup, projection, item CRUD, pause/resume, optimizer, Apply/Undo |
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
-| 5. Automated quality gates | Complete | Backend tests, Playwright E2E, web lint/build, mobile typecheck/Expo Doctor/export |
+| 5. Automated quality gates | Complete | Backend tests, Playwright E2E, web lint/build, mobile typecheck/Expo Doctor/export, and the real app on an iPhone simulator and an Android emulator |
 | 6. Production persistence | Decided for current audience | PostgreSQL 18 backup/restore rehearsal passed locally; staging moved to paid Render PostgreSQL on 2026-12-14 and remains synthetic-only until every real-data gate is complete |
 | 7. Production operations | Complete for current audience | Render + GitHub Actions monitoring, one API instance, 7-day log retention, one owner-assigned alert per problem with email delivery confirmed, daily hosted E2E, and a passed staging failure drill |
 | 8. Public release | Planned | Render chosen for production; see the [production plan](PRODUCTION-PLAN.md) |
@@ -134,7 +134,7 @@ npm run e2e:staging
 - Operations decision: staging uses a paid Render database and remains synthetic-only; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 - Monitoring decision: Render + GitHub Actions, one API instance, 7-day retention, no request bodies, owner-private-email alerts; see [OPERATIONS-INPUTS.md](OPERATIONS-INPUTS.md).
 - The API is limited to one instance in `render.yaml`, because sign-in limits are kept in memory. Adding instances needs a shared limiter first.
-- Broader real-device regression testing beyond the completed iOS staging acceptance pass.
+- Simulators do not replace a real phone: real-device regression testing beyond the completed iOS staging acceptance pass.
 - Account-level export and deletion workflow is implemented and covered by local and hosted E2E.
 - Privacy, terms, retention, and support pages are written. They need the support email and effective date.
 - Repository visibility decision.

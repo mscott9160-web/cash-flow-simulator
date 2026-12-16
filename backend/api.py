@@ -640,7 +640,8 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
     item_id = request.item_id or request.bill_id
     if item_id is None:
         raise HTTPException(status_code=422, detail="item_id or bill_id is required")
-    if store.count_overrides(account_id) >= MAX_OVERRIDES:
+    replaces = any(move["item_id"] == item_id and move["occurrence_date"] == request.occurrence_date for move in store.list_overrides(account_id))
+    if not replaces and store.count_overrides(account_id) >= MAX_OVERRIDES:
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved bills. Undo one to move another.")
     if abs(request.new_date - request.occurrence_date) > MAX_SHIFT:
         raise HTTPException(status_code=422, detail="A bill can move by up to 31 days")
