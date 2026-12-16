@@ -4,6 +4,7 @@ import ReactNative from "react-native";
 const {
   ActivityIndicator,
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -32,6 +33,7 @@ import {
   deleteItem,
   deleteOverride,
   exportAccount,
+  getAccount,
   getAuthOptions,
   getBills,
   getIncomes,
@@ -39,6 +41,7 @@ import {
   getOverrides,
   getProjection,
   restoreSession,
+  setCushion,
   setItemEnabled,
   signIn,
   signOut,
@@ -52,6 +55,7 @@ import {
   type RecurrenceKind,
   type SavedItem,
 } from "./api";
+import { safeToSpend } from "./safeToSpend";
 
 const color = {
   ink: "#20251F",
@@ -133,6 +137,15 @@ const today = () => {
     .map((part) => String(part).padStart(2, "0"))
     .join("-");
 };
+/** Today's date, kept right when the app is opened again on a later day. */
+function useToday() {
+  const [, setDate] = useState(today); // Draws the page again when the day changes.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", () => setDate(today()));
+    return () => subscription.remove();
+  }, []);
+  return today();
+}
 /** Accepts an amount as people type it, such as $1,200.50. Anything unclear, such as 1200,50, is left for the server to refuse. */
 const plainAmount = (value: string) => {
   const typed = value.replace(/[$\s]/g, "").replace(/[−–]/g, "-");
@@ -144,6 +157,8 @@ function balanceDateProblem(value: string) {
 }
 const money = (value: string) =>
   `${Number(value) < 0 ? "-" : ""}$${Math.abs(Number(value)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Leaves out the cents of a whole amount, for use in a sentence. */
+const shortMoney = (value: string | number) => money(String(value)).replace(/\D00$/, "");
 const dateLabel = (value: string) =>
   new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
@@ -163,6 +178,7 @@ function CashflowApp() {
   const [overrides, setOverrides] = useState<Override[]>([]);
   const [incomes, setIncomes] = useState<SavedItem[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
+  const [cushion, setSavedCushion] = useState<string | null>(null); // null until the plan loads
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -186,20 +202,28 @@ function CashflowApp() {
     setLoading(true);
     setError("");
     try {
-      const [nextProjection, nextOptimization, nextOverrides, nextIncomes, nextBills] =
-        await Promise.all([
-          getProjection(token, accountId),
-          getOptimization(token, accountId),
-          getOverrides(token, accountId),
-          getIncomes(token, accountId),
-          getBills(token, accountId),
-        ]);
+      const [
+        nextProjection,
+        nextOptimization,
+        nextOverrides,
+        nextIncomes,
+        nextBills,
+        { cushion: nextCushion },
+      ] = await Promise.all([
+        getProjection(token, accountId),
+        getOptimization(token, accountId),
+        getOverrides(token, accountId),
+        getIncomes(token, accountId),
+        getBills(token, accountId),
+        getAccount(token, accountId),
+      ]);
       if (!(await isCurrent())) return;
       setProjection(nextProjection);
       setOptimization(nextOptimization);
       setOverrides(nextOverrides);
       setIncomes(nextIncomes);
       setBills(nextBills);
+      setSavedCushion(nextCushion);
     } catch (caught) {
       if (!(await isCurrent())) return;
       setError(caught instanceof Error ? caught.message : "Could not load your plan");
@@ -209,12 +233,15 @@ function CashflowApp() {
   }
   function logout() {
     signOut();
+    latestRefresh.current += 1; // Ignores a refresh that is still running.
+    setLoading(false);
     setSession(null);
     setProjection([]);
     setOptimization(null);
     setOverrides([]);
     setIncomes([]);
     setBills([]);
+    setSavedCushion(null);
   }
   if (loading && !session) return <Loading />;
   if (!session) return <AuthScreen onAuthenticated={() => restoreSession().then(setSession)} />;
@@ -239,6 +266,7 @@ function CashflowApp() {
       overrides={overrides}
       incomes={incomes}
       bills={bills}
+      cushion={cushion}
       error={error}
       onRefresh={() => refresh()}
       onLogout={logout}
@@ -518,6 +546,142 @@ function BalanceModal({
   );
 }
 
+function CushionModal({
+  token,
+  accountId,
+  cushion,
+  onClose,
+  onSaved,
+}: {
+  token: string;
+  accountId: number;
+  cushion: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [amount, setAmount] = useState(cushion);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    setBusy(true);
+    setError("");
+    try {
+      await setCushion(token, accountId, plainAmount(amount));
+      onSaved();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save your cushion.");
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.modalBackdrop}
+      >
+        <Sheet>
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sectionTitle}>Your cushion</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}>
+              <Ionicons name="close" size={26} color={color.muted} />
+            </Pressable>
+          </View>
+          <Field
+            label="Cushion"
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+          />
+          <Text style={[styles.muted, { marginBottom: 12 }]}>
+            The least you want left in your account on any day. It applies on the web and your
+            phone.
+          </Text>
+          <Action
+            title={busy ? "Saving…" : "Save cushion"}
+            onPress={submit}
+            disabled={busy || !amount.trim()}
+          />
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+        </Sheet>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function SafeToSpendPanel({
+  token,
+  accountId,
+  projection,
+  hasBills,
+  cushion,
+  date,
+  onRefresh,
+}: {
+  token: string;
+  accountId: number;
+  projection: ProjectedDay[];
+  hasBills: boolean;
+  cushion: string;
+  date: string;
+  onRefresh: () => void;
+}) {
+  const [showCushion, setShowCushion] = useState(false);
+  const hasCushion = Number(cushion) > 0;
+  const floor = hasCushion ? `your ${shortMoney(cushion)} cushion` : "$0";
+  const result = safeToSpend(projection, date, cushion);
+  let message: string;
+  if (!result) message = "Update your balance to see this.";
+  else if (!hasBills) message = "Add your bills to see this.";
+  else if (result.amount > 0)
+    message = `If you spent this today, your plan would still be at or above ${floor} through ${dateLabel(result.lastDate)}. Its lowest day is ${dateLabel(result.lowDate)}.`;
+  else if (result.shortfall > 0)
+    message = `At its lowest, on ${dateLabel(result.lowDate)}, your plan is ${shortMoney(result.shortfall)} below ${floor}, before any extra spending.`;
+  else message = `Your plan already comes down to ${floor} on ${dateLabel(result.lowDate)}.`;
+  return (
+    <View style={styles.safePanel}>
+      <Text style={styles.cardLabel}>Safe to spend today</Text>
+      {result && hasBills ? (
+        <Text style={[styles.balance, { color: color.ink }]}>{shortMoney(result.amount)}</Text>
+      ) : null}
+      <Text style={styles.safeText}>{message}</Text>
+      {result && hasBills ? (
+        <>
+          {projection[0].date < date ? (
+            <Text style={styles.safeNote}>
+              Based on your {dateLabel(projection[0].date)} balance. If you have spent anything
+              since then that is not in your plan, update your balance first.
+            </Text>
+          ) : null}
+          <Text style={styles.safeNote}>An estimate from your plan, not financial advice.</Text>
+        </>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        testID="cushion"
+        onPress={() => setShowCushion(true)}
+        style={[styles.balanceButton, { borderColor: color.green }]}
+      >
+        <Text style={[styles.actionText, { color: color.green }]}>
+          {hasCushion ? "Change cushion" : "Set a cushion"}
+        </Text>
+      </Pressable>
+      {showCushion ? (
+        <CushionModal
+          token={token}
+          accountId={accountId}
+          cushion={cushion}
+          onClose={() => setShowCushion(false)}
+          onSaved={() => {
+            setShowCushion(false);
+            onRefresh();
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 function confirmDeleteAccount(token: string, onDeleted: () => void) {
   async function remove() {
     try {
@@ -549,6 +713,7 @@ function TabbedDashboard({
   overrides,
   incomes,
   bills,
+  cushion,
   error,
   onRefresh,
   onLogout,
@@ -560,6 +725,7 @@ function TabbedDashboard({
   overrides: Override[];
   incomes: SavedItem[];
   bills: Bill[];
+  cushion: string | null;
   error: string;
   onRefresh: () => void;
   onLogout: () => void;
@@ -650,6 +816,7 @@ function TabbedDashboard({
           token={token}
           accountId={accountId}
           bills={bills}
+          cushion={cushion}
           onRefresh={onRefresh}
           onAdd={openAdd}
         />
@@ -772,6 +939,7 @@ function ProjectionTab({
   token,
   accountId,
   bills,
+  cushion,
   onRefresh,
   onAdd,
 }: {
@@ -782,12 +950,14 @@ function ProjectionTab({
   token: string;
   accountId: number;
   bills: Bill[];
+  cushion: string | null;
   onRefresh: () => void;
   onAdd: () => void;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [showBalance, setShowBalance] = useState(false);
+  const date = useToday();
   const planStart = upcoming[0]?.date ?? "";
   const negativeDays = upcoming.filter((day) => Number(day.closing_balance) < 0);
   const prioritizedDays = [
@@ -806,7 +976,7 @@ function ProjectionTab({
         <Text style={styles.balance}>{money(summary.current)}</Text>
         <Text style={styles.cardHint}>
           {planStart ? `As of ${dateLabel(planStart)}` : "Starting point for this projection"}
-          {planStart && planStart < today() ? ". Update it to keep this accurate." : ""}
+          {planStart && planStart < date ? ". Update it to keep this accurate." : ""}
         </Text>
         {planStart ? (
           <Pressable
@@ -828,6 +998,17 @@ function ProjectionTab({
             setShowBalance(false);
             onRefresh();
           }}
+        />
+      ) : null}
+      {cushion !== null ? (
+        <SafeToSpendPanel
+          token={token}
+          accountId={accountId}
+          projection={upcoming}
+          hasBills={bills.length > 0}
+          cushion={cushion}
+          date={date}
+          onRefresh={onRefresh}
         />
       ) : null}
       <View style={styles.metrics}>
@@ -962,6 +1143,8 @@ function AssumptionsTab() {
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
         Projections use US dollars and cents, and cover 90 days from your balance date. Bills and
         income dated that day are counted. US federal holidays and weekends are non-business days.
+        Safe to spend looks from today to the end of the projection, and counts today's bills and
+        income.
       </Text>
       <Text style={[styles.intro, { marginTop: 24 }]}>Posting and scheduling rules</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
@@ -1851,6 +2034,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#A8C78B",
   },
+  safePanel: {
+    backgroundColor: color.panel,
+    borderWidth: 1,
+    borderColor: color.line,
+    padding: 22,
+    marginBottom: 12,
+  },
+  safeText: { color: color.ink, fontSize: 14, lineHeight: 21, marginTop: 10 },
+  safeNote: { color: color.muted, fontSize: 13, lineHeight: 19, marginTop: 8 },
   metrics: { flexDirection: "row", gap: 12 },
   metric: {
     flex: 1,
