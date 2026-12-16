@@ -16,4 +16,12 @@ api=$!
 trap 'kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
 curl --silent --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/health
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
-maestro test --test-output-dir "${OUTPUT:-mobile/e2e/output}" mobile/e2e/plan.yaml
+run() {
+  maestro test --test-output-dir "${OUTPUT:-mobile/e2e/output}" mobile/e2e/plan.yaml | tee "$data/maestro.log"
+}
+# On a slow machine, Maestro can lose the simulator and quit. Start over once, but never after a failed step.
+if ! run; then
+  if grep -q "FAILED" "$data/maestro.log"; then exit 1; fi
+  echo "Maestro stopped without a failed step. Starting over." >&2
+  run
+fi
