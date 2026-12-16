@@ -152,7 +152,7 @@ function money(value: number) {
 function shortDate(value: string) {
   return new Date(`${value}T12:00:00`).toLocaleDateString(undefined, {
     month: "short",
-    day: "2-digit",
+    day: "numeric",
   });
 }
 function optimizationMetric(value: string) {
@@ -916,6 +916,13 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   }
 
   /** Returns false when a newer load replaced this one, so an old answer never overwrites new data. */
+  const [, setToday] = useState(() => relativeDate(0)); // Draws the page again when the day changes.
+  useEffect(() => {
+    const update = () => setToday(relativeDate(0));
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+
   const refreshAccount = useCallback(async (id: number) => {
     const load = ++latestLoad.current;
     setLoading(true);
@@ -950,9 +957,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshAccount(accountId)
       .then((current) => {
-        if (!current) return;
-        setNotice("Synced from your account");
-        setError("");
+        // An error stays: it can be from the first item, which creates the plan that this loads.
+        if (current) setNotice("Synced from your account");
       })
       .catch(() =>
         setError(

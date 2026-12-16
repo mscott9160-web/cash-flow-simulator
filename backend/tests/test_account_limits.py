@@ -108,7 +108,7 @@ def test_the_sign_in_limit_expires(strangers, later):
     assert _login(PASSWORD, AWAY).status_code == 200
 
 
-def test_one_home_cannot_use_up_an_address(monkeypatch):
+def test_one_home_cannot_use_up_an_address(monkeypatch, later):
     assert (api.SIGN_INS_PER_ADDRESS_PER_HOME, REAL_LIMIT) == (40, 50)
     monkeypatch.setattr(api, "SIGN_INS_PER_ADDRESS_PER_HOME", 2)
     _post("register", HOME, email=EMAIL, password=PASSWORD)
@@ -116,6 +116,8 @@ def test_one_home_cannot_use_up_an_address(monkeypatch):
         statuses = [_login("wrong password", f"2001:db8:0:{number:x}::1", email).status_code for number in range(5)]
         assert statuses == [401, 401, 429, 429, 429]
     assert _login(PASSWORD, "2001:db8:0:100::1").status_code == 200  # The next /56.
+    later(3610)
+    assert _login(PASSWORD, "2001:db8::1").status_code == 200
 
 
 def test_a_successful_sign_in_does_not_use_up_the_limit(strangers):

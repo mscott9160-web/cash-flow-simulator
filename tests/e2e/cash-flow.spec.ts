@@ -34,13 +34,23 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await itemForm.getByLabel("Flexibility").selectOption("WINDOW");
   await itemForm.getByLabel("Window start").fill("24");
   await itemForm.getByLabel("Window end").fill("28");
+  // A refused first item says why, also after the new plan has loaded.
+  await itemForm.getByLabel("Amount").fill("99999999999999");
+  const loaded = page.waitForResponse((response) => response.url().endsWith("/overrides"));
+  await itemForm.getByRole("button", { name: "Save and project" }).click();
+  await loaded;
+  await page.waitForTimeout(500);
+  await expect(page.getByText(/^Amount:/).first()).toBeVisible();
+  await itemForm.getByLabel("Amount").fill("100");
   await itemForm.getByRole("button", { name: "Save and project" }).click();
 
   await expect(page.getByText("Card payment").first()).toBeVisible();
   const projectionPanel = page.locator("section.projection-panel").first();
   await expect(page.locator("section.projection-panel")).toHaveCount(1);
   await expect(projectionPanel.getByRole("heading", { name: "90-day projection" })).toBeVisible();
-  await expect(projectionPanel.locator(".panel-heading p")).toHaveText(/\w{3} \d{2} — \w{3} \d{2}/);
+  await expect(projectionPanel.locator(".panel-heading p")).toHaveText(
+    /\w{3} \d{1,2} — \w{3} \d{1,2}/,
+  );
   await expect(
     projectionPanel.locator('svg[aria-label="Projected balance line chart"]'),
   ).toBeVisible();

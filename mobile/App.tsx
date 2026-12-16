@@ -502,6 +502,7 @@ function BalanceModal({
   const [balance, setBalance] = useState("");
   const [asOf, setAsOf] = useState(today);
   const [busy, setBusy] = useState(false);
+  const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
   const [error, setError] = useState("");
   async function submit() {
     const date = asOf.trim();
@@ -518,7 +519,7 @@ function BalanceModal({
     }
   }
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible animationType="slide" transparent onRequestClose={close}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.modalBackdrop}
@@ -526,7 +527,7 @@ function BalanceModal({
         <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Update balance</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close}>
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
@@ -561,6 +562,7 @@ function CushionModal({
 }) {
   const [amount, setAmount] = useState(cushion);
   const [busy, setBusy] = useState(false);
+  const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
   const [error, setError] = useState("");
   async function submit() {
     setBusy(true);
@@ -574,7 +576,7 @@ function CushionModal({
     }
   }
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible animationType="slide" transparent onRequestClose={close}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.modalBackdrop}
@@ -582,7 +584,7 @@ function CushionModal({
         <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Your cushion</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close}>
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
@@ -1419,6 +1421,7 @@ function AddModal({
   const [windowStart, setWindowStart] = useState(() => String(editingItem?.window_start ?? ""));
   const [windowEnd, setWindowEnd] = useState(() => String(editingItem?.window_end ?? ""));
   const [busy, setBusy] = useState(false);
+  const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
   const [error, setError] = useState("");
   async function submit() {
     const start = Number(windowStart);
@@ -1463,7 +1466,7 @@ function AddModal({
   }
   const choices: RecurrenceKind[] = ["ONCE", "WEEKLY", "BIWEEKLY", "MONTHLY"];
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.modalBackdrop}
@@ -1473,7 +1476,7 @@ function AddModal({
             <Text style={styles.sectionTitle}>
               {editingItem ? `Edit ${kind}` : "Add to your plan"}
             </Text>
-            <Pressable accessibilityLabel="Close" onPress={onClose}>
+            <Pressable accessibilityLabel="Close" onPress={close}>
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>

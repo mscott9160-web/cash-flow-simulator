@@ -143,7 +143,7 @@ test("safe to spend explains every state", async ({ page }) => {
     page,
     [
       "$50",
-      "If you spent this today, your plan would still be at or above your $100 cushion through Mar 09. Its lowest day is Dec 28.",
+      "If you spent this today, your plan would still be at or above your $100 cushion through Mar 9. Its lowest day is Dec 28.",
       "Based on your Dec 10 balance. If you have spent anything since then that is not in your plan, update your balance first.",
       ESTIMATE,
     ],
