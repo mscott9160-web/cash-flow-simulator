@@ -51,8 +51,9 @@ export type SavedItem = {
   window_end?: number;
 };
 export type Bill = SavedItem & { kind: "bill" };
+export type Account = { id: number; starting_balance: string; as_of: string; cushion: string };
 export type AccountExport = {
-  account: { id: number; starting_balance: string; as_of: string };
+  account: Account;
   incomes: SavedItem[];
   bills: Bill[];
   overrides: Override[];
@@ -174,6 +175,19 @@ export async function updateAccount(
   await request(
     `/api/v1/accounts/${accountId}`,
     { method: "PUT", body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf }) },
+    token,
+  );
+}
+
+export async function getAccount(token: string, accountId: number) {
+  const response = await request(`/api/v1/accounts/${accountId}`, {}, token);
+  return (await response.json()) as Account;
+}
+
+export async function setCushion(token: string, accountId: number, cushion: string) {
+  await request(
+    `/api/v1/accounts/${accountId}/cushion`,
+    { method: "PUT", body: JSON.stringify({ cushion }) },
     token,
   );
 }

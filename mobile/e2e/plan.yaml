@@ -42,6 +42,7 @@ env:
     visible: As of Jun 1[.] Update it to keep this accurate[.]
     timeout: 20000
 - assertVisible: "[$]50[.]00"
+- assertVisible: Update your balance to see this[.] # The 90 days from June 1 are over.
 
 # A bill that comes due before payday leaves a shortfall.
 - runFlow:
@@ -60,14 +61,13 @@ env:
       AMOUNT: "500"
       DATE: "2026-06-10"
       SAVE: Save income
+- runFlow: go-to-top.yaml
 - scrollUntilVisible:
     element: 7 negative days
 - takeScreenshot: ${maestro.platform}-shortfall
 
 # The suggestion fixes it, undo brings it back, and it can be applied again.
-- runFlow: go-to-top.yaml
-- scrollUntilVisible:
-    element: Apply hypothetical
+# The day count is just below these buttons. Scrolling to it keeps them clear of the screen's edge.
 - waitForAnimationToEnd
 - tapOn: Apply hypothetical
 - extendedWaitUntil:
@@ -77,7 +77,7 @@ env:
     element: No negative days
 - runFlow: go-to-top.yaml
 - scrollUntilVisible:
-    element: Undo
+    element: No negative days
 - waitForAnimationToEnd
 - tapOn: Undo
 - extendedWaitUntil:
@@ -110,9 +110,6 @@ env:
 - tapOn: Projection tab
 - scrollUntilVisible:
     element: 7 negative days
-- runFlow: go-to-top.yaml
-- scrollUntilVisible:
-    element: Apply hypothetical
 - waitForAnimationToEnd
 - tapOn: Apply hypothetical
 - extendedWaitUntil:
@@ -143,6 +140,7 @@ env:
     timeout: 20000
 - waitForAnimationToEnd
 - assertVisible: As of [A-Z][a-z]+ [0-9]+ # The reminder to update it is gone.
+- assertVisible: At its lowest, on .*, your plan is [$]20[.]50 below [$]0, before any extra spending[.]
 - tapOn:
     id: update-balance
 - tapOn:
@@ -154,12 +152,40 @@ env:
     visible: "[$]1,200[.]50"
     timeout: 20000
 
+# A cushion lowers what is safe to spend. Scrolling past its button keeps it clear of the screen's edge.
+- runFlow: go-to-top.yaml
+- scrollUntilVisible:
+    element: LOWEST BALANCE
+- waitForAnimationToEnd
+- tapOn:
+    id: cushion
+- extendedWaitUntil:
+    visible: Your cushion
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: field-cushion
+- eraseText
+- inputText: "100"
+- pressKey: Enter
+- tapOn: Save cushion
+- extendedWaitUntil:
+    notVisible: Your cushion
+    timeout: 20000
+- runFlow: go-to-top.yaml
+- extendedWaitUntil:
+    visible: "[$]1,100[.]50"
+    timeout: 20000
+- assertVisible: If you spent this today, .* at or above your [$]100 cushion through .*
+- takeScreenshot: ${maestro.platform}-safe-to-spend
+
 # The plan is still there after closing the app, and after signing out and in.
 - stopApp
 - launchApp
 - extendedWaitUntil:
     visible: "[$]1,200[.]50"
     timeout: 60000
+- assertVisible: "[$]1,100[.]50"
 - takeScreenshot: ${maestro.platform}-plan
 - tapOn: Bills tab
 - extendedWaitUntil:
