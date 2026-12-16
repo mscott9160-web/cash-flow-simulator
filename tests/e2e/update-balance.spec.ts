@@ -63,6 +63,25 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
   await expect(dialog).toBeHidden();
   await expect(open).toBeFocused();
 
+  await open.click();
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+
+  // It stays open while saving, so a late failure is still seen.
+  await page.route("**/api/v1/accounts/*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.fulfill({ status: 500, json: { detail: "Synthetic failure" } });
+  });
+  await open.click();
+  await dialog.getByLabel("Current balance").fill("1");
+  await dialog.getByRole("button", { name: "Save balance" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("alert")).toContainText("Synthetic failure");
+  await page.unroute("**/api/v1/accounts/*");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
   // A refused balance is explained in the form only.
   await open.click();
   await dialog.getByLabel("Current balance").fill("999999999999999");

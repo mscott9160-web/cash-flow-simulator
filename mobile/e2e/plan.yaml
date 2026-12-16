@@ -1,0 +1,162 @@
+# Runs the real app against a local API. Every name, address, and amount is made up.
+# Fixed dates keep the projection the same whenever this runs. June 1, 2026 is a Monday.
+appId: com.developerfromspace.cashflow
+env:
+  EMAIL: phone-${Date.now()}@example.com
+  PASSWORD: correct-horse-battery-staple
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+
+# A new person creates an account and a plan.
+- extendedWaitUntil:
+    visible: Register
+    timeout: 60000
+- tapOn: Register
+- tapOn:
+    id: field-email
+- inputText: ${EMAIL}
+- pressKey: Enter
+- tapOn:
+    id: field-password
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- tapOn: Create account
+- runFlow: dismiss-password-prompt.yaml
+- extendedWaitUntil:
+    visible: Start with today[.]
+    timeout: 20000
+- tapOn:
+    id: field-current-balance
+- eraseText
+- inputText: "50"
+- pressKey: Enter
+- tapOn:
+    id: field-balance-as-of
+- eraseText
+- inputText: "2026-06-01"
+- pressKey: Enter
+- tapOn: Save starting point
+- extendedWaitUntil:
+    visible: As of Jun 1[.] Update it to keep this accurate[.]
+    timeout: 20000
+- assertVisible: "[$]50[.]00"
+
+# A bill that comes due before payday leaves a shortfall.
+- runFlow:
+    file: add-item.yaml
+    env:
+      KIND: Bill
+      NAME: Card payment
+      AMOUNT: "100"
+      DATE: "2026-06-03"
+      SAVE: Save bill
+- runFlow:
+    file: add-item.yaml
+    env:
+      KIND: Income
+      NAME: Paycheck
+      AMOUNT: "500"
+      DATE: "2026-06-10"
+      SAVE: Save income
+- scrollUntilVisible:
+    element: 7 negative days
+- takeScreenshot: ${maestro.platform}-shortfall
+
+# The suggestion fixes it, undo brings it back, and it can be applied again.
+- scrollUntilVisible:
+    element: Apply hypothetical
+    direction: UP
+- tapOn: Apply hypothetical
+- extendedWaitUntil:
+    visible: Jun 3 to Jun 10
+    timeout: 20000
+- scrollUntilVisible:
+    element: No negative days
+- scrollUntilVisible:
+    element: Undo
+    direction: UP
+- tapOn: Undo
+- extendedWaitUntil:
+    visible: Apply hypothetical
+    timeout: 20000
+- tapOn: Apply hypothetical
+- extendedWaitUntil:
+    visible: Jun 3 to Jun 10
+    timeout: 20000
+
+# The balance can be updated, including an overdrawn one, and unclear amounts are refused.
+- scrollUntilVisible:
+    element:
+      id: update-balance
+    direction: UP
+- tapOn:
+    id: update-balance
+- tapOn:
+    id: field-current-balance
+- inputText: "1200,50"
+- pressKey: Enter
+- tapOn: Save balance
+- extendedWaitUntil:
+    visible: "Starting balance: .*"
+    timeout: 20000
+- takeScreenshot: ${maestro.platform}-refused-balance
+- tapOn:
+    id: field-current-balance
+- eraseText
+- inputText: "-20.50"
+- pressKey: Enter
+- tapOn: Save balance
+- extendedWaitUntil:
+    visible: "-[$]20[.]50"
+    timeout: 20000
+- assertNotVisible: .*Update it to keep this accurate.*
+- tapOn:
+    id: update-balance
+- tapOn:
+    id: field-current-balance
+- inputText: "$1,200.50"
+- pressKey: Enter
+- tapOn: Save balance
+- extendedWaitUntil:
+    visible: "[$]1,200[.]50"
+    timeout: 20000
+
+# Items can be paused and resumed.
+- tapOn: Bills
+- extendedWaitUntil:
+    visible: Card payment
+    timeout: 20000
+- tapOn: Pause Card payment
+- extendedWaitUntil:
+    visible: Resume Card payment
+    timeout: 20000
+- tapOn: Resume Card payment
+- extendedWaitUntil:
+    visible: Pause Card payment
+    timeout: 20000
+
+# The plan is still there after closing the app, and after signing out and in.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "[$]1,200[.]50"
+    timeout: 60000
+- takeScreenshot: ${maestro.platform}-plan
+- tapOn: Settings
+- tapOn: Sign out
+- runFlow: log-in.yaml
+- extendedWaitUntil:
+    visible: "[$]1,200[.]50"
+    timeout: 20000
+
+# Deleting the account ends access.
+- tapOn: Settings
+- tapOn:
+    id: delete-account
+- tapOn: Delete permanently
+- runFlow: log-in.yaml
+- extendedWaitUntil:
+    visible: Invalid email or password
+    timeout: 20000

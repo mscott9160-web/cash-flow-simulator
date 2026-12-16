@@ -115,6 +115,8 @@ def test_the_number_of_saved_things_is_limited(plan, monkeypatch):
     assert web.put(f"{plan}/bills/{bill_id}", json=BILL).status_code == 200  # Editing still works at the limit.
     moves = [web.post(f"{plan}/overrides", json={"item_id": bill_id, "occurrence_date": f"2025-06-{day}", "new_date": "2025-06-20"}) for day in (16, 17)]
     assert [move.status_code for move in moves] == [200, 409]
+    again = {"item_id": bill_id, "occurrence_date": "2025-06-16", "new_date": "2025-06-23"}
+    assert web.post(f"{plan}/overrides", json=again).status_code == 200  # Changing a saved move adds nothing.
     assert web.post("/api/v1/accounts", json={"starting_balance": "0", "as_of": "2025-06-13"}).status_code == 409
 
 

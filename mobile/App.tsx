@@ -527,7 +527,7 @@ function confirmDeleteAccount(token: string, onDeleted: () => void) {
     "This permanently removes your account and all saved cash-flow data.",
     [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete account", style: "destructive", onPress: () => void remove() },
+      { text: "Delete permanently", style: "destructive", onPress: () => void remove() },
     ],
   );
 }
@@ -736,6 +736,7 @@ function MobileSettings({
             </Text>
             <Pressable
               accessibilityRole="button"
+              testID="delete-account"
               onPress={onDelete}
               style={accountActionStyles.deleteAction}
             >
@@ -802,6 +803,7 @@ function ProjectionTab({
         {planStart ? (
           <Pressable
             accessibilityRole="button"
+            testID="update-balance"
             onPress={() => setShowBalance(true)}
             style={styles.balanceButton}
           >
@@ -1518,7 +1520,13 @@ function Field({ label, ...props }: { label: string } & ComponentProps<typeof Te
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput {...props} placeholderTextColor="#A1A298" style={styles.input} />
+      <TextInput
+        {...props}
+        accessibilityLabel={label}
+        testID={`field-${label.toLowerCase().replaceAll(" ", "-")}`}
+        placeholderTextColor="#A1A298"
+        style={styles.input}
+      />
     </View>
   );
 }

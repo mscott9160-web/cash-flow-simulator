@@ -628,6 +628,11 @@ function BalanceForm({
     return () => element?.close();
   }, []);
 
+  // Closing early would hide whether the balance was saved.
+  function close() {
+    if (!saving) onClose();
+  }
+
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -647,9 +652,13 @@ function BalanceForm({
       aria-labelledby="balance-title"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        close();
       }}
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      onMouseDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault(); // Otherwise the click also takes the focus that closing gives back.
+        close();
+      }}
     >
       <form className="item-form" onSubmit={handleSave}>
         <div className="panel-heading">
@@ -657,7 +666,13 @@ function BalanceForm({
             <p className="eyebrow">Keep your projection current</p>
             <h2 id="balance-title">Update balance</h2>
           </div>
-          <button type="button" className="close-button" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="close-button"
+            onClick={close}
+            disabled={saving}
+            aria-label="Close"
+          >
             ×
           </button>
         </div>
