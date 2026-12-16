@@ -297,7 +297,7 @@ function AuthScreen({
         await requestPasswordReset(normalizedEmail);
         switchMode(
           "login",
-          "If that address has an account, a reset link is on its way. It works for one hour.",
+          "If that address has an account, a reset link is on its way. It works for 6 hours.",
         );
         return;
       }
@@ -305,8 +305,8 @@ function AuthScreen({
         await requestSignUp(normalizedEmail);
         setNotice(
           inviteOnly
-            ? "If that address was invited, a link to finish is on its way. It works for one hour."
-            : "Check your email for a link to finish. It works for one hour.",
+            ? "If that address was invited, a link to finish is on its way. It works for 6 hours."
+            : "Check your email for a link to finish. It works for 6 hours.",
         );
         return;
       }

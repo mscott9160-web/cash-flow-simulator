@@ -317,15 +317,19 @@ def test_a_reset_allows_new_links_because_the_old_ones_stop_working(outbox):
     assert len(_sent(outbox)) == 3
 
 
-def test_plus_addresses_share_an_inbox_but_not_an_account(outbox, monkeypatch):
+def test_plus_addresses_share_a_limit_but_not_an_account(outbox, strangers, monkeypatch):
     _verify_email(monkeypatch)
-    for tag in ("", "+a", "+b", "+c"):
-        _post("sign-up", HOME, email=f"person{tag}@example.com")
-    _post("sign-up", HOME, email="+a@example.com")
-    assert [message["to"] for message in _sent(outbox)] == [["person@example.com"], ["person+a@example.com"], ["+a@example.com"]]
-    api.store.create_user("person@example.com", auth.hash_password(PASSWORD))
+    for tag in ("+a", "+b", "+c", "", "", ""):  # The tags come first, and cannot hold back the plain address.
+        _post("sign-up", next(strangers), email=f"person{tag}@example.com")
+    expected = [[f"person{tag}@example.com"] for tag in ("+a", "+b", "", "")]
+    assert [message["to"] for message in _sent(outbox)] == expected
+    for tag in ("+a", "+b", "+c", ""):
+        api.store.create_user(f"person{tag}@example.com", auth.hash_password(PASSWORD))
+    for tag in ("+a", "+b", "+c", "", "", ""):
+        _post("password-reset", next(strangers), email=f"person{tag}@example.com")
+    assert [message["to"] for message in _sent(outbox)] == expected * 2
     for _ in range(4):
-        tagged = _login(PASSWORD, AWAY, "person+a@example.com").status_code
+        tagged = _login("wrong password", AWAY, "person+a@example.com").status_code
     assert tagged == 429
     assert _login(PASSWORD, AWAY, "person@example.com").status_code == 200  # Sign-in limits are separate too.
 

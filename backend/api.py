@@ -427,9 +427,13 @@ DAY = 24 * 3600
 
 
 def _inbox(email: str) -> str:
-    """Mail for name+anything@ usually reaches name@. Only for email limits: these are still separate accounts."""
+    """Mail for name+anything@ usually reaches name@, so those share one limit, apart from name@ so they cannot hold it back.
+
+    Only for email limits: these are still separate accounts.
+    """
     name, domain = email.rsplit("@", 1)
-    return f"{name.split('+')[0] or name}@{domain}"
+    base, plus, _ = name.partition("+")
+    return f"{base}{plus}@{domain}"
 
 
 def _email_link(purpose: str, email: str, subject: str, body: str) -> None:
