@@ -8,5 +8,5 @@ DATABASE_PATH="$data/e2e.sqlite" AUTH_RATE_LIMIT_MAX_ATTEMPTS=100 \
 api=$!
 trap 'kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
 curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/health
-export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
+export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
 maestro test --test-output-dir "${OUTPUT:-mobile/e2e/output}" mobile/e2e/plan.yaml

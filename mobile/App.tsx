@@ -8,7 +8,6 @@ const {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   Share,
   StatusBar,
@@ -19,6 +18,7 @@ const {
 } = ReactNative as unknown as typeof import("react-native");
 
 import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addItem,
   createAccount,
@@ -150,6 +150,13 @@ const dateLabel = (value: string) =>
 type Session = { token: string; accountId: number | null };
 
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <CashflowApp />
+    </SafeAreaProvider>
+  );
+}
+function CashflowApp() {
   const [session, setSession] = useState<Session | null>(null);
   const [projection, setProjection] = useState<ProjectedDay[]>([]);
   const [optimization, setOptimization] = useState<Optimization | null>(null);
@@ -488,7 +495,7 @@ function BalanceModal({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.modalBackdrop}
       >
-        <View style={styles.sheet}>
+        <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Update balance</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}>
@@ -505,7 +512,7 @@ function BalanceModal({
             disabled={busy || !balance.trim() || !asOf}
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
-        </View>
+        </Sheet>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -749,7 +756,7 @@ function MobileSettings({
             onPress={onLogout}
             style={accountActionStyles.signOutAction}
           >
-            <Text style={styles.actionText}>Sign out</Text>
+            <Text style={itemStyles.actionText}>Sign out</Text>
           </Pressable>
         </View>
       </View>
@@ -1278,7 +1285,7 @@ function AddModal({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.modalBackdrop}
       >
-        <View style={styles.sheet}>
+        <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>
               {editingItem ? `Edit ${kind}` : "Add to your plan"}
@@ -1389,7 +1396,7 @@ function AddModal({
             disabled={busy || !name || !amount || !anchor}
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
-        </View>
+        </Sheet>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -1434,7 +1441,7 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
   return (
     <Modal visible={Boolean(day)} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
-        <View style={styles.sheet}>
+        <Sheet>
           <View style={styles.sheetHeader}>
             <View>
               <Text style={styles.kicker}>NEGATIVE DAY</Text>
@@ -1469,7 +1476,7 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
               </Text>
             </>
           )}
-        </View>
+        </Sheet>
       </View>
     </Modal>
   );
@@ -1632,6 +1639,11 @@ function NavigationTabs({
       })}
     </View>
   );
+}
+/** The panel that slides up from the bottom, clear of the phone's own buttons. */
+function Sheet({ children }: { children: React.ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
+  return <View style={[styles.sheet, { paddingBottom: 24 + bottom }]}>{children}</View>;
 }
 function Screen({ children }: { children: React.ReactNode }) {
   return (
@@ -1881,7 +1893,6 @@ const styles = StyleSheet.create({
   sheet: {
     backgroundColor: color.paper,
     padding: 24,
-    paddingBottom: Platform.OS === "ios" ? 38 : 24,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
   },
