@@ -2,6 +2,7 @@ import asyncio
 import inspect
 import random
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from threading import Event
@@ -150,6 +151,37 @@ def test_one_network_cannot_fill_the_calculation_queue():
         release.set()
         assert all(result.result() for result in waiting)
     assert not queue._waiting
+
+
+def test_a_failed_calculation_does_not_block_the_queue():
+    queue = api.CalculationQueue()
+    with pytest.raises(ZeroDivisionError), queue.turn("one"):
+        raise ZeroDivisionError
+    assert not queue._turn.locked() and not queue._waiting
+
+
+def test_the_queue_has_a_total_limit(monkeypatch):
+    queue = api.CalculationQueue()
+    monkeypatch.setattr(queue, "MAX_WAITING", 1)
+    started = perf_counter()
+    with queue.turn("one"):
+        with pytest.raises(api.HTTPException), queue.turn("two"):
+            pass
+    assert perf_counter() - started < 5  # Refused at once, not after waiting for a turn.
+
+
+@pytest.mark.parametrize("kind", ["projection", "optimization"])
+def test_calculations_use_the_queue_under_the_visitors_network(plan, monkeypatch, kind):
+    monkeypatch.setattr(api, "settings", replace(api.settings, client_ip_header="X-Client-IP"))
+    monkeypatch.setattr(api.calculations, "MAX_SECONDS", 0.01)
+    with api.calculations.turn("another visitor"):
+        assert web.get(f"{plan}/{kind}").status_code == 503
+    monkeypatch.setattr(api.calculations, "MAX_WAITING_PER_NETWORK", 1)
+    with api.calculations.turn("203.0.113.7"):
+        started = perf_counter()
+        monkeypatch.setattr(api.calculations, "MAX_SECONDS", 5)
+        assert web.get(f"{plan}/{kind}", headers={"X-Client-IP": "203.0.113.7"}).status_code == 503
+        assert perf_counter() - started < 4  # Refused because of the network, not after waiting for a turn.
 
 
 def test_a_calculation_gives_up_instead_of_waiting_forever(monkeypatch):

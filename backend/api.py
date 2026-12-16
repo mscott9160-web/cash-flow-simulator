@@ -5,7 +5,6 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 import logging
-import sqlite3
 from threading import Lock
 from time import perf_counter
 from typing import Annotated, Callable
@@ -17,11 +16,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
 from pydantic_core import PydanticCustomError
-from sqlalchemy.exc import IntegrityError
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
-from .core.projection import project
+from .core.projection import MAX_SHIFT, project
 from .auth import EMAIL_LINK_LIFETIME, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, enforce_auth_rate_limit, hash_password, read_reset_token, read_sign_up_token, verify_password
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
@@ -485,6 +483,14 @@ def create_account(request: AccountRequest, user_id: int = Depends(current_user_
     return {"id": account_id}
 
 
+@app.put("/api/v1/accounts/{account_id}")
+def update_account(account_id: Id, request: AccountRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+    """Starts the projection again from a new balance and date. Incomes, bills, and moved bills stay."""
+    if not store.update_account(account_id, user_id, Account(request.starting_balance, request.as_of)):
+        raise HTTPException(status_code=404, detail="Account not found")
+    return {"id": account_id}
+
+
 @app.post("/api/v1/accounts/{account_id}/incomes")
 def create_income(account_id: Id, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
@@ -636,10 +642,10 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
         raise HTTPException(status_code=422, detail="item_id or bill_id is required")
     if store.count_overrides(account_id) >= MAX_OVERRIDES:
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved bills. Undo one to move another.")
-    try:
-        override_id = store.create_override(account_id, item_id, request.occurrence_date, request.new_date)
-    except (sqlite3.IntegrityError, IntegrityError) as error:
-        raise HTTPException(status_code=409, detail="Override already exists for this bill occurrence") from error
+    if abs(request.new_date - request.occurrence_date) > MAX_SHIFT:
+        raise HTTPException(status_code=422, detail="A bill can move by up to 31 days")
+    # Moving the same bill again replaces its earlier move.
+    override_id = store.create_override(account_id, item_id, request.occurrence_date, request.new_date)
     if override_id is None:
         raise HTTPException(status_code=404, detail="Bill not found")
     return {"id": override_id}

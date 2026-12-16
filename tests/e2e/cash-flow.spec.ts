@@ -27,6 +27,7 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   const itemForm = page.locator("form.item-form");
   await expect(itemForm.getByRole("heading", { name: "Start your account" })).toBeVisible();
   await itemForm.getByLabel("Starting balance").fill("50");
+  await itemForm.getByLabel("Balance date").fill("2026-08-24");
   await itemForm.getByLabel("Name").fill("Card payment");
   await itemForm.getByLabel("Amount").fill("100");
   await itemForm.getByLabel("First date").fill("2026-08-24");

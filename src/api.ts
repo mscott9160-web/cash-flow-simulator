@@ -75,7 +75,12 @@ async function request(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  let response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  // Calculations wait in a short queue, which can be full for a moment.
+  for (let retry = 1; response.status === 503 && !init.method && retry <= 3; retry += 1) {
+    await new Promise((resolve) => setTimeout(resolve, retry * 500 + Math.random() * 500));
+    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  }
   // The sign-in expired, or a password reset on another device cancelled it.
   // A late answer for an earlier sign-in must not end the current one.
   if (response.status === 401 && token && token === getSession().token) endSession();
@@ -156,6 +161,13 @@ export async function createAccount(startingBalance: string, asOf: string) {
     body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf }),
   });
   return (await response.json()) as { id: number };
+}
+
+export async function updateAccount(accountId: number, startingBalance: string, asOf: string) {
+  await request(`/api/v1/accounts/${accountId}`, {
+    method: "PUT",
+    body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf }),
+  });
 }
 
 export async function getProjection(accountId: number, horizonDays = 90) {

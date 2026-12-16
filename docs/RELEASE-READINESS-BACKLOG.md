@@ -5,6 +5,8 @@
 **Current stable branch:** `master`
 **Current development branch:** `test-com/development`
 
+The owner approved five more additions on 2026-12-16; see [Approved Product Additions](#approved-product-additions).
+
 ## Story 1: Decide Render Backup and PITR
 
 **Owner:** Product owner + technical lead
@@ -228,6 +230,18 @@ As the release owner, I need a reproducible candidate built from the accepted co
 **Definition of done**
 
 The release candidate is traceable, tested for its intended audience, and distributed with no ambiguity about its data or operational limitations.
+
+## Approved Product Additions
+
+Approved by the owner on 2026-12-16. See [DECISIONS.md](DECISIONS.md#approved-product-additions) for what each one means. Sage verifies each before it is marked done.
+
+| Order | Feature | Status |
+| --- | --- | --- |
+| 1 | Update my balance | In review |
+| 2 | Automated iPhone and Android tests | Not started |
+| 3 | Safe to spend, with a low-balance cushion | Not started |
+| 4 | Themes | Not started |
+| 5 | What if I buy this? | Not started |
 
 ## Explicitly Deferred Product Work
 

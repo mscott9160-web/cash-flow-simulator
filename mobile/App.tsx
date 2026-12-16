@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import ReactNative from "react-native";
 // React Native 0.86.3's strict export map omits these runtime barrel exports.
 const {
@@ -22,6 +22,7 @@ import { Ionicons } from "@expo/vector-icons";
 import {
   addItem,
   createAccount,
+  updateAccount,
   createOverride,
   deleteAccount,
   isActiveSession,
@@ -125,7 +126,22 @@ const itemStyles = StyleSheet.create({
   actionText: { color: color.green, fontSize: 12, fontWeight: "800" },
   deleteText: { color: color.red, fontSize: 12, fontWeight: "800" },
 });
-const today = () => new Date().toISOString().slice(0, 10);
+/** The phone's own date. In the evening, UTC is already tomorrow. */
+const today = () => {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("-");
+};
+/** Accepts an amount as people type it, such as $1,200.50. Anything unclear, such as 1200,50, is left for the server to refuse. */
+const plainAmount = (value: string) => {
+  const typed = value.replace(/[$\s]/g, "").replace(/[−–]/g, "-");
+  return /^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(typed) ? typed.replaceAll(",", "") : typed;
+};
+function balanceDateProblem(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Enter the date as YYYY-MM-DD.";
+  return value > today() ? "The balance date cannot be in the future." : "";
+}
 const money = (value: string) =>
   `${Number(value) < 0 ? "-" : ""}$${Math.abs(Number(value)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dateLabel = (value: string) =>
@@ -154,8 +170,12 @@ export default function App() {
   useEffect(() => {
     if (session?.accountId) refresh(session.token, session.accountId);
   }, [session?.token, session?.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A slow refresh must not replace the result of a later one.
+  const latestRefresh = useRef(0);
   async function refresh(token = session?.token, accountId = session?.accountId) {
     if (!token || !accountId) return;
+    const turn = ++latestRefresh.current;
+    const isCurrent = async () => (await isActiveSession(token)) && turn === latestRefresh.current;
     setLoading(true);
     setError("");
     try {
@@ -167,17 +187,17 @@ export default function App() {
           getIncomes(token, accountId),
           getBills(token, accountId),
         ]);
-      if (!(await isActiveSession(token))) return;
+      if (!(await isCurrent())) return;
       setProjection(nextProjection);
       setOptimization(nextOptimization);
       setOverrides(nextOverrides);
       setIncomes(nextIncomes);
       setBills(nextBills);
     } catch (caught) {
-      if (!(await isActiveSession(token))) return;
+      if (!(await isCurrent())) return;
       setError(caught instanceof Error ? caught.message : "Could not load your plan");
     } finally {
-      setLoading(false);
+      if (turn === latestRefresh.current) setLoading(false);
     }
   }
   function logout() {
@@ -364,10 +384,13 @@ function AccountSetup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit() {
+    const date = asOf.trim();
+    const problem = balanceDateProblem(date);
+    setError(problem);
+    if (problem) return;
     setBusy(true);
-    setError("");
     try {
-      onCreated(await createAccount(token, balance, asOf));
+      onCreated(await createAccount(token, plainAmount(balance), date));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create account");
     } finally {
@@ -381,13 +404,7 @@ function AccountSetup({
       <Text style={styles.title}>Start with today.</Text>
       <Text style={styles.intro}>Your starting balance anchors every day in the projection.</Text>
       <View style={styles.panel}>
-        <Field
-          label="Current balance"
-          value={balance}
-          onChangeText={setBalance}
-          keyboardType="decimal-pad"
-        />
-        <Field label="Balance as of" value={asOf} onChangeText={setAsOf} placeholder="YYYY-MM-DD" />
+        <BalanceFields balance={balance} onBalance={setBalance} asOf={asOf} onAsOf={setAsOf} />
         <Action
           title={busy ? "Saving..." : "Save starting point"}
           onPress={submit}
@@ -404,6 +421,93 @@ function AccountSetup({
         <Text style={itemStyles.deleteText}>Delete account</Text>
       </Pressable>
     </Screen>
+  );
+}
+
+function BalanceFields({
+  balance,
+  onBalance,
+  asOf,
+  onAsOf,
+}: {
+  balance: string;
+  onBalance: (value: string) => void;
+  asOf: string;
+  onAsOf: (value: string) => void;
+}) {
+  return (
+    <>
+      <Field
+        label="Current balance"
+        value={balance}
+        onChangeText={onBalance}
+        // The decimal pad has no minus sign, which an overdrawn balance needs.
+        keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
+        placeholder="1000.00"
+      />
+      <Field label="Balance as of" value={asOf} onChangeText={onAsOf} placeholder="YYYY-MM-DD" />
+      <Text style={styles.muted}>
+        Use your balance from before that day's bills and income. The projection still counts them.
+      </Text>
+    </>
+  );
+}
+
+function BalanceModal({
+  token,
+  accountId,
+  onClose,
+  onSaved,
+}: {
+  token: string;
+  accountId: number;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [balance, setBalance] = useState("");
+  const [asOf, setAsOf] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    const date = asOf.trim();
+    const problem = balanceDateProblem(date);
+    setError(problem);
+    if (problem) return;
+    setBusy(true);
+    try {
+      await updateAccount(token, accountId, plainAmount(balance), date);
+      onSaved();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update your balance.");
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.modalBackdrop}
+      >
+        <View style={styles.sheet}>
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sectionTitle}>Update balance</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}>
+              <Ionicons name="close" size={26} color={color.muted} />
+            </Pressable>
+          </View>
+          <BalanceFields balance={balance} onBalance={setBalance} asOf={asOf} onAsOf={setAsOf} />
+          <Text style={[styles.muted, { marginTop: 8 }]}>
+            Your income, bills, and moved dates stay as they are.
+          </Text>
+          <Action
+            title={busy ? "Saving..." : "Save balance"}
+            onPress={submit}
+            disabled={busy || !balance.trim() || !asOf}
+          />
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 
@@ -674,6 +778,8 @@ function ProjectionTab({
 }) {
   const [showAll, setShowAll] = useState(false);
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
+  const [showBalance, setShowBalance] = useState(false);
+  const planStart = upcoming[0]?.date ?? "";
   const negativeDays = upcoming.filter((day) => Number(day.closing_balance) < 0);
   const prioritizedDays = [
     ...negativeDays,
@@ -689,8 +795,31 @@ function ProjectionTab({
       <View style={styles.balanceCard}>
         <Text style={styles.cardLabel}>CURRENT BALANCE</Text>
         <Text style={styles.balance}>{money(summary.current)}</Text>
-        <Text style={styles.cardHint}>Starting point for this projection</Text>
+        <Text style={styles.cardHint}>
+          {planStart ? `As of ${dateLabel(planStart)}` : "Starting point for this projection"}
+          {planStart && planStart < today() ? ". Update it to keep this accurate." : ""}
+        </Text>
+        {planStart ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowBalance(true)}
+            style={styles.balanceButton}
+          >
+            <Text style={[styles.actionText, { color: "#FFF" }]}>Update balance</Text>
+          </Pressable>
+        ) : null}
       </View>
+      {showBalance ? (
+        <BalanceModal
+          token={token}
+          accountId={accountId}
+          onClose={() => setShowBalance(false)}
+          onSaved={() => {
+            setShowBalance(false);
+            onRefresh();
+          }}
+        />
+      ) : null}
       <View style={styles.metrics}>
         <Metric
           label="LOWEST BALANCE"
@@ -713,15 +842,20 @@ function ProjectionTab({
           optimization={optimization}
         />
       ) : null}
-      {overrides.map((override) => (
-        <AppliedOverride
-          key={override.id}
-          override={override}
-          token={token}
-          accountId={accountId}
-          onRefresh={onRefresh}
-        />
-      ))}
+      {overrides
+        // A move that was over before the balance date no longer affects the projection.
+        .filter(
+          ({ occurrence_date, new_date }) => occurrence_date >= planStart || new_date >= planStart,
+        )
+        .map((override) => (
+          <AppliedOverride
+            key={override.id}
+            override={override}
+            token={token}
+            accountId={accountId}
+            onRefresh={onRefresh}
+          />
+        ))}
       <View style={styles.sectionHeading}>
         <Text style={styles.sectionTitle}>Projection days</Text>
         <Text style={styles.muted}>
@@ -812,8 +946,8 @@ function AssumptionsTab() {
       <Text style={styles.sectionTitle}>Planning assumptions</Text>
       <Text style={[styles.intro, { marginTop: 12 }]}>USD and 90-day horizon</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
-        Projections use US dollars and cents over a 90-day horizon. US federal holidays and weekends
-        are non-business days.
+        Projections use US dollars and cents, and cover 90 days from your balance date. Bills and
+        income dated that day are counted. US federal holidays and weekends are non-business days.
       </Text>
       <Text style={[styles.intro, { marginTop: 24 }]}>Posting and scheduling rules</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
@@ -1678,6 +1812,15 @@ const styles = StyleSheet.create({
   cardLabel: { color: color.muted, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
   balance: { color: "#F4F0E7", fontFamily: "Georgia", fontSize: 38, marginTop: 14 },
   cardHint: { color: "#A8C78B", fontSize: 11, marginTop: 6 },
+  balanceButton: {
+    alignSelf: "flex-start",
+    minHeight: 44,
+    justifyContent: "center",
+    marginTop: 12,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: "#A8C78B",
+  },
   metrics: { flexDirection: "row", gap: 12 },
   metric: {
     flex: 1,

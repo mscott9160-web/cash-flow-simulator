@@ -192,6 +192,14 @@ class ScenarioStore:
         result = connection.execute(text("INSERT INTO accounts (user_id, starting_balance, as_of) VALUES (:user_id, :starting_balance, :as_of) RETURNING id"), {"user_id": user_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat()})
         return int(result.scalar_one())
 
+    def update_account(self, account_id: int, user_id: int, account: Account) -> bool:
+        with self._connect() as connection:
+            result = connection.execute(
+                text("UPDATE accounts SET starting_balance = :starting_balance, as_of = :as_of WHERE id = :account_id AND user_id = :user_id"),
+                {"starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat(), "account_id": account_id, "user_id": user_id},
+            )
+            return result.rowcount == 1
+
     def _count(self, query: str, value: int) -> int:
         with self._connect() as connection:
             return int(connection.execute(text(query), {"value": value}).scalar_one())
@@ -289,7 +297,7 @@ class ScenarioStore:
             item = connection.execute(text("SELECT id FROM items WHERE id = :item_id AND account_id = :account_id AND kind = 'bill'"), {"item_id": item_id, "account_id": account_id}).first()
             if item is None:
                 return None
-            result = connection.execute(text("INSERT INTO overrides (account_id, item_id, occurrence_date, new_date) VALUES (:account_id, :item_id, :occurrence_date, :new_date) RETURNING id"), {"account_id": account_id, "item_id": item_id, "occurrence_date": occurrence_date.isoformat(), "new_date": new_date.isoformat()})
+            result = connection.execute(text("INSERT INTO overrides (account_id, item_id, occurrence_date, new_date) VALUES (:account_id, :item_id, :occurrence_date, :new_date) ON CONFLICT (account_id, item_id, occurrence_date) DO UPDATE SET new_date = excluded.new_date RETURNING id"), {"account_id": account_id, "item_id": item_id, "occurrence_date": occurrence_date.isoformat(), "new_date": new_date.isoformat()})
             return int(result.scalar_one())
 
     def list_overrides(self, account_id: int) -> list[dict]:

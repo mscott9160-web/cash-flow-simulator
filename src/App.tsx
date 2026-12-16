@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   addBill,
   addIncome,
   confirmSignUp,
   createAccount,
+  updateAccount,
   createOverride,
   deleteAccount,
   deleteItem,
@@ -143,7 +144,7 @@ function amount(value: string) {
   return Number(value);
 }
 function money(value: number) {
-  return `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  return `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 function shortDate(value: string) {
   return new Date(`${value}T12:00:00`).toLocaleDateString(undefined, {
@@ -485,7 +486,10 @@ function AssumptionsPanel() {
         <article>
           <span className="assumption-index">01</span>
           <h3>Money and horizon</h3>
-          <p>Projections use US dollars and cents, with a 90-day default horizon.</p>
+          <p>
+            Projections use US dollars and cents, and cover 90 days from your balance date. Bills
+            and income dated that day are counted.
+          </p>
         </article>
         <article>
           <span className="assumption-index">02</span>
@@ -599,6 +603,102 @@ function SettingsPanel({
   );
 }
 
+const BALANCE_HINT =
+  "Use your balance from before that day's bills and income. The projection still counts them.";
+
+function BalanceForm({
+  onSave,
+  onClose,
+}: {
+  onSave: (balance: string, date: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [balance, setBalance] = useState("");
+  const [date, setDate] = useState(() => relativeDate(0));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const balanceInput = useRef<HTMLInputElement>(null);
+
+  // The browser keeps the keyboard inside an open dialog, and returns it to the button afterwards.
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    balanceInput.current?.focus();
+    return () => element?.close();
+  }, []);
+
+  async function handleSave(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(balance, date);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not update your balance.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="modal-backdrop"
+      aria-labelledby="balance-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <form className="item-form" onSubmit={handleSave}>
+        <div className="panel-heading">
+          <div>
+            <p className="eyebrow">Keep your projection current</p>
+            <h2 id="balance-title">Update balance</h2>
+          </div>
+          <button type="button" className="close-button" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <label>
+          Current balance
+          <input
+            required
+            ref={balanceInput}
+            type="number"
+            step="0.01"
+            value={balance}
+            onChange={(event) => setBalance(event.target.value)}
+            placeholder="1000.00"
+          />
+        </label>
+        <label>
+          Balance date
+          <input
+            required
+            type="date"
+            max={relativeDate(0)}
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+          />
+        </label>
+        <p className="form-note">
+          {BALANCE_HINT} Your income, bills, and moved dates stay as they are.
+        </p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary-button form-submit" disabled={saving}>
+          {saving ? "Saving…" : "Save balance"}
+        </button>
+      </form>
+    </dialog>
+  );
+}
+
 function CashflowApp({ authNotice }: { authNotice: string }) {
   const [token, setToken] = useState(() => getSession().token);
   const [isDemo, setIsDemo] = useState(() => getSession().isDemo);
@@ -610,6 +710,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [accountId, setAccountId] = useState(() => getSession().accountId);
   const [showAllDays, setShowAllDays] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [showBalance, setShowBalance] = useState(false);
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
   const [itemKind, setItemKind] = useState<ItemKind>("bill");
   const [form, setForm] = useState({
@@ -617,6 +718,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     amount: "",
     date: relativeDate(0),
     balance: "",
+    balanceDate: relativeDate(0),
     recurrence: "MONTHLY" as RecurrenceKind,
     flexibility: "FLEXIBLE" as "FIXED" | "WINDOW" | "FLEXIBLE",
     windowStart: "15",
@@ -703,8 +805,12 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const recommendedBill = recommendation
     ? items.find((item) => item.kind === "bill" && item.name === recommendation.bill_name)
     : undefined;
-  const appliedOverride = overrides.find((override) =>
-    items.some((item) => item.kind === "bill" && item.item_id === override.item_id),
+  const planStart = days[0]?.date ?? "";
+  // A move that was over before the balance date no longer affects the projection.
+  const appliedOverride = overrides.find(
+    (override) =>
+      (override.occurrence_date >= planStart || override.new_date >= planStart) &&
+      items.some((item) => item.kind === "bill" && item.item_id === override.item_id),
   );
   const currentRecommendationApplied =
     recommendation && recommendedBill
@@ -831,6 +937,19 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
+  async function handleUpdateBalance(balance: string, date: string) {
+    if (!accountId) return;
+    await updateAccount(accountId, balance, date); // The form shows a failure here.
+    setShowBalance(false);
+    setNotice("Balance updated");
+    setError("");
+    try {
+      await refreshAccount(accountId);
+    } catch {
+      setError("Your balance was saved, but the new projection could not be loaded.");
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -838,7 +957,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     try {
       let id = accountId;
       if (!id) {
-        const created = await createAccount(form.balance || "0", form.date);
+        const created = await createAccount(form.balance || "0", form.balanceDate);
         id = created.id;
         setAccountId(id);
         rememberAccount(id);
@@ -887,6 +1006,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         amount: "",
         date: relativeDate(0),
         balance: "",
+        balanceDate: relativeDate(0),
         recurrence: "MONTHLY",
         flexibility: "FLEXIBLE",
         windowStart: "15",
@@ -1067,6 +1187,17 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                     </div>
                     <strong>{money(currentBalance)}</strong>
                     <p className="positive">{notice}</p>
+                    {accountId && days.length > 0 && (
+                      <>
+                        <p className="balance-date">
+                          As of {shortDate(planStart)}
+                          {planStart < relativeDate(0) && ". Update it to keep this accurate."}
+                        </p>
+                        <button className="balance-button" onClick={() => setShowBalance(true)}>
+                          Update balance
+                        </button>
+                      </>
+                    )}
                     <div className="balance-spark">
                       <span></span>
                       <span></span>
@@ -1171,6 +1302,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                             amount: item.amount,
                             date: item.recurrence.anchor,
                             balance: "",
+                            balanceDate: relativeDate(0),
                             recurrence: item.recurrence.kind,
                             flexibility: item.flexibility ?? "FLEXIBLE",
                             windowStart: String(item.window_start ?? 15),
@@ -1401,6 +1533,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           </>
         )}
       </section>
+      {showBalance && (
+        <BalanceForm onSave={handleUpdateBalance} onClose={() => setShowBalance(false)} />
+      )}
       {deletingItem && (
         <div
           className="modal-backdrop"
@@ -1505,17 +1640,30 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               </button>
             </div>
             {!accountId && (
-              <label>
-                Starting balance
-                <input
-                  required
-                  type="number"
-                  step="0.01"
-                  value={form.balance}
-                  onChange={(event) => setForm({ ...form, balance: event.target.value })}
-                  placeholder="1000.00"
-                />
-              </label>
+              <>
+                <label>
+                  Starting balance
+                  <input
+                    required
+                    type="number"
+                    step="0.01"
+                    value={form.balance}
+                    onChange={(event) => setForm({ ...form, balance: event.target.value })}
+                    placeholder="1000.00"
+                  />
+                </label>
+                <label>
+                  Balance date
+                  <input
+                    required
+                    type="date"
+                    max={relativeDate(0)}
+                    value={form.balanceDate}
+                    onChange={(event) => setForm({ ...form, balanceDate: event.target.value })}
+                  />
+                </label>
+                <p className="form-note">{BALANCE_HINT}</p>
+              </>
             )}
             <div className="segmented">
               <button
