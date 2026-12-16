@@ -311,6 +311,7 @@ def test_an_email_that_was_not_sent_does_not_count_toward_the_address(outbox, mo
 @pytest.mark.parametrize(("error", "tried"), [
     (HTTPError("https://mail.example.com", 422, "refused", {}, None), 10),  # Nothing was sent, so nothing counts.
     (TimeoutError(), 3 + 2),  # Three more chances, then the address's own limit.
+    (HTTPError("https://mail.example.com", 503, "unavailable", {}, None), 3 + 2),  # It may have been sent.
 ])
 def test_failed_sends_for_one_address_cannot_use_up_the_total(outbox, monkeypatch, error, tried):
     monkeypatch.setattr(api, "EMAILS_PER_DAY", 6)

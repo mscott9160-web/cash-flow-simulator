@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 unset DATABASE_URL # Never test against a real database.
-if curl --silent --output /dev/null http://localhost:8000; then
+if curl --silent --max-time 5 --output /dev/null http://localhost:8000; then
   echo "Port 8000 is in use. Stop the program using it, then try again." >&2
   exit 1
 fi

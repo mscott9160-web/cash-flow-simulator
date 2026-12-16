@@ -460,11 +460,11 @@ def _email_link(purpose: str, email: str, write: Callable[[str], tuple[str, str]
         return
     try:
         send_email(settings, email, *message)
-    except HTTPError:  # The provider refused it.
-        email_limiter.undo(address_limit, *totals)
-        raise
-    except Exception:  # It may have been sent, so it stays in the totals, and only a few can be asked for again.
-        if _allow_extra(email, f"{purpose} unsure"):
+    except Exception as error:
+        if isinstance(error, HTTPError) and error.code < 500:  # The provider refused it.
+            email_limiter.undo(address_limit, *totals)
+        # Otherwise it may have been sent, so it stays in the totals, and only a few can be asked for again.
+        elif _allow_extra(email, f"{purpose} unsure"):
             email_limiter.undo(address_limit)
         raise
 
