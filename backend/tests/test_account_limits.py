@@ -7,6 +7,7 @@ from itertools import count
 from pathlib import Path
 from threading import Barrier
 from time import monotonic
+from urllib.error import HTTPError
 
 import pytest
 from fastapi.testclient import TestClient
@@ -304,6 +305,85 @@ def test_an_email_that_was_not_sent_does_not_count_toward_the_address(outbox, mo
         for _ in range(3):
             _post("password-reset", HOME, email=EMAIL)
     _post("password-reset", HOME, email=EMAIL)
+    assert len(_sent(outbox)) == 1
+
+
+@pytest.mark.parametrize(("error", "tried"), [
+    (HTTPError("https://mail.example.com", 422, "refused", {}, None), 10),  # Nothing was sent, so nothing counts.
+    (TimeoutError(), 3 + 2),  # Three more chances, then the address's own limit.
+])
+def test_failed_sends_for_one_address_cannot_use_up_the_total(outbox, monkeypatch, error, tried):
+    monkeypatch.setattr(api, "EMAILS_PER_DAY", 6)
+    for email in (EMAIL, "other@example.com"):
+        api.store.create_user(email, "unused")
+    attempts = []
+
+    def fail(*_):
+        attempts.append(1)
+        raise error
+
+    with monkeypatch.context() as failing:
+        failing.setattr(api, "send_email", fail)
+        for _ in range(10):
+            api._without_details(api._send_password_reset, EMAIL)
+    assert len(attempts) == tried
+    api._send_password_reset("other@example.com")
+    assert len(_sent(outbox)) == 1
+
+
+def test_refused_sign_up_emails_do_not_count_toward_either_total(outbox, monkeypatch):
+    _verify_email(monkeypatch)
+    monkeypatch.setattr(api, "SIGN_UP_EMAILS_PER_DAY", 1)
+    with monkeypatch.context() as failing:
+        failing.setattr(api, "send_email", lambda *_: (_ for _ in ()).throw(HTTPError("https://mail.example.com", 422, "refused", {}, None)))
+        api._without_details(api._send_sign_up, EMAIL)
+    api._send_sign_up(EMAIL)
+    assert len(_sent(outbox)) == 1
+
+
+def test_repeated_resets_cannot_use_up_the_total(outbox, later):
+    api.store.create_user(EMAIL, "unused")
+
+    def reset_often():
+        before = len(_sent(outbox))
+        for _ in range(8):
+            api._send_password_reset(EMAIL)
+            _post("password-reset/confirm", HOME, token=_sent(outbox)[-1]["text"].split("#reset=")[1].split()[0], password=NEW)
+        return len(_sent(outbox)) - before
+
+    assert reset_often() == 3 + 2
+    auth.auth_rate_limiter.clear()
+    later(api.DAY + 10)
+    assert reset_often() == 3 + 2
+
+
+def test_a_password_change_during_a_request_does_not_leave_a_cancelled_link(outbox, monkeypatch):
+    user_id = api.store.create_user(EMAIL, "unused")
+    allow_all = auth.email_limiter.allow_all
+
+    def change_password_then_count(*limits):
+        if limits[0][1] == "reset":
+            assert api.store.reset_password(user_id, 0, "changed")
+        return allow_all(*limits)
+
+    monkeypatch.setattr(auth.email_limiter, "allow_all", change_password_then_count)
+    api._send_password_reset(EMAIL)
+    token = _sent(outbox)[0]["text"].split("#reset=")[1].split()[0]
+    assert _post("password-reset/confirm", HOME, token=token, password=NEW).status_code == 204
+
+
+def test_unknown_sample_and_just_deleted_users_count_nothing(outbox, monkeypatch):
+    _post("demo", HOME, as_of=datetime.now(timezone.utc).date().isoformat())
+    with api.store._connect() as connection:
+        sample = connection.exec_driver_sql("SELECT email FROM users").scalar_one()
+    answers = [_answer(_post("password-reset", HOME, email=email)) for email in (UNKNOWN, sample)]
+    api.store.create_user(EMAIL, "unused")
+    answers.append(_answer(_post("password-reset", HOME, email=EMAIL)))
+    assert answers == [(202, {"status": "accepted"}, None, None)] * 3
+    assert {key for key, _ in auth.email_limiter._attempts} == {EMAIL, "everyone"}
+    messages = iter([("Subject", "Body"), None])  # Deleted while the request was being counted.
+    api._email_link("reset", EMAIL, lambda _: next(messages))
+    assert [len(times) for times in auth.email_limiter._attempts.values()] == [1, 1]
     assert len(_sent(outbox)) == 1
 
 

@@ -8,6 +8,7 @@ import logging
 from threading import Lock
 from time import perf_counter
 from typing import Annotated, Callable
+from urllib.error import HTTPError
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, Request
@@ -420,6 +421,7 @@ def login(request: AuthRequest, http_request: Request) -> LoginResponse:
 
 # Of each kind, while its links last, so if a stranger uses this up, the owner still has a working link.
 EMAILS_PER_ADDRESS = 2
+EXTRA_CHANCES_PER_DAY = 3  # For each address, after a completed reset or a send that may have failed.
 # Resend's free plan allows 100 emails a day and 3,000 a month.
 EMAILS_PER_DAY = 90
 SIGN_UP_EMAILS_PER_DAY = 60  # Anyone can ask for these for any address, so the rest are kept for password resets.
@@ -436,7 +438,9 @@ def _inbox(email: str) -> str:
     return f"{base}{plus}@{domain}"
 
 
-def _email_link(purpose: str, email: str, subject: str, body: str) -> None:
+def _email_link(purpose: str, email: str, write: Callable[[str], tuple[str, str] | None]) -> None:
+    if write(email) is None:
+        return
     address_limit = (_inbox(email), purpose, EMAILS_PER_ADDRESS, EMAIL_LINK_HOURS * 3600)
     totals = [("everyone", "all", EMAILS_PER_DAY, DAY)]
     if purpose == "sign-up":
@@ -449,21 +453,33 @@ def _email_link(purpose: str, email: str, subject: str, body: str) -> None:
         email_limiter.undo(address_limit)
         logger.error("%s email not sent: daily limit for the whole service", purpose)
         return
+    # Written again now that it is counted. A link from before could have been cancelled by a password change in between.
+    message = write(email)
+    if message is None:
+        email_limiter.undo(address_limit, *totals)
+        return
     try:
-        send_email(settings, email, subject, body)
-    except Exception:
-        email_limiter.undo(address_limit)
+        send_email(settings, email, *message)
+    except HTTPError:  # The provider refused it.
+        email_limiter.undo(address_limit, *totals)
+        raise
+    except Exception:  # It may have been sent, so it stays in the totals, and only a few can be asked for again.
+        if _allow_extra(email, f"{purpose} unsure"):
+            email_limiter.undo(address_limit)
         raise
 
 
-def _send_password_reset(email: str) -> None:
+def _allow_extra(email: str, reason: str) -> bool:
+    """Without this, one address could use up the daily total by repeating whatever gives it more emails."""
+    return email_limiter.allow(_inbox(email), reason, EXTRA_CHANCES_PER_DAY, DAY)
+
+
+def _reset_message(email: str) -> tuple[str, str] | None:
     user = store.get_user_by_email(email)
     if user is None or user["expires_at"] is not None:  # Sample users have no inbox.
-        return
+        return None
     token = create_reset_token(int(user["id"]), settings.auth_secret, user["token_version"])
-    _email_link(
-        "reset",
-        email,
+    return (
         "Reset your Cashflow password",
         "Someone asked to reset the password for your Cashflow account.\n\n"
         f"To choose a new password, open this link within {EMAIL_LINK_HOURS} hours. It works once:\n{settings.web_url}/#reset={token}\n\n"
@@ -471,27 +487,30 @@ def _send_password_reset(email: str) -> None:
     )
 
 
-def _send_sign_up(email: str) -> None:
+def _sign_up_message(email: str) -> tuple[str, str] | None:
     if store.get_user_by_email(email) is not None:
-        _email_link(
-            "sign-up",
-            email,
+        return (
             "You already have a Cashflow account",
             "Someone tried to create a Cashflow account with this address, but you already have one.\n\n"
             f"Sign in at {settings.web_url}. If you forgot your password, you can reset it there.\n\n"
             "If this was not you, ignore this email. Nothing has changed.\n",
         )
-        return
     if not settings.can_sign_up(email):
-        return
-    _email_link(
-        "sign-up",
-        email,
+        return None
+    return (
         "Finish creating your Cashflow account",
         f"To confirm this address and choose a password, open this link within {EMAIL_LINK_HOURS} hours:\n"
         f"{settings.web_url}/#signup={create_sign_up_token(email, settings.auth_secret)}\n\n"
         "If you did not ask for this, ignore this email. No account has been created.\n",
     )
+
+
+def _send_password_reset(email: str) -> None:
+    _email_link("reset", email, _reset_message)
+
+
+def _send_sign_up(email: str) -> None:
+    _email_link("sign-up", email, _sign_up_message)
 
 
 def _without_details(send: Callable[[str], None], email: str) -> None:
@@ -519,7 +538,8 @@ def confirm_password_reset(request: EmailLinkConfirmation, http_request: Request
     email = claims and store.reset_password(claims.user_id, claims.version, hash_password(request.password))
     if not email:
         raise HTTPException(status_code=400, detail="This reset link has expired or was already used. Ask for a new one.")
-    email_limiter.forget(_inbox(email), "reset")  # The links already sent have stopped working.
+    if _allow_extra(email, "reset done"):
+        email_limiter.forget(_inbox(email), "reset")  # The links already sent have stopped working.
     # The way back in while someone else is using up the sign-in limit. Earlier networks could be an intruder's.
     familiar_networks.forget(claims.user_id)
     familiar_networks.add(claims.user_id, client_key(http_request, settings.client_ip_header))
