@@ -284,6 +284,40 @@ h2 {
 .balance-spark span:nth-child(7) {
   height: 59px;
 }
+.safe-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px 30px;
+  margin-top: 13px;
+  padding: 21px 22px;
+  background: #fbfaf5d1;
+  border: 1px solid var(--line);
+}
+.safe-card > div {
+  flex: 1 1 280px;
+}
+.safe-card strong {
+  display: block;
+  margin-top: 12px;
+  font:
+    400 31px Georgia,
+    serif;
+}
+.safe-card p {
+  max-width: 640px;
+  margin-top: 10px;
+  color: var(--ink);
+  font: 13px/1.5 var(--sans);
+}
+.safe-card .safe-note {
+  color: #566555;
+  font-size: 12px;
+}
+.safe-card .outline-button {
+  margin-top: 0;
+}
 .main-grid {
   display: grid;
   grid-template-columns: minmax(0, 2.1fr) minmax(260px, 0.9fr);

@@ -56,7 +56,7 @@ mobile (Expo) ----------/          |
                                         constrained optimizer
 ```
 
-The projection engine has no FastAPI imports or database dependencies. Both clients consume the same API contract; financial rules are not duplicated in JavaScript.
+The projection engine has no FastAPI imports or database dependencies. Both clients consume the same API contract; projection rules are not duplicated in JavaScript. Safe to spend is worked out in each app from the projection it already loaded, in `safeToSpend.ts`.
 
 ## Run The Web App
 

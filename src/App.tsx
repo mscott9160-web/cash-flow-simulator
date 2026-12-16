@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import {
   addBill,
   addIncome,
@@ -11,6 +11,7 @@ import {
   deleteItem,
   deleteOverride,
   exportAccount,
+  getAccount,
   getAuthOptions,
   type AuthOptions,
   getItems,
@@ -22,6 +23,7 @@ import {
   requestPasswordReset,
   requestSignUp,
   resetPassword,
+  setCushion,
   setItemEnabled,
   startDemo,
   updateBill,
@@ -31,6 +33,7 @@ import type { RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
 import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
+import { safeToSpend } from "./safeToSpend";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import "./App.css";
 
@@ -488,7 +491,8 @@ function AssumptionsPanel() {
           <h3>Money and horizon</h3>
           <p>
             Projections use US dollars and cents, and cover 90 days from your balance date. Bills
-            and income dated that day are counted.
+            and income dated that day are counted. Safe to spend looks from today to the end of the
+            projection, and counts today's bills and income.
           </p>
         </article>
         <article>
@@ -603,53 +607,40 @@ function SettingsPanel({
   );
 }
 
-const BALANCE_HINT =
-  "Use your balance from before that day's bills and income. The projection still counts them.";
-
-function BalanceForm({
-  onSave,
+/** A form or message over the page. Nothing can close it while it is saving. */
+function Dialog({
+  labelledBy,
+  saving,
   onClose,
+  children,
 }: {
-  onSave: (balance: string, date: string) => Promise<void>;
+  labelledBy: string;
+  saving: boolean;
   onClose: () => void;
+  children: ReactNode;
 }) {
-  const [balance, setBalance] = useState("");
-  const [date, setDate] = useState(() => relativeDate(0));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
-  const balanceInput = useRef<HTMLInputElement>(null);
 
   // The browser keeps the keyboard inside an open dialog, and returns it to the button afterwards.
   useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
-    balanceInput.current?.focus();
+    const input = element?.querySelector("input");
+    input?.focus();
+    input?.select(); // Typing replaces a value that is already filled in.
     return () => element?.close();
   }, []);
 
-  // Closing early would hide whether the balance was saved.
+  // Closing early would hide whether the change was saved.
   function close() {
     if (!saving) onClose();
-  }
-
-  async function handleSave(event: FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      await onSave(balance, date);
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Could not update your balance.");
-      setSaving(false);
-    }
   }
 
   return (
     <dialog
       ref={dialog}
       className="modal-backdrop"
-      aria-labelledby="balance-title"
+      aria-labelledby={labelledBy}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault(); // Browsers force a dialog closed when Escape is pressed repeatedly.
@@ -670,6 +661,40 @@ function BalanceForm({
         close();
       }}
     >
+      {children}
+    </dialog>
+  );
+}
+
+const BALANCE_HINT =
+  "Use your balance from before that day's bills and income. The projection still counts them.";
+
+function BalanceForm({
+  onSave,
+  onClose,
+}: {
+  onSave: (balance: string, date: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [balance, setBalance] = useState("");
+  const [date, setDate] = useState(() => relativeDate(0));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSave(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(balance, date);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not update your balance.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog labelledBy="balance-title" saving={saving} onClose={onClose}>
       <form className="item-form" onSubmit={handleSave}>
         <div className="panel-heading">
           <div>
@@ -679,7 +704,7 @@ function BalanceForm({
           <button
             type="button"
             className="close-button"
-            onClick={close}
+            onClick={onClose}
             disabled={saving}
             aria-label="Close"
           >
@@ -690,7 +715,6 @@ function BalanceForm({
           Current balance
           <input
             required
-            ref={balanceInput}
             type="number"
             step="0.01"
             value={balance}
@@ -720,7 +744,127 @@ function BalanceForm({
           {saving ? "Saving…" : "Save balance"}
         </button>
       </form>
-    </dialog>
+    </Dialog>
+  );
+}
+
+function CushionForm({
+  cushion,
+  onSave,
+  onClose,
+}: {
+  cushion: string;
+  onSave: (cushion: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [value, setValue] = useState(cushion);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSave(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(value);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save your cushion.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog labelledBy="cushion-title" saving={saving} onClose={onClose}>
+      <form className="item-form" onSubmit={handleSave}>
+        <div className="panel-heading">
+          <h2 id="cushion-title">Your cushion</h2>
+          <button
+            type="button"
+            className="close-button"
+            onClick={onClose}
+            disabled={saving}
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <label>
+          Cushion
+          <input
+            required
+            type="number"
+            min="0"
+            step="0.01"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </label>
+        <p className="form-note">
+          The least you want left in your account on any day. It applies on the web and your phone.
+        </p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary-button form-submit" disabled={saving}>
+          {saving ? "Saving…" : "Save cushion"}
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+
+function SafeToSpendCard({
+  days,
+  cushion,
+  hasBills,
+  onChangeCushion,
+}: {
+  days: ProjectedDay[];
+  cushion: string;
+  hasBills: boolean;
+  onChangeCushion: () => void;
+}) {
+  const today = relativeDate(0);
+  const result = safeToSpend(days, today, cushion);
+  const hasCushion = amount(cushion) > 0;
+  const floor = hasCushion ? `your ${money(amount(cushion))} cushion` : "$0";
+
+  let text = "Update your balance to see this.";
+  if (result && !hasBills) text = "Add your bills to see this.";
+  else if (result) {
+    const lowDay = shortDate(result.lowDate);
+    if (result.amount > 0)
+      text = `If you spent this today, your plan would still be at or above ${floor} through ${shortDate(result.lastDate)}. Its lowest day is ${lowDay}.`;
+    else if (result.shortfall > 0)
+      text = `At its lowest, on ${lowDay}, your plan is ${money(result.shortfall)} below ${floor}, before any extra spending.`;
+    else text = `Your plan already comes down to ${floor} on ${lowDay}.`;
+  }
+  const showAmount = result && hasBills;
+
+  return (
+    <section className="safe-card" aria-labelledby="safe-title">
+      <div>
+        <h2 id="safe-title" className="card-label">
+          Safe to spend today
+        </h2>
+        {showAmount && <strong>{money(result.amount)}</strong>}
+        <p>{text}</p>
+        {showAmount && days[0].date < today && (
+          <p>
+            Based on your {shortDate(days[0].date)} balance. If you have spent anything since then
+            that is not in your plan, update your balance first.
+          </p>
+        )}
+        {showAmount && (
+          <p className="safe-note">An estimate from your plan, not financial advice.</p>
+        )}
+      </div>
+      <button className="outline-button" onClick={onChangeCushion}>
+        {hasCushion ? "Change cushion" : "Set a cushion"}
+      </button>
+    </section>
   );
 }
 
@@ -733,9 +877,12 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [optimization, setOptimization] = useState<Optimization | null>(null);
   const [overrides, setOverrides] = useState<Override[]>([]);
   const [accountId, setAccountId] = useState(() => getSession().accountId);
+  const [cushion, setSavedCushion] = useState("0");
+  const latestLoad = useRef(0);
   const [showAllDays, setShowAllDays] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showBalance, setShowBalance] = useState(false);
+  const [showCushion, setShowCushion] = useState(false);
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
   const [itemKind, setItemKind] = useState<ItemKind>("bill");
   const [form, setForm] = useState({
@@ -768,22 +915,32 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
+  /** Returns false when a newer load replaced this one, so an old answer never overwrites new data. */
   const refreshAccount = useCallback(async (id: number) => {
+    const load = ++latestLoad.current;
     setLoading(true);
     try {
-      const [projection, incomes, bills, savedOptimization, savedOverrides] = await Promise.all([
-        getProjection(id),
-        getItems(id, "income"),
-        getItems(id, "bill"),
-        getOptimization(id),
-        getOverrides(id),
-      ]);
+      const [account, projection, incomes, bills, savedOptimization, savedOverrides] =
+        await Promise.all([
+          getAccount(id),
+          getProjection(id),
+          getItems(id, "income"),
+          getItems(id, "bill"),
+          getOptimization(id),
+          getOverrides(id),
+        ]);
+      if (load !== latestLoad.current) return false;
+      setSavedCushion(account.cushion);
       setDays(projection);
       setItems([...incomes, ...bills]);
       setOptimization(savedOptimization);
       setOverrides(savedOverrides);
+      return true;
+    } catch (loadError) {
+      if (load !== latestLoad.current) return false;
+      throw loadError;
     } finally {
-      setLoading(false);
+      if (load === latestLoad.current) setLoading(false);
     }
   }, []);
 
@@ -792,7 +949,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     // The refresh owns loading state and synchronizes the account snapshot.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshAccount(accountId)
-      .then(() => {
+      .then((current) => {
+        if (!current) return;
         setNotice("Synced from your account");
         setError("");
       })
@@ -966,12 +1124,23 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     if (!accountId) return;
     await updateAccount(accountId, balance, date); // The form shows a failure here.
     setShowBalance(false);
-    setNotice("Balance updated");
+    await refreshAfterSaving(accountId, "balance");
+  }
+
+  async function handleSaveCushion(value: string) {
+    if (!accountId) return;
+    await setCushion(accountId, value); // The form shows a failure here.
+    setShowCushion(false);
+    await refreshAfterSaving(accountId, "cushion");
+  }
+
+  async function refreshAfterSaving(id: number, saved: "balance" | "cushion") {
+    setNotice(saved === "balance" ? "Balance updated" : "Cushion saved");
     setError("");
     try {
-      await refreshAccount(accountId);
+      await refreshAccount(id);
     } catch {
-      setError("Your balance was saved, but the new projection could not be loaded.");
+      setError(`Your ${saved} was saved, but the new projection could not be loaded.`);
     }
   }
 
@@ -979,12 +1148,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     event.preventDefault();
     setError("");
     setLoading(true);
+    let id = accountId;
     try {
-      let id = accountId;
       if (!id) {
         const created = await createAccount(form.balance || "0", form.balanceDate);
         id = created.id;
-        setAccountId(id);
         rememberAccount(id);
       }
       if (editingItem) {
@@ -1039,8 +1207,10 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         enabled: true,
       });
       setNotice(editingItem ? "Changes saved to your account" : "Saved to your account");
+      setAccountId(id); // Not sooner, or a new plan could be loaded without its first item.
       await refreshAccount(id);
     } catch (submitError) {
+      setAccountId(id);
       setError(submitError instanceof Error ? submitError.message : "Could not save this item.");
     } finally {
       setLoading(false);
@@ -1153,7 +1323,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               onClick={() =>
                 accountId &&
                 refreshAccount(accountId)
-                  .then(() => setError(""))
+                  .then((current) => current && setError(""))
                   .catch(() => undefined)
               }
               disabled={loading}
@@ -1268,6 +1438,14 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                     <div className="metric-rule bill-rule"></div>
                   </article>
                 </div>
+                {accountId && (
+                  <SafeToSpendCard
+                    days={days}
+                    cushion={cushion}
+                    hasBills={items.some((item) => item.kind === "bill")}
+                    onChangeCushion={() => setShowCushion(true)}
+                  />
+                )}
               </>
             )}
             {activeView === "Income" || activeView === "Bills" ? (
@@ -1560,6 +1738,13 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       </section>
       {showBalance && (
         <BalanceForm onSave={handleUpdateBalance} onClose={() => setShowBalance(false)} />
+      )}
+      {showCushion && (
+        <CushionForm
+          cushion={cushion}
+          onSave={handleSaveCushion}
+          onClose={() => setShowCushion(false)}
+        />
       )}
       {deletingItem && (
         <div
