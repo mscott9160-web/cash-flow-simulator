@@ -29,12 +29,12 @@ env:
     timeout: 20000
 - tapOn:
     id: field-current-balance
-- eraseText
+- eraseText: 15
 - inputText: "50"
 - pressKey: Enter
 - tapOn:
     id: field-balance-as-of
-- eraseText
+- eraseText: 15
 - inputText: "2026-06-01"
 - pressKey: Enter
 - tapOn: Save starting point
@@ -131,7 +131,7 @@ env:
 - takeScreenshot: ${maestro.platform}-refused-balance
 - tapOn:
     id: field-current-balance
-- eraseText
+- eraseText: 15
 - inputText: "-20.50"
 - pressKey: Enter
 - tapOn: Save balance
@@ -165,7 +165,7 @@ env:
 - waitForAnimationToEnd
 - tapOn:
     id: field-cushion
-- eraseText
+- eraseText: 15
 - inputText: "100"
 - pressKey: Enter
 - tapOn: Save cushion

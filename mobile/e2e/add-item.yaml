@@ -20,7 +20,7 @@ appId: com.developerfromspace.cashflow
 - pressKey: Enter
 - tapOn:
     id: field-first-date
-- eraseText
+- eraseText: 15
 - inputText: ${DATE}
 - pressKey: Enter
 - runFlow:
