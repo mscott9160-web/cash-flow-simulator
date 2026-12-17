@@ -74,11 +74,9 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   const panel = page.getByRole("complementary");
   await expect(panel).toContainText(/Move Card payment from Aug 24 to Aug \d\d/);
   const promised = await panel.locator("dd", { hasText: "With this change" }).allInnerTexts();
-  await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Apply recommendation" }).first().click();
-  await expect(
-    page.getByText(/Applied as a hypothetical schedule change for Card payment/),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Apply this change" }).first().click();
+  await expect(page.getByText(/Change applied to your plan for Card payment/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo change" }).first()).toBeVisible();
   // The plan now has the numbers that were shown before.
   const lowest = page.locator(".metric-card", { hasText: "Lowest projected" });
@@ -86,10 +84,8 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   expect(promised[1]).toBe("With this change: 0");
   await expect(lowest).toContainText("No negative days");
   await page.getByRole("button", { name: "Undo change" }).first().click();
-  await expect(
-    page.getByText(/Applied as a hypothetical schedule change for Card payment/),
-  ).toBeHidden();
-  await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
+  await expect(page.getByText(/Change applied to your plan for Card payment/)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
 
   // A new user on the same tab must not see the previous user's data, and can leave without saving any.
   // Leave an edited form and a slow export behind when signing out.
@@ -135,7 +131,7 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
-  await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Bills", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bills", exact: true })).toBeVisible();

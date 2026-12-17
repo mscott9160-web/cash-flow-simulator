@@ -1200,12 +1200,14 @@ function SuggestionPanel({
   optimization,
   balanceDate,
   headingRef,
+  actions,
   onReview,
 }: {
   suggestion: Suggestion;
   optimization: Optimization;
   balanceDate: string;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  actions: ReactNode;
   onReview: (view: View) => void;
 }) {
   const billGone = move && !bill;
@@ -1235,6 +1237,7 @@ function SuggestionPanel({
           <p>{ONLY_HERE}</p>
         </>
       )}
+      <div className="suggestion-actions">{actions}</div>
       {!billGone && ["partial", "noneMovable", "noHelp"].includes(state) && (
         <>
           <h3>Things to check</h3>
@@ -1243,7 +1246,7 @@ function SuggestionPanel({
               <li key={thing}>{thing}</li>
             ))}
           </ul>
-          <div className="review-actions">
+          <div className="suggestion-actions">
             <button className="outline-button" onClick={() => onReview("Bills")}>
               Review bills
             </button>
@@ -1455,7 +1458,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     void changeSchedule(
       event.currentTarget,
       () => createOverride(accountId, move.item_id, move.original_date, move.new_date),
-      "Hypothetical schedule change applied",
+      "Change applied to your plan",
     );
   }
 
@@ -1464,7 +1467,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     void changeSchedule(
       event.currentTarget,
       () => deleteOverride(accountId, appliedOverride.id),
-      "Hypothetical schedule change undone",
+      "Change undone",
     );
   }
 
@@ -1700,6 +1703,22 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
+  // At the top of every page, and beside the suggestion that explains them.
+  const scheduleButtons = (
+    <>
+      {appliedOverride && (
+        <button className="outline-button" onClick={handleUndoRecommendation} disabled={loading}>
+          Undo change <span>↶</span>
+        </button>
+      )}
+      {suggestion?.bill && (
+        <button className="primary-button" onClick={handleApplyRecommendation} disabled={loading}>
+          Apply this change <span>→</span>
+        </button>
+      )}
+    </>
+  );
+
   if (!token)
     return (
       <AuthScreen
@@ -1760,24 +1779,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           </div>
           {activeView !== "Assumptions" && (
             <div className="heading-actions">
-              {appliedOverride && (
-                <button
-                  className="outline-button"
-                  onClick={handleUndoRecommendation}
-                  disabled={loading}
-                >
-                  Undo change <span>↶</span>
-                </button>
-              )}
-              {suggestion?.bill && (
-                <button
-                  className="primary-button"
-                  onClick={handleApplyRecommendation}
-                  disabled={loading}
-                >
-                  Apply recommendation <span>→</span>
-                </button>
-              )}
+              {scheduleButtons}
               <button
                 className="primary-button"
                 onClick={() => {
@@ -1822,8 +1824,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         )}
         {appliedOverride && (
           <div className="notice recommendation-applied">
-            Applied as a hypothetical schedule change for {appliedOverride.bill_name}. This does not
-            make or schedule a real payment.
+            Change applied to your plan for {appliedOverride.bill_name}. This does not make or
+            schedule a real payment.
           </div>
         )}
         <p className="sr-only" role="status">
@@ -2092,6 +2094,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       optimization={optimization}
                       balanceDate={planStart}
                       headingRef={suggestionHeading}
+                      actions={scheduleButtons}
                       onReview={handleReview}
                     />
                   ) : (

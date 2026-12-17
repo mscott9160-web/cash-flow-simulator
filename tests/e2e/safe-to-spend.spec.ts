@@ -228,12 +228,12 @@ test("applying and undoing a recommendation updates the amounts, and trying a pu
   const before = await card(page).innerText();
   const lowBefore = await lowest(page).innerText();
   await expectPurchaseMatchesPage(page);
-  await page.getByRole("button", { name: "Apply recommendation" }).click();
+  await page.getByRole("button", { name: "Apply this change" }).first().click();
   await expect(card(page)).toContainText("at or above your $50 cushion");
   await expect(lowest(page)).not.toHaveText(lowBefore);
   await expectAmount(page, (await readMoney(lowest(page))) - 50);
   await expectPurchaseMatchesPage(page);
-  await page.getByRole("button", { name: "Undo change" }).click();
+  await page.getByRole("button", { name: "Undo change" }).first().click();
   await expect(card(page)).toHaveText(before, { useInnerText: true });
   await expectPurchaseMatchesPage(page);
   await page.reload();

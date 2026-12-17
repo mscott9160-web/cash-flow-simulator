@@ -4,6 +4,7 @@ import { item, mockPlan } from "./mockPlan";
 import { plan, TODAY } from "./plans";
 
 type Move = Optimization["moves"][number];
+const APPLY = "Apply this change →";
 const ONLY_HERE =
   "This only changes your plan here. It does not move a real payment or ask the company for a new date.";
 const REASON =
@@ -62,8 +63,11 @@ const firstOfTwo = [
 
 const panel = (page: Page) => page.getByRole("complementary");
 const heading = (page: Page) => panel(page).getByRole("heading", { level: 2 });
-const apply = (page: Page) => page.getByRole("button", { name: "Apply recommendation" });
-const undo = (page: Page) => page.getByRole("button", { name: "Undo change" });
+// Both are beside the suggestion, and at the top of every page.
+const apply = (page: Page) => panel(page).getByRole("button", { name: "Apply this change" });
+const topApply = (page: Page) =>
+  page.locator(".heading-actions").getByRole("button", { name: "Apply this change" });
+const undo = (page: Page) => panel(page).getByRole("button", { name: "Undo change" });
 const compare = (low: [string, string], days: [number, number]) =>
   `Lowest balanceNow: ${low[0]}With this change: ${low[1]}` +
   `Days below $0Now: ${days[0]}With this change: ${days[1]}`;
@@ -79,8 +83,11 @@ test("every state uses the exact words, and only a move can be applied", async (
   ) {
     await mockPlan(page, days, rest);
     await expect(panel(page)).toHaveText(["↗Suggested change", ...lines].join(""));
-    await expect(apply(page)).toHaveCount(canApply ? 1 : 0);
-    await expect(page.getByText(/No schedule change needed|Every move at once/)).toHaveCount(0);
+    for (const button of [apply(page), topApply(page)])
+      await expect(button).toHaveCount(canApply ? 1 : 0);
+    await expect(
+      page.getByText(/No schedule change needed|Every move at once|hypothetical/i),
+    ).toHaveCount(0);
   }
 
   const last = plan("2026-09-17", 300, []);
@@ -125,6 +132,7 @@ test("every state uses the exact words, and only a move can be applied", async (
       compare(["-$100", "$300"], [4, 0]),
       REASON,
       ONLY_HERE,
+      APPLY,
     ],
     true,
   );
@@ -137,6 +145,7 @@ test("every state uses the exact words, and only a move can be applied", async (
       compare(["-$450", "-$50"], [5, 5]),
       REASON,
       ONLY_HERE,
+      APPLY,
     ],
     true,
   );
@@ -150,6 +159,7 @@ test("every state uses the exact words, and only a move can be applied", async (
       compare(["-$400", "-$400"], [7, 4]),
       "You told us Rent can be paid between the 15th and 31st. If that is wrong, edit the bill.",
       ONLY_HERE,
+      APPLY,
       CHECK,
     ],
     true,
@@ -229,7 +239,7 @@ test("applying and undoing two moves works from the keyboard and says what comes
   await expect(announced).toHaveText("Move Dentist from Dec 17 to Dec 22");
   await expect(apply(page)).toBeFocused();
   await expect(undo(page)).toBeVisible();
-  await expect(notice).toContainText("schedule change for Insurance.");
+  await expect(notice).toContainText("Change applied to your plan for Insurance.");
 
   // Nothing is left to apply, so the keyboard moves to the heading, which is read out once.
   answers.days = clear;
@@ -239,7 +249,7 @@ test("applying and undoing two moves works from the keyboard and says what comes
   await expect(heading(page)).toHaveText("No days below $0");
   await expect(heading(page)).toBeFocused();
   await expect(announced).toBeEmpty();
-  await expect(notice).toContainText("schedule change for Dentist.");
+  await expect(notice).toContainText("Change applied to your plan for Dentist.");
 
   // Undo takes back the latest move first.
   answers.days = shorter;
@@ -248,7 +258,7 @@ test("applying and undoing two moves works from the keyboard and says what comes
   await undo(page).press("Enter");
   await expect(undo(page)).toBeFocused();
   await expect(announced).toHaveText("Move Dentist from Dec 17 to Dec 22");
-  await expect(notice).toContainText("schedule change for Insurance.");
+  await expect(notice).toContainText("Change applied to your plan for Insurance.");
   answers.overrides = [];
   answers.moves = firstOfTwo;
   await undo(page).press("Enter");
@@ -260,6 +270,17 @@ test("applying and undoing two moves works from the keyboard and says what comes
     "DELETE /overrides/2",
     "DELETE /overrides/1",
   ]);
+
+  // From another page the heading is not there, so the keyboard goes to the top and the heading is announced.
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  answers.days = clear;
+  answers.moves = [];
+  await topApply(page).press("Enter");
+  await expect(page.getByRole("heading", { name: "Bills", level: 1 })).toBeFocused();
+  await expect(announced).toHaveText("No days below $0");
+  answers.days = shorter;
+  answers.moves = firstOfTwo;
+  await page.reload();
 
   // A failure keeps the plan and the keyboard where they were.
   await page.route("**/overrides", (route) =>
