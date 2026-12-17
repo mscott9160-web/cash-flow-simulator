@@ -242,9 +242,9 @@ Approved by the owner on 2026-12-16. See [DECISIONS.md](DECISIONS.md#approved-pr
 | 3 | Safe to spend, with a low-balance cushion | Done (PR #41) |
 | 4 | Themes | Done (PR #43) |
 | 5 | What if I buy this? | Done (PR #44) |
-| 6 | Four accuracy fixes | In review |
-| 7 | Guided setup | In progress |
-| 8 | Clearer first screen | In progress |
+| 6 | Four accuracy fixes | Done (PR #45) |
+| 7 | Guided setup | In review |
+| 8 | Clearer first screen | In review |
 
 ## Explicitly Deferred Product Work
 

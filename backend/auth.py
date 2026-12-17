@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from collections import OrderedDict, deque
 import gzip
 from ipaddress import ip_address, ip_network
+import logging
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -17,6 +18,12 @@ from .settings import Settings
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+logger = logging.getLogger("cashflow.auth")
+
+
+def warn_limit(what: str) -> None:
+    """For limits on one person, address, or network. Never say which one."""
+    logger.warning("limit reached: %s", what)
 
 
 class AuthRateLimiter:
@@ -126,6 +133,7 @@ def home_network(network: str) -> str:
 
 def enforce_auth_rate_limit(request: Request, action: str, maximum: int, window_seconds: int, ip_header: str | None = None) -> None:
     if not auth_rate_limiter.allow(client_key(request, ip_header), action, maximum, window_seconds):
+        warn_limit(f"{action} from one network")
         raise HTTPException(status_code=429, detail="Too many authentication attempts", headers={"Retry-After": str(window_seconds)})
 
 
