@@ -4,6 +4,7 @@ import { field, fill, heading, mockSetup, PAY, press, RENT } from "./mockSetup";
 import { plan, rent, TODAY } from "./plans";
 
 const LOST = "Could not save. Check your connection and try again.";
+const CANNOT_CHECK = "Could not check for a saved plan. Check your connection and try again.";
 const card = (page: Page) => page.getByRole("region", { name: "Finish setting up" });
 const names = (state: { items: { name: string }[] }) => state.items.map(({ name }) => name);
 const never = { day_of_month: null, second_day_of_month: null };
@@ -429,6 +430,152 @@ test("an item saved after all is kept when the person goes on to another one", a
   }
   await expect(heading(page, 4)).toBeFocused();
   expect(state.items.slice(2).map(({ name, amount }) => [name, amount])).toEqual([["Gym", "22"]]);
+});
+
+test("a plan the server already has is opened, never replaced", async ({ page }) => {
+  const state = await mockSetup(page);
+  const retry = page.getByRole("button", { name: "Retry loading account data" });
+  const error = page.locator(".error-notice").getByRole("alert");
+  // Nothing is sent while nobody can tell whether there is a plan.
+  await fill(page, { Balance: "620" });
+  state.planCheckFails = true;
+  await press(page, "Save and continue");
+  await expect(page.locator(".setup-form").getByRole("alert")).toHaveText([CANNOT_CHECK]);
+  await expect(page.getByLabel("Balance")).toHaveValue("620");
+  expect(state.sent).toEqual([]);
+  state.planCheckFails = false;
+
+  // The plan was made, but its reply was lost.
+  state.trouble = "reply lost";
+  await press(page, "Save and continue");
+  await expect(page.getByRole("button", { name: "Save and continue" })).toBeEnabled();
+  expect(state.accounts).toBe(1);
+  await press(page, "Save and continue");
+  await expect(card(page).getByRole("listitem")).toHaveText(["Pay", "Bills", "Everyday spending"]);
+  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeFocused();
+  expect(state.sent).toHaveLength(1);
+
+  // A browser that missed the plan finds it. Until then it shows an error, not step 1.
+  await page.evaluate(() => localStorage.removeItem("cashflow-account-id"));
+  state.planCheckFails = true;
+  await page.reload();
+  await expect(error).toHaveText(CANNOT_CHECK);
+  for (const tab of ["Income", "Bills", "Projection"]) {
+    await press(page, tab);
+    await expect(error).toBeVisible();
+    await expect(page.getByLabel("Balance")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Add/ })).toHaveCount(0);
+  }
+  state.planCheckFails = false;
+  await retry.click();
+  await expect(card(page)).toBeVisible();
+  await expect(error).toHaveCount(0);
+  expect(state.sent).toHaveLength(1);
+
+  // Someone without a plan goes on to step 1 from the same error.
+  state.accounts = 0;
+  state.planCheckFails = true;
+  await page.evaluate(() => localStorage.removeItem("cashflow-account-id"));
+  await page.reload();
+  await expect(error).toBeVisible();
+  state.planCheckFails = false;
+  await retry.click();
+  await expect(heading(page, 1)).toBeFocused();
+});
+
+test("a double-click skips one step", async ({ page }) => {
+  await mockSetup(page);
+  await openStep(page, 2);
+  await page.getByRole("button", { name: "Skip for now" }).dblclick();
+  await expect(heading(page, 3)).toBeFocused();
+  await page.waitForTimeout(100);
+  await expect(heading(page, 3)).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).dblclick();
+  await expect(heading(page, 4)).toBeVisible();
+});
+
+test("after Continue on the card, Income and Bills show what is saved", async ({ page }) => {
+  const state = await mockSetup(page);
+  await openStep(page, 3);
+  await fill(page, RENT);
+  await press(page, "Continue");
+  await expect(heading(page, 4)).toBeFocused();
+  await press(page, "Skip for now");
+  await press(page, "Continue");
+  await expect(heading(page, 2)).toBeFocused();
+  await press(page, "Bills");
+  await expect(page.getByRole("button", { name: "Edit Rent" })).toBeVisible();
+  await expect(heading(page, 2)).toBeHidden();
+  await press(page, "Projection");
+  await fill(page, PAY);
+  await press(page, "Save and add another");
+  await expect(page.getByText("Added: Paycheck, $900")).toBeVisible();
+  await fill(page, { Name: "Side job" });
+
+  // What was just added is there too, and what was typed is still in the step.
+  await press(page, "Income");
+  await expect(page.getByRole("button", { name: "Edit Paycheck" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Add item/ })).toBeVisible();
+  await press(page, "Projection");
+  await expect(page.getByLabel("Name")).toHaveValue("Side job");
+  expect(names(state)).toEqual(["Rent", "Paycheck"]);
+});
+
+test("two items that look the same are both kept", async ({ page }) => {
+  const state = await mockSetup(page);
+  await openStep(page, 2);
+  // Step 2 must remember the first one, or the second would look like its lost reply.
+  await fill(page, PAY);
+  await press(page, "Save and add another");
+  await expect(page.locator(".setup-added li")).toHaveCount(1);
+  state.trouble = "lost";
+  await fill(page, { Name: "Paycheck", ...PAY });
+  await press(page, "Save and add another");
+  await expect(page.getByRole("alert")).toHaveText([LOST]);
+  await press(page, "Save and add another");
+  await expect(page.locator(".setup-added li")).toHaveCount(2);
+  expect(names(state)).toEqual(["Paycheck", "Paycheck"]);
+  await press(page, "Continue");
+  await press(page, "Skip for now");
+  await press(page, "Skip for now");
+  await expect(card(page)).toBeVisible();
+
+  // The same from the form, where the plan cannot be loaded after the first one.
+  await press(page, "Bills");
+  const form = page.getByRole("dialog");
+  const save = form.getByRole("button", { name: "Save and project" });
+  async function typeGym() {
+    await page.getByRole("button", { name: /Add item/ }).click();
+    await form.getByLabel("Name").fill("Gym");
+    await form.getByLabel("Amount").fill("20");
+  }
+  state.loadFails = true;
+  await typeGym();
+  await save.click();
+  await expect(page.getByText(/Your item was saved, but/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Gym" })).toHaveCount(1);
+  state.trouble = "lost";
+  await typeGym();
+  await save.click();
+  await expect(form.getByRole("alert")).toHaveText(LOST);
+  await save.click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit Gym" })).toHaveCount(2);
+  expect(names(state).filter((name) => name === "Gym")).toHaveLength(2);
+});
+
+test("a server error after the item was saved does not add it twice", async ({ page }) => {
+  const state = await mockSetup(page);
+  await openStep(page, 3);
+  for (const status of [500, 502, 504]) {
+    state.trouble = { status, saved: true };
+    await fill(page, { ...RENT, Name: `Bill ${status}` });
+    await press(page, "Save and add another");
+    await expect(page.getByRole("alert")).toHaveText([LOST]);
+    await press(page, "Save and add another");
+    await expect(page.getByText(`Added: Bill ${status}, $1,500`)).toBeVisible();
+  }
+  expect(names(state)).toEqual(["Bill 500", "Bill 502", "Bill 504"]);
 });
 
 test("Update balance asks whether the day is finished", async ({ page }) => {

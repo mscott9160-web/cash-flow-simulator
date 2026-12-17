@@ -5,7 +5,7 @@ import { plan, TODAY } from "./plans";
 
 type Saved = { method: string; path: string; body: Record<string, unknown> };
 /** What happens to the next save: it is lost on the way there or on the way back, or it is refused. */
-type Trouble = "lost" | "reply lost" | { status: number; detail?: string };
+type Trouble = "lost" | "reply lost" | { status: number; detail?: string; saved?: boolean };
 
 /**
  * Someone who signed up on December 16, 2026 and has no plan yet. The server here is made up and remembers what is
@@ -23,7 +23,19 @@ export async function mockSetup(page: Page) {
     wait: undefined as Promise<void> | undefined,
     loadFails: false,
     listsFail: false,
+    planCheckFails: false,
+    planChecks: 0,
   };
+  await page.route("**/api/v1/users/me", (route) => {
+    state.planChecks += 1;
+    // An older server does not know this question. That must not be read as "no plan".
+    const failed = state.planCheckFails;
+    return route.fulfill({
+      status: failed ? 404 : 200,
+      json: failed ? { detail: "Not Found" } : { account_id: state.accounts ? 1 : null },
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
   await page.route("**/api/v1/accounts**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/v1/accounts", "");
@@ -57,12 +69,13 @@ export async function mockSetup(page: Page) {
     state.sent.push({ method: request.method(), path, body });
     state.trouble = undefined;
     await state.wait;
-    if (typeof trouble === "object")
-      return route.fulfill({
-        status: trouble.status,
+    const fail = ({ status, detail }: { status: number; detail?: string }) =>
+      route.fulfill({
+        status,
         headers,
-        ...(trouble.detail ? { json: { detail: trouble.detail } } : { body: "<html></html>" }),
+        ...(detail ? { json: { detail } } : { body: "<html></html>" }),
       });
+    if (typeof trouble === "object" && !trouble.saved) return fail(trouble);
     if (trouble === "lost") return route.abort();
     let id = 1;
     if (request.method() === "DELETE")
@@ -78,6 +91,7 @@ export async function mockSetup(page: Page) {
       state.items.push(item(kind, id, String(body.name), body));
     }
     if (trouble === "reply lost") return route.abort();
+    if (trouble) return fail(trouble);
     return route.fulfill({ json: { id }, headers });
   });
   await page.clock.setFixedTime(new Date(2026, 11, 16, 12));
