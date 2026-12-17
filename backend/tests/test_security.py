@@ -267,14 +267,19 @@ def test_the_real_server_logs_each_request_once(tmp_path):
         assert ask(f"/api/v1/accounts/7731?q={PRIVATE}", **{"X-Request-ID": "made-up-1"}) == 401
         assert ask(f"/{PRIVATE}", **{"X-Request-ID": "7731_not.accepted"}) == 404
         assert ask("/health") == 200
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as visitor:  # Asks for a WebSocket.
+            visitor_port = visitor.getsockname()[1]
+            visitor.sendall(f"GET /{PRIVATE}?q={PRIVATE} HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {'A' * 22}==\r\n\r\n".encode())
+            assert visitor.recv(1000)
     finally:
         server.terminate()
         output, errors = server.communicate(timeout=10)
+    assert "7731" not in output + errors and "GET" not in errors and f":{visitor_port}" not in errors
     lines = output.splitlines()
-    assert len(lines) == 2
+    assert len(lines) == 3
     assert re.fullmatch(r"INFO cashflow\.api request method=GET path=/api/v1/accounts/{account_id} status=401 duration_ms=[\d.]+ request_id=made-up-1", lines[0])
     assert re.fullmatch(r"INFO cashflow\.api request method=GET path=unknown status=404 duration_ms=[\d.]+ request_id=[0-9a-f-]{36}", lines[1])
-    assert "7731" not in output + errors and "GET" not in errors
+    assert re.fullmatch(r"INFO cashflow\.api request method=GET path=unknown status=404 duration_ms=[\d.]+ request_id=[0-9a-f-]{36}", lines[2])
 
 
 def test_every_deletion_is_logged_by_number_only(plan, tmp_path, caplog):

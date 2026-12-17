@@ -11,7 +11,7 @@ if [ "$busy" -ne 7 ]; then # 7 means that nothing is listening.
 fi
 data="$(mktemp -d)"
 DATABASE_PATH="$data/e2e.sqlite" AUTH_RATE_LIMIT_MAX_ATTEMPTS=100 \
-  python -m uvicorn backend.api:app --port 8000 >"$data/api.log" 2>&1 &
+  python -m uvicorn backend.api:app --port 8000 --no-access-log --ws none >"$data/api.log" 2>&1 &
 api=$!
 trap 'kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
 curl --silent --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/health
