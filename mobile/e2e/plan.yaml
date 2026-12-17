@@ -115,7 +115,7 @@ env:
 - pressKey: Enter
 - tapOn: Save balance
 - extendedWaitUntil:
-    visible: "Starting balance: .*"
+    visible: Enter a balance, such as 1200[.]50[.]
     timeout: 60000
 - takeScreenshot: ${maestro.platform}-refused-balance
 - tapOn:
