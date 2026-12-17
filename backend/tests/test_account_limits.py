@@ -108,14 +108,16 @@ def test_the_sign_in_limit_expires(strangers, later):
     assert _login(PASSWORD, AWAY).status_code == 200
 
 
-def test_one_home_cannot_use_up_an_address(monkeypatch):
-    assert api.SIGN_INS_PER_ADDRESS_PER_HOME < REAL_LIMIT
+def test_one_home_cannot_use_up_an_address(monkeypatch, later):
+    assert (api.SIGN_INS_PER_ADDRESS_PER_HOME, REAL_LIMIT) == (40, 50)
     monkeypatch.setattr(api, "SIGN_INS_PER_ADDRESS_PER_HOME", 2)
     _post("register", HOME, email=EMAIL, password=PASSWORD)
     for email in (EMAIL, UNKNOWN):  # Every request comes from another /64 in the same /56.
         statuses = [_login("wrong password", f"2001:db8:0:{number:x}::1", email).status_code for number in range(5)]
         assert statuses == [401, 401, 429, 429, 429]
     assert _login(PASSWORD, "2001:db8:0:100::1").status_code == 200  # The next /56.
+    later(3610)
+    assert _login(PASSWORD, "2001:db8::1").status_code == 200
 
 
 def test_a_successful_sign_in_does_not_use_up_the_limit(strangers):
@@ -447,3 +449,14 @@ def test_the_daily_total_keeps_some_emails_for_resets(outbox, strangers, later, 
 def test_the_daily_total_fits_the_free_email_plan():
     assert api.SIGN_UP_EMAILS_PER_DAY < api.EMAILS_PER_DAY < 100
     assert api.EMAILS_PER_DAY * 31 <= 3000
+
+
+def test_the_network_of_an_emailed_sign_up_is_remembered(outbox, monkeypatch):
+    _verify_email(monkeypatch)
+    token = auth.create_sign_up_token(EMAIL, api.settings.auth_secret)
+    assert _post("sign-up/confirm", HOME, token=token, password=PASSWORD).status_code == 200
+    strangers = (f"203.0.113.{number}" for number in range(100, 200))
+    while (limited := _login("wrong password", next(strangers))).status_code != 429:
+        pass
+    assert limited.headers["retry-after"] == "3600"
+    assert _login(PASSWORD, HOME).status_code == 200

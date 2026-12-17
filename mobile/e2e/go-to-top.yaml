@@ -2,6 +2,7 @@
 # Starting from the top of the page keeps them in view.
 appId: com.developerfromspace.cashflow
 ---
+- runFlow: close-password-prompt.yaml
 - repeat:
     times: 3
     commands:
@@ -10,3 +11,4 @@ appId: com.developerfromspace.cashflow
           end: 50%, 85%
           duration: 300
 - waitForAnimationToEnd
+- runFlow: close-password-prompt.yaml

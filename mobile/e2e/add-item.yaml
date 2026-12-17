@@ -1,14 +1,19 @@
 appId: com.developerfromspace.cashflow
 ---
-- scrollUntilVisible:
-    element: Add income or bill
-    timeout: 60000
-    speed: 80
-- waitForAnimationToEnd
-- tapOn: Add income or bill
-- extendedWaitUntil:
-    visible: Add to your plan
-    timeout: 20000
+# The plan may still be loading after the last change, which can move the button off the screen.
+- retry:
+    maxRetries: 3
+    commands:
+      - runFlow: close-password-prompt.yaml
+      - scrollUntilVisible:
+          element: Add income or bill
+          timeout: 60000
+          speed: 80
+      - waitForAnimationToEnd
+      - tapOn: Add income or bill
+      - extendedWaitUntil:
+          visible: Add to your plan
+          timeout: 20000
 - tapOn: ${KIND}
 - tapOn:
     id: field-name
@@ -20,7 +25,7 @@ appId: com.developerfromspace.cashflow
 - pressKey: Enter
 - tapOn:
     id: field-first-date
-- eraseText
+- eraseText: 15
 - inputText: ${DATE}
 - pressKey: Enter
 - runFlow:

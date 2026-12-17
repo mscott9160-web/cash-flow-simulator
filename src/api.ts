@@ -47,8 +47,9 @@ import { endSession, getSession } from "./session";
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export type AuthResponse = { access_token: string; token_type: string; account_id?: number };
+export type Account = { id: number; starting_balance: string; as_of: string; cushion: string };
 export type AccountExport = {
-  account: { id: number; starting_balance: string; as_of: string };
+  account: Account;
   incomes: SavedItem[];
   bills: SavedItem[];
   overrides: Override[];
@@ -167,6 +168,18 @@ export async function updateAccount(accountId: number, startingBalance: string, 
   await request(`/api/v1/accounts/${accountId}`, {
     method: "PUT",
     body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf }),
+  });
+}
+
+export async function getAccount(accountId: number) {
+  const response = await request(`/api/v1/accounts/${accountId}`);
+  return (await response.json()) as Account;
+}
+
+export async function setCushion(accountId: number, cushion: string) {
+  await request(`/api/v1/accounts/${accountId}/cushion`, {
+    method: "PUT",
+    body: JSON.stringify({ cushion }),
   });
 }
 

@@ -110,6 +110,14 @@ jobs:
         run: |
           device=$(xcrun simctl list devices available --json | python -c "import json, sys; print(next(d['udid'] for group in json.load(sys.stdin)['devices'].values() for d in group if d['name'].startswith('iPhone')))")
           xcrun simctl bootstatus "$device" -b
+          # Ask iOS not to offer to save passwords. The tests also close that offer, in case this stops working.
+          xcrun simctl shutdown "$device"
+          data="$HOME/Library/Developer/CoreSimulator/Devices/$device/data"
+          profiles="$data/Containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles"
+          for file in "$profiles/UserSettings.plist" "$data/Library/UserConfigurationProfiles/EffectiveUserSettings.plist" "$data/Library/UserConfigurationProfiles/PublicInfo/PublicEffectiveUserSettings.plist"; do
+            plutil -replace restrictedBool.allowPasswordAutoFill.value -bool NO "$file" || echo "Not changed: $(basename "$file")"
+          done
+          xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" mobile/ios/build/Build/Products/Release-iphonesimulator/Cashflow.app
           bash mobile/e2e/run.sh
       - uses: actions/upload-artifact@v7

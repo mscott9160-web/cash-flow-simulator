@@ -60,6 +60,10 @@ class AccountRequest(BaseModel):
     as_of: PlanDate
 
 
+class CushionRequest(BaseModel):
+    cushion: Annotated[Money, Field(ge=0)]
+
+
 # bcrypt rejects the NUL character.
 Password = Annotated[str, Field(min_length=8, max_length=72, pattern=r"^[^\x00]*$")]
 
@@ -155,10 +159,11 @@ class RecurrenceResponse(BaseModel):
     second_day_of_month: int | None
 
 
-class AccountExportAccountResponse(BaseModel):
+class AccountResponse(BaseModel):
     id: int
     starting_balance: str
     as_of: date
+    cushion: str
 
 
 class AccountExportItemResponse(BaseModel):
@@ -176,7 +181,7 @@ class AccountExportItemResponse(BaseModel):
 
 
 class AccountExportResponse(BaseModel):
-    account: AccountExportAccountResponse
+    account: AccountResponse
     incomes: list[AccountExportItemResponse]
     bills: list[AccountExportItemResponse]
     overrides: list[OverrideResponse]
@@ -575,8 +580,16 @@ def create_account(request: AccountRequest, user_id: int = Depends(current_user_
 
 @app.put("/api/v1/accounts/{account_id}")
 def update_account(account_id: Id, request: AccountRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
-    """Starts the projection again from a new balance and date. Incomes, bills, and moved bills stay."""
+    """Starts the projection again from a new balance and date. The cushion, incomes, bills, and moved bills stay."""
     if not store.update_account(account_id, user_id, Account(request.starting_balance, request.as_of)):
+        raise HTTPException(status_code=404, detail="Account not found")
+    return {"id": account_id}
+
+
+@app.put("/api/v1/accounts/{account_id}/cushion")
+def set_cushion(account_id: Id, request: CushionRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
+    """Separate from the balance, so an older app that updates a balance cannot reset it."""
+    if not store.set_cushion(account_id, user_id, abs(request.cushion)):  # abs() turns -0 into 0.
         raise HTTPException(status_code=404, detail="Account not found")
     return {"id": account_id}
 
@@ -618,7 +631,15 @@ def _item_response(record: ItemRecord) -> dict:
 
 
 def _account_response(account_id: int, account: Account) -> dict:
-    return {"id": account_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of}
+    return {"id": account_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of, "cushion": str(account.cushion)}
+
+
+@app.get("/api/v1/accounts/{account_id}", response_model=AccountResponse)
+def get_account(account_id: Id, user_id: int = Depends(current_user_id)) -> dict:
+    account = store.get_account(account_id, user_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    return _account_response(account_id, account)
 
 
 @app.get("/api/v1/accounts/{account_id}/incomes")
