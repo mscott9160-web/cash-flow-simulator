@@ -5,11 +5,13 @@ import { EVERYDAY_SPENDING, missingParts } from "./answer";
 import {
   createAccount,
   findPlan,
+  isActiveSession,
   type Bill,
   type NewItem,
   type RecurrenceKind,
   type SavedItem,
 } from "./api";
+import { startPlan } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { daysProblem, daysToSave } from "./twiceAMonth";
 import {
@@ -157,27 +159,24 @@ function BalanceStep({
   const [balance, setBalance] = useState("");
   const [saving, setSaving] = useState(false);
   const { problem, fail, clear } = useProblem();
-  const tried = useRef(false);
   async function save() {
     Keyboard.dismiss();
     if (!isAmount(balance)) return fail("balance", "Enter a balance, such as 1200.50.");
     clear();
     setSaving(true);
-    if (tried.current) {
-      // The last try may have made a plan although its reply was lost. A second plan would hide it.
-      try {
-        const found = await findPlan(token);
-        if (found) return onFound(found);
-      } catch {
+    try {
+      const plan = await startPlan({
+        findPlan: () => findPlan(token),
+        isSignedIn: () => isActiveSession(token),
+        // Today's everyday spending still has to be counted, so this does not say that today is complete.
+        createPlan: () => createAccount(token, plainAmount(balance), today()),
+      });
+      if (plan.result === "found") onFound(plan.id);
+      else if (plan.result === "made") onSaved(plan.id);
+      else if (plan.result === "cannotCheck") {
         fail("form", CANNOT_CHECK);
         setSaving(false);
-        return;
       }
-    }
-    tried.current = true;
-    try {
-      // Today's everyday spending still has to be counted, so this does not say that today is complete.
-      onSaved(await createAccount(token, plainAmount(balance), today()));
     } catch (caught) {
       fail("form", couldNotSave(caught));
       setSaving(false);
@@ -560,7 +559,13 @@ export function Setup({
     if (steps.length > 1) setSteps(steps.slice(1));
     else if (plan) onDone(plan);
   }
-  if (check === "running") return <Loading />;
+  if (check === "running")
+    return (
+      <Screen>
+        <Header onLogout={onLogout} />
+        <Loading />
+      </Screen>
+    );
   if (check === "failed")
     return (
       <CannotCheck

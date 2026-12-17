@@ -40,6 +40,7 @@ import {
   ServerError,
 } from "./api";
 import { safeToSpend } from "./safeToSpend";
+import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { Setup } from "./Setup";
 import {
@@ -169,6 +170,8 @@ function balanceDateProblem(value: string) {
   return value > today() ? "The balance date cannot be in the future." : "";
 }
 
+const BALANCE_NOT_SHOWN = "Your balance was saved, but the new projection could not be loaded.";
+
 type Session = { token: string; accountId: number | null };
 
 export default function App() {
@@ -188,7 +191,6 @@ function CashflowApp() {
   const [incomes, setIncomes] = useState<SavedItem[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [cushion, setSavedCushion] = useState<string | null>(null); // null until the plan loads
-  const [dayComplete, setDayComplete] = useState(false);
   const [finishing, setFinishing] = useState(false); // Adding the parts that setup skipped.
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -209,7 +211,11 @@ function CashflowApp() {
   }, [session?.token, session?.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A slow refresh must not replace the result of a later one.
   const latestRefresh = useRef(0);
-  async function refresh(token = session?.token, accountId = session?.accountId) {
+  async function refresh(
+    token = session?.token,
+    accountId = session?.accountId,
+    failure?: string, // What to say instead of the server's message.
+  ) {
     if (!token || !accountId || token !== activeToken.current) return;
     const turn = ++latestRefresh.current;
     const isCurrent = async () => (await isActiveSession(token)) && turn === latestRefresh.current;
@@ -232,13 +238,21 @@ function CashflowApp() {
       setIncomes(nextIncomes);
       setBills(nextBills);
       setSavedCushion(nextAccount.cushion);
-      setDayComplete(Boolean(nextAccount.day_complete));
     } catch (caught) {
       if (!(await isCurrent())) return;
-      setError(caught instanceof Error ? caught.message : "Could not load your plan");
+      setError(failure ?? (caught instanceof Error ? caught.message : "Could not load your plan"));
+      if (failure) AccessibilityInfo.announceForAccessibility(failure);
     } finally {
       if (turn === latestRefresh.current) setLoading(false);
     }
+  }
+  function balanceSaved(isRead: boolean) {
+    if (isRead) return void refresh(undefined, undefined, BALANCE_NOT_SHOWN);
+    if (!session || session.token !== activeToken.current) return;
+    latestRefresh.current += 1; // A refresh from before the change must not hide this.
+    setLoading(false);
+    setError(BALANCE_NOT_SHOWN);
+    AccessibilityInfo.announceForAccessibility(BALANCE_NOT_SHOWN);
   }
   function logout() {
     signOut();
@@ -290,10 +304,10 @@ function CashflowApp() {
       incomes={incomes}
       bills={bills}
       cushion={cushion}
-      dayComplete={dayComplete}
       loading={loading}
       error={error}
       onRefresh={() => refresh()}
+      onBalanceSaved={balanceSaved}
       onDeleted={(deleted) => {
         // Gone at once, even if the plan cannot load again.
         if (deleted.kind === "income")
@@ -435,12 +449,16 @@ function BalanceModal({
   token,
   accountId,
   onClose,
+  onReload,
   onSaved,
 }: {
   token: string;
   accountId: number;
   onClose: () => void;
-  onSaved: () => void;
+  /** Loads the plan again behind the form, which stays open. */
+  onReload: () => void;
+  /** `isRead` is false when the balance was saved but could not be read back. */
+  onSaved: (isRead: boolean) => void;
 }) {
   const { color } = useTheme();
   const styles = useStyles();
@@ -465,15 +483,12 @@ function BalanceModal({
     setError("");
     setBusy(true);
     try {
-      const kept = await updateAccount(
-        token,
-        accountId,
-        plainAmount(balance),
-        asOfDate,
-        dayComplete,
-      );
-      onSaved(); // The balance was saved either way.
-      if (kept) return onClose();
+      const result = await saveBalance(dayComplete, {
+        save: () => updateAccount(token, accountId, plainAmount(balance), asOfDate, dayComplete),
+        read: () => getAccount(token, accountId),
+      });
+      if (result !== "answerLost") return onSaved(result === "saved");
+      onReload(); // The balance itself was saved.
       const text = "Your answer about that day was not saved. Try again in a few minutes.";
       setError(text);
       AccessibilityInfo.announceForAccessibility(text);
@@ -481,7 +496,7 @@ function BalanceModal({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not update your balance.");
       setBusy(false);
-      if (!(caught instanceof ServerError)) onSaved(); // It may have been saved although the reply was lost.
+      onReload(); // It may have been saved although this failed.
     }
   }
   return (
@@ -927,10 +942,10 @@ function TabbedDashboard({
   incomes,
   bills,
   cushion,
-  dayComplete,
   loading,
   error,
   onRefresh,
+  onBalanceSaved,
   onDeleted,
   onFinishSetup,
   onLogout,
@@ -943,10 +958,10 @@ function TabbedDashboard({
   incomes: SavedItem[];
   bills: Bill[];
   cushion: string | null;
-  dayComplete: boolean;
   loading: boolean;
   error: string;
   onRefresh: () => void;
+  onBalanceSaved: (isRead: boolean) => void;
   onDeleted: (item: SavedItem) => void;
   onFinishSetup: () => void;
   onLogout: () => void;
@@ -959,6 +974,10 @@ function TabbedDashboard({
   const [showAdd, setShowAdd] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const screen = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    // The message is at the top, and the form that it is about has just closed.
+    if (error === BALANCE_NOT_SHOWN) screen.current?.scrollTo({ y: 0, animated: false });
+  }, [error]);
   const summary = useMemo(
     () => ({
       current: projection[0]?.opening_balance ?? "0",
@@ -1043,8 +1062,8 @@ function TabbedDashboard({
           incomes={incomes}
           bills={bills}
           cushion={cushion}
-          dayComplete={dayComplete}
           upToDate={!loading && !error}
+          onBalanceSaved={onBalanceSaved}
           onRefresh={onRefresh}
           onAdd={openAdd}
           onEdit={setModalItem}
@@ -1215,11 +1234,11 @@ function ProjectionTab({
   bills,
   cushion,
   onRefresh,
+  onBalanceSaved,
   onAdd,
   onEdit,
   onFinishSetup,
   onReview,
-  dayComplete,
   upToDate,
 }: {
   summary: { current: string; lowest: number; negatives: number };
@@ -1232,12 +1251,11 @@ function ProjectionTab({
   bills: Bill[];
   cushion: string;
   onRefresh: () => void;
+  onBalanceSaved: (isRead: boolean) => void;
   onAdd: () => void;
   onEdit: (item: SavedItem) => void;
   onFinishSetup: () => void;
   onReview: (tab: "income" | "bills") => void;
-  /** Whether the balance already includes everything due on its date. */
-  dayComplete: boolean;
   /** False while the plan loads again, and after that fails. An old suggestion must not be applied then. */
   upToDate: boolean;
 }) {
@@ -1249,12 +1267,17 @@ function ProjectionTab({
   const [showBalance, setShowBalance] = useState(false);
   const [changed, setChanged] = useState<Changed | null>(null);
   // Stays after the plan has loaded again, until the next change here.
-  const [notice, setNotice] = useState<{ by: Changed["by"]; text: string } | null>(null);
-  const refreshAfter = (by: Changed["by"], text = "") => {
-    setChanged({ by, before: optimization, text });
-    setNotice({ by, text });
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const refreshAfter = (by: Changed["by"], about: Pick<Notice, "refusal" | "undone"> = {}) => {
+    setChanged({ by, before: optimization });
+    setNotice({ ...about, before: optimization });
     onRefresh();
   };
+  // Decided once the plan has loaded again, because the balance may have been changed on another device.
+  const undoText =
+    notice?.undone && notice.before !== optimization
+      ? undoNote(notice.undone, { projection: upcoming, bills }, dateLabel)
+      : "";
   const reload = () => {
     setNotice(null);
     onRefresh();
@@ -1340,7 +1363,12 @@ function ProjectionTab({
           token={token}
           accountId={accountId}
           onClose={() => setShowBalance(false)}
-          onSaved={reload}
+          onReload={reload}
+          onSaved={(isRead) => {
+            setShowBalance(false);
+            setNotice(null);
+            onBalanceSaved(isRead);
+          }}
         />
       ) : null}
       {[...incomes, ...bills]
@@ -1394,16 +1422,17 @@ function ProjectionTab({
           date={date}
           changed={changed}
           upToDate={upToDate}
-          refusal={notice?.by === "refused" ? notice.text : ""}
+          refusal={notice?.refusal ?? ""}
+          undoText={undoText}
           onApplied={() => refreshAfter("apply")}
-          onRefused={(text) => refreshAfter("refused", text)}
+          onRefused={(refusal) => refreshAfter("refused", { refusal })}
           onAnnounced={() => setChanged(null)}
           onReview={onReview}
         />
       ) : null}
-      {notice?.by === "undo" && notice.text ? (
+      {undoText ? (
         <View style={[styles.safePanel, { marginTop: 14, marginBottom: 0 }]}>
-          <Text style={[styles.safeText, { marginTop: 0 }]}>{notice.text}</Text>
+          <Text style={[styles.safeText, { marginTop: 0 }]}>{undoText}</Text>
         </View>
       ) : null}
       {overrides
@@ -1418,17 +1447,7 @@ function ProjectionTab({
             override={override}
             token={token}
             accountId={accountId}
-            onRefresh={() => {
-              const { bill_name, occurrence_date } = override;
-              const covered =
-                occurrence_date < planStart || (dayComplete && occurrence_date === planStart);
-              refreshAfter(
-                "undo",
-                covered
-                  ? `${bill_name} is back on ${dateLabel(occurrence_date)}. Your balance already includes that day, so it is not counted again.`
-                  : "",
-              );
-            }}
+            onRefresh={() => refreshAfter("undo", { undone: override })}
           />
         ))}
       <View style={styles.sectionHeading}>
@@ -1667,7 +1686,9 @@ function ItemRow({
 }
 
 /** A change to tell a screen reader about, once a newer result than this one has loaded. */
-type Changed = { by: "apply" | "undo" | "refused"; before: Optimization | null; text: string };
+type Changed = { by: "apply" | "undo" | "refused"; before: Optimization | null };
+/** What a change left to say. `before` is the suggestion from before the plan loaded again. */
+type Notice = { refusal?: string; undone?: Override; before: Optimization | null };
 
 function SuggestionPanel({
   token,
@@ -1681,6 +1702,7 @@ function SuggestionPanel({
   changed,
   upToDate,
   refusal,
+  undoText,
   onApplied,
   onRefused,
   onAnnounced,
@@ -1698,6 +1720,7 @@ function SuggestionPanel({
   upToDate: boolean;
   /** Why the last suggestion could not be applied. */
   refusal: string;
+  undoText: string;
   onApplied: () => void;
   onRefused: (text: string) => void;
   onAnnounced: () => void;
@@ -1735,8 +1758,8 @@ function SuggestionPanel({
     if (changed.by === "apply" && canApply) AccessibilityInfo.announceForAccessibility(heading);
     else if (changed.by !== "refused" || !canApply) {
       if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, "focus");
-      if (changed.text)
-        AccessibilityInfo.announceForAccessibilityWithOptions(changed.text, { queue: true });
+      const also = changed.by === "undo" ? undoText : refusal;
+      if (also) AccessibilityInfo.announceForAccessibilityWithOptions(also, { queue: true });
     }
     onAnnounced();
   }, [optimization]); // eslint-disable-line react-hooks/exhaustive-deps

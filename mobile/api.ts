@@ -211,7 +211,6 @@ export async function createAccount(token: string, startingBalance: string, asOf
   return account.id;
 }
 
-/** Returns whether the server also kept the answer about that day. An older server drops it. */
 export async function updateAccount(
   token: string,
   accountId: number,
@@ -231,8 +230,6 @@ export async function updateAccount(
     },
     token,
   );
-  // The reply to the change has only an id, so read it back.
-  return (await getAccount(token, accountId)).day_complete === dayComplete;
 }
 
 export async function getAccount(token: string, accountId: number) {
