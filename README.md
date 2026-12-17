@@ -147,7 +147,7 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 - `DELETE /api/v1/accounts/{account_id}` (authenticated account-level cascade delete)
 - `GET /api/v1/accounts/{account_id}/projection`
 - `GET /api/v1/accounts/{account_id}/optimization`
-- Reversible override create/list/delete endpoints. A bill cannot be moved onto a balance date that is complete, or away from it.
+- Reversible override create/list/delete endpoints. A bill cannot be moved onto a balance date that is complete, or moved at all if the balance already includes it.
 - Limits: 64 KB per request, 20 plans per person, 100 incomes and bills and 500 moved bills per plan, dates from 1900 to 2100, amounts in cents, 90 days per projection, 30 optimizations a minute per person, and 240 calculations a minute per network, which run one at a time
 - Public `GET /health` and `GET /ready`
 

@@ -108,10 +108,10 @@ The remaining security fixes come next, then a private trial with no other new f
 
 Every balance says whether its date is complete (approved 2026-12-16):
 
-- **Complete:** that day's bills and pay have already gone through, so the projection starts counting the next day. No suggestion uses the balance date, and a bill cannot be moved onto it. A bill paid that day cannot be moved away, unless it already had a saved move.
+- **Complete:** that day's bills and pay have already gone through, so the projection starts counting the next day. No suggestion uses the balance date, and a bill cannot be moved onto it.
 - **Not complete:** the balance is from before that day's bills and pay, so the projection counts everything paid on that date. This is the default, and it applies to balances saved earlier and to apps that do not ask.
 
-An item belongs to the day it is paid, after any weekend, holiday, or move. A bill moved onto the balance date before the day was marked complete counts as paid.
+An item belongs to the day it is paid, after any weekend, holiday, or move. A bill moved onto the balance date before the day was marked complete counts as paid. A payment the balance already includes cannot be moved, unless it already had a saved move.
 
 ## Open Infrastructure Inputs
 
