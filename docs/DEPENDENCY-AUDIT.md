@@ -46,4 +46,5 @@ Result: **No known vulnerabilities found.**
 - Mobile: clean; no force downgrade is approved.
 - Python: no known vulnerabilities reported by `pip-audit`.
 - CI reruns the web, mobile, and Python audits on every push and pull request.
-- Dependabot proposes weekly updates. Expo-managed packages are excluded and updated with `npx expo install --fix`.
+- Python packages are fixed to exact versions with hashes, and GitHub Actions to commits. CI and the container install the same Python packages.
+- Dependabot proposes weekly updates to both. Expo-managed packages are excluded and updated with `npx expo install --fix`.

@@ -66,6 +66,12 @@ From the repository root, install the backend dependencies once:
 python -m pip install -r backend/requirements.txt
 ```
 
+`requirements.txt` has the exact version and hashes of every package, for CI and the container too. To change one, edit `backend/requirements.in`, then run this in `backend` with [uv](https://docs.astral.sh/uv/) and commit both files. `requirements-audit.txt`, for the CI audit, works the same way.
+
+```powershell
+uv pip compile --universal --generate-hashes --python-version 3.12 --output-file requirements.txt requirements.in
+```
+
 Start the API in one terminal:
 
 ```powershell
