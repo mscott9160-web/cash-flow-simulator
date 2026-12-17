@@ -13,10 +13,11 @@ export default defineConfig([
       js.configs.recommended,
       tseslint.configs.recommended,
       reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
     ],
     languageOptions: {
       globals: globals.browser,
     },
   },
+  // Only the website is built with Vite.
+  { files: ['src/**/*.{ts,tsx}'], extends: [reactRefresh.configs.vite] },
 ])

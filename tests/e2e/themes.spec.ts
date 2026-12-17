@@ -1,74 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { palettes as phone } from "../../mobile/theme";
 import { shareSample } from "./sample";
 
-// The approved colors. Once mobile/theme.ts exists, import its palettes here instead of this table,
-// and every check below also keeps the website and the phone app the same.
-const palettes: Record<string, Record<string, string>> = {
-  light: {
-    page: "#F4F1E8",
-    panel: "#FBFAF5",
-    tint: "#E5EDE0",
-    dangerTint: "#F7E5DF",
-    ink: "#20251F",
-    muted: "#606050",
-    accent: "#38654C",
-    danger: "#A04030",
-    onAccent: "#FFFFFF",
-    card: "#38654C",
-    onCard: "#FFFFFF",
-    control: "#808070",
-    line: "#DEDDD3",
-    scrim: "#20251F55",
-  },
-  dark: {
-    page: "#101810",
-    panel: "#202820",
-    tint: "#203020",
-    dangerTint: "#402020",
-    ink: "#F0F0E0",
-    muted: "#B0B0A0",
-    accent: "#90D0A0",
-    danger: "#F0A090",
-    onAccent: "#101810",
-    card: "#305040",
-    onCard: "#F0F0E0",
-    control: "#809080",
-    line: "#405040",
-    scrim: "#000000AA",
-  },
-  ocean: {
-    page: "#E0F0F0",
-    panel: "#F0F8FF",
-    tint: "#D0E0F0",
-    dangerTint: "#F0E0E0",
-    ink: "#102030",
-    muted: "#405060",
-    accent: "#005090",
-    danger: "#A03030",
-    onAccent: "#FFFFFF",
-    card: "#104070",
-    onCard: "#FFFFFF",
-    control: "#608090",
-    line: "#B0C0D0",
-    scrim: "#10203066",
-  },
-  dusk: {
-    page: "#181020",
-    panel: "#282038",
-    tint: "#302848",
-    dangerTint: "#402030",
-    ink: "#F0E8F8",
-    muted: "#C0B0D0",
-    accent: "#D0B0FF",
-    danger: "#FFA0A0",
-    onAccent: "#181020",
-    card: "#503080",
-    onCard: "#FFFFFF",
-    control: "#9080B0",
-    line: "#504068",
-    scrim: "#000000AA",
-  },
-};
+// The phone app has the approved colors, so every check below also keeps the two apps the same.
+const palettes: Record<string, Record<string, string>> = phone;
 
 const openSample = shareSample();
 const names = ["Match device", "Light", "Dark", "Ocean", "Dusk"];
