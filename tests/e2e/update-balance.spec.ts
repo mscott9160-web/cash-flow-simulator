@@ -26,6 +26,19 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
   await form.getByLabel("Amount").fill("300");
   await form.getByLabel("Recurrence").selectOption("WEEKLY");
   await form.getByLabel("First date").fill(await localDate(page, 5));
+  // When the first item is saved but its plan cannot be loaded, the page says so.
+  let loads = 0;
+  await page.route("**/overrides", (route) => {
+    loads += 1;
+    return route.abort();
+  });
+  await form.getByRole("button", { name: "Save and project" }).click();
+  const saved = page.getByText(/Your item was saved, but the new projection/);
+  await expect(saved).toBeVisible();
+  await page.waitForTimeout(500); // A second load would replace the message.
+  await expect(saved).toBeVisible();
+  expect(loads).toBe(1);
+  await page.unroute("**/overrides");
   // A busy server is asked again instead of showing an error.
   let busy = 2;
   await page.route("**/projection?*", (route) =>
@@ -33,7 +46,7 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
       ? route.fulfill({ status: 503, json: { detail: "The service is busy." } })
       : route.continue(),
   );
-  await form.getByRole("button", { name: "Save and project" }).click();
+  await page.getByRole("button", { name: "Retry loading account data" }).click();
   const card = page.locator(".balance-card");
   await expect(card).toContainText("$500");
   await expect(card).toContainText("Update it to keep this accurate");
