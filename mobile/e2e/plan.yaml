@@ -57,7 +57,7 @@ env:
 # The day count is just below these buttons. Scrolling to it keeps them clear of the screen's edge.
 # The suggestion changes height, so wait at the top of the page for the new result.
 - waitForAnimationToEnd
-- tapOn: Apply hypothetical
+- tapOn: Apply this change
 - runFlow: go-to-top.yaml
 - extendedWaitUntil:
     visible: If you spent this today, .*
@@ -99,7 +99,7 @@ env:
 - scrollUntilVisible:
     element: 7 negative days
 - waitForAnimationToEnd
-- tapOn: Apply hypothetical
+- tapOn: Apply this change
 - runFlow: go-to-top.yaml
 - extendedWaitUntil:
     visible: If you spent this today, .*

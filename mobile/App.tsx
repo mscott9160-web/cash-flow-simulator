@@ -1699,7 +1699,7 @@ function SuggestionPanel({
           <Text style={[styles.safeNote, { marginBottom: 14 }]}>{ONLY_HERE}</Text>
           {bill ? (
             <Action
-              title={busy ? "Applying..." : "Apply hypothetical"}
+              title={busy ? "Applying..." : "Apply this change"}
               onPress={apply}
               disabled={busy}
             />
@@ -1769,7 +1769,7 @@ function AppliedOverride({
   return (
     <View style={recommendationStyles.applied}>
       <View style={recommendationStyles.appliedCopy}>
-        <Text style={styles.cardLabel}>HYPOTHETICAL CHANGE</Text>
+        <Text style={styles.cardLabel}>CHANGE IN YOUR PLAN</Text>
         <Text style={recommendationStyles.recommendationTitle}>{override.bill_name}</Text>
         <Text style={recommendationStyles.recommendationText}>
           {dateLabel(override.occurrence_date)} to {dateLabel(override.new_date)}
