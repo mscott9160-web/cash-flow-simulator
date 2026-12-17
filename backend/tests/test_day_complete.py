@@ -118,6 +118,44 @@ def test_a_bill_cannot_move_onto_a_complete_day(plan):
     assert paid() == ["2026-12-30"]
 
 
+@pytest.mark.parametrize("due, flexibility", [("2026-12-28", "FLEXIBLE"), ("2026-12-26", "FIXED")])  # The 26th is a Saturday, paid on Monday.
+def test_a_bill_cannot_move_away_from_a_complete_day(plan, due, flexibility):
+    bill = {"name": "Rent", "amount": "700", "flexibility": flexibility, "recurrence": {"kind": "ONCE", "anchor": due}}
+    bill_id = web.post(f"{plan}/bills", json=bill).json()["id"]
+
+    def move(to, occurrence=due):
+        return web.post(f"{plan}/overrides", json={"item_id": bill_id, "occurrence_date": occurrence, "new_date": to})
+
+    def paid():
+        return [day["date"] for day in web.get(f"{plan}/projection").json() if day["events"]]
+
+    web.put(plan, json={**BALANCE, "day_complete": True})
+    refused = move("2026-12-30")
+    assert (refused.status_code, refused.json()["detail"]) == (422, "Your balance already includes this payment.")
+    assert paid() == []
+    web.put(plan, json={**BALANCE, "as_of": "2026-12-27", "day_complete": True})
+    assert move("2026-12-30").status_code == 200  # Not paid yet on that balance date.
+
+    web.put(plan, json={**BALANCE, "day_complete": True})
+    assert paid() == ["2026-12-30"]
+    replaced = move("2026-12-31")
+    assert replaced.status_code == 200
+    assert paid() == ["2026-12-31"]
+    assert web.delete(f"{plan}/overrides/{replaced.json()['id']}").status_code == 204
+    assert paid() == []
+
+    web.put(plan, json=BALANCE)  # An app that does not ask about the day works as before.
+    assert move("2026-12-30").status_code == 200
+
+
+def test_a_bill_due_on_a_weekend_balance_date_can_still_move(plan):
+    bill = {"name": "Rent", "amount": "700", "flexibility": "FIXED", "recurrence": {"kind": "ONCE", "anchor": "2026-12-26"}}
+    bill_id = web.post(f"{plan}/bills", json=bill).json()["id"]
+    web.put(plan, json={**BALANCE, "as_of": "2026-12-26", "day_complete": True})  # It is paid on Monday.
+    assert web.post(f"{plan}/overrides", json={"item_id": bill_id, "occurrence_date": "2026-12-26", "new_date": "2026-12-30"}).status_code == 200
+    assert web.post(f"{plan}/overrides", json={"item_id": 999, "occurrence_date": "2026-12-28", "new_date": "2026-12-30"}).status_code == 404
+
+
 def _rule(kind, anchor, *days):
     return RecurrenceRule(RecurrenceType[kind], anchor, *days)
 
