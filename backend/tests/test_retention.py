@@ -70,7 +70,7 @@ def test_cleanup_locks_out_a_simultaneous_sign_in(store, monkeypatch):
             connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": rows[0][0]})
             connection.commit()
             results.append(attempt.result(timeout=10))
-        return len(rows)
+        return [row[0] for row in rows]
 
     monkeypatch.setattr(ScenarioStore, "_delete_users", staticmethod(sign_in_during_cleanup))
     assert store.delete_inactive_users(NOW - timedelta(days=365)) == 1

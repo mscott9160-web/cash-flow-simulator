@@ -8,6 +8,10 @@ COPY backend backend
 COPY alembic alembic
 COPY alembic.ini .
 ENV PYTHONUNBUFFERED=1 DATABASE_PATH=/data/cashflow.db
-RUN mkdir -p /data
+# A volume from before this user existed still belongs to root. Fix it once with:
+# docker compose run --rm --user root backend chown -R app /data
+RUN useradd --system --uid 10001 app && mkdir -p /data && chown app /data
+USER app
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn backend.api:app --host 0.0.0.0 --port 8000"]
+# The API writes its own request log, without addresses, ids, or anything a visitor typed.
+CMD ["sh", "-c", "alembic upgrade head && uvicorn backend.api:app --host 0.0.0.0 --port 8000 --no-access-log"]

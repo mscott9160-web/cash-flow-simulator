@@ -50,13 +50,13 @@ def test_request_id_is_propagated_and_logged_without_secrets(caplog):
     token = "Bearer secret-token-value"
 
     with caplog.at_level("INFO", logger="cashflow.api"):
-        response = client.get("/health", headers={"X-Request-ID": request_id, "Authorization": token})
+        response = client.get("/api/v1/auth/options", headers={"X-Request-ID": request_id, "Authorization": token})
 
     assert response.headers["X-Request-ID"] == request_id
     assert f"request_id={request_id}" in caplog.text
     assert token not in caplog.text
     assert "method=GET" in caplog.text
-    assert "path=/health" in caplog.text
+    assert "path=/api/v1/auth/options" in caplog.text
     assert "status=200" in caplog.text
 
 

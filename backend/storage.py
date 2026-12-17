@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from dataclasses import dataclass
 from decimal import Decimal
+import logging
 from typing import Iterator, Mapping
 
 from sqlalchemy import create_engine, event, inspect, text
@@ -9,6 +10,15 @@ from sqlalchemy.engine import Connection, Engine
 
 from .core.models import Account, Bill, BillOccurrenceOverride, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .settings import Settings
+
+
+logger = logging.getLogger("cashflow.storage")
+
+
+def _log_deleted(user_ids: list[int]) -> None:
+    """Call this after the change is saved. The number alone does not say who it was."""
+    for user_id in user_ids:
+        logger.info("deleted user %s", user_id)
 
 
 @dataclass(frozen=True)
@@ -138,7 +148,9 @@ class ScenarioStore:
         doomed = """SELECT id FROM users WHERE expires_at IS NOT NULL AND (expires_at <= :now
             OR id <= (SELECT id FROM users WHERE expires_at IS NOT NULL ORDER BY id DESC LIMIT 1 OFFSET :keep))"""
         with self._connect() as connection:
-            return self._delete_users(connection, doomed, {"now": self._timestamp(now), "keep": keep})
+            deleted = self._delete_users(connection, doomed, {"now": self._timestamp(now), "keep": keep})
+        _log_deleted(deleted)
+        return len(deleted)
 
     def delete_inactive_users(self, last_sign_in_before: datetime) -> int:
         """Delete regular users who have not signed in since the given time, with all their data.
@@ -150,15 +162,17 @@ class ScenarioStore:
         with self._connect() as connection:
             # Users with no recorded sign-in start a full period now.
             connection.execute(text("UPDATE users SET last_sign_in_at = :now WHERE expires_at IS NULL AND last_sign_in_at IS NULL"), {"now": self._timestamp(datetime.now(timezone.utc))})
-            return self._delete_users(connection, doomed, {"cutoff": self._timestamp(last_sign_in_before)})
+            deleted = self._delete_users(connection, doomed, {"cutoff": self._timestamp(last_sign_in_before)})
+        _log_deleted(deleted)
+        return len(deleted)
 
     @staticmethod
-    def _delete_users(connection: Connection, query: str, params: dict) -> int:
+    def _delete_users(connection: Connection, query: str, params: dict) -> list[int]:
         user_ids = [{"user_id": row[0]} for row in connection.execute(text(query), params)]
         if user_ids:
             connection.execute(text("DELETE FROM accounts WHERE user_id = :user_id"), user_ids)
             connection.execute(text("DELETE FROM users WHERE id = :user_id"), user_ids)
-        return len(user_ids)
+        return [row["user_id"] for row in user_ids]
 
     def record_sign_in(self, user_id: int) -> bool:
         """Restart the user's retention period. Returns False if the user no longer exists."""
@@ -239,7 +253,9 @@ class ScenarioStore:
         """Delete the login and everything it owns, including accounts the client no longer tracks."""
         with self._connect() as connection:
             connection.execute(text("DELETE FROM accounts WHERE user_id = :user_id"), {"user_id": user_id})
-            connection.execute(text("DELETE FROM users WHERE id = :user_id"), {"user_id": user_id})
+            result = connection.execute(text("DELETE FROM users WHERE id = :user_id"), {"user_id": user_id})
+        if result.rowcount:
+            _log_deleted([user_id])
 
     def create_income(self, account_id: int, income: IncomeSource, enabled: bool = True) -> int:
         with self._connect() as connection:
