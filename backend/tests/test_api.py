@@ -489,6 +489,34 @@ def test_login_returns_the_saved_account(tmp_path, monkeypatch):
     assert login["token_type"] == "bearer"
 
 
+def test_the_current_user_route_gives_the_plan_that_signing_in_opens(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "current-user.sqlite")))
+    web = TestClient(app)
+
+    def register(name):
+        credentials = {"email": f"{name}@example.com", "password": "synthetic-password"}
+        token = web.post("/api/v1/auth/register", json=credentials).json()["access_token"]
+        return credentials, {"Authorization": f"Bearer {token}"}
+
+    (credentials, owner), (_, other) = register("owner"), register("other")
+
+    def ask(headers):
+        answer = web.get("/api/v1/users/me", headers=headers)
+        assert answer.status_code == 200
+        return answer.json()
+
+    assert ask(owner) == {"account_id": None}
+    for _ in range(2):
+        newest = web.post("/api/v1/accounts", headers=owner, json={"starting_balance": "5", "as_of": "2026-12-16"}).json()["id"]
+        assert ask(owner) == {"account_id": newest}
+    assert web.post("/api/v1/auth/login", json=credentials).json()["account_id"] == newest
+    assert ask(other) == {"account_id": None}
+
+    assert web.get("/api/v1/users/me").status_code == 401
+    assert web.delete("/api/v1/users/me", headers=owner).status_code == 204
+    assert web.get("/api/v1/users/me", headers=owner).status_code == 401
+
+
 def test_delete_current_user_works_without_an_account(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "delete-current-user.sqlite")))
     auth_rate_limiter.clear()

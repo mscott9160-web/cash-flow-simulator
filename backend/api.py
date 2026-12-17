@@ -20,7 +20,7 @@ from pydantic_core import PydanticCustomError
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
-from .core.projection import MAX_SHIFT, project
+from .core.projection import MAX_SHIFT, posted_date, project
 from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, sign_in_limiter, verify_password
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
@@ -159,6 +159,10 @@ class RecurrenceResponse(BaseModel):
     anchor: date
     day_of_month: int | None
     second_day_of_month: int | None
+
+
+class UserResponse(BaseModel):
+    account_id: int | None
 
 
 class AccountResponse(BaseModel):
@@ -704,6 +708,12 @@ def delete_account(account_id: Id, user_id: int = Depends(current_user_id)) -> N
     _delete_user(user_id)
 
 
+@app.get("/api/v1/users/me", response_model=UserResponse)
+def get_current_user(user_id: int = Depends(current_user_id)) -> dict:
+    """The plan that signing in would open, so an app can check for one before starting another."""
+    return {"account_id": store.latest_account_id(user_id)}
+
+
 @app.delete("/api/v1/users/me", status_code=204)
 def delete_current_user(user_id: int = Depends(current_user_id)) -> None:
     _delete_user(user_id)
@@ -792,6 +802,10 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved bills. Undo one to move another.")
     if abs(request.new_date - request.occurrence_date) > MAX_SHIFT:
         raise HTTPException(status_code=422, detail="A bill can move by up to 31 days")
+    if account.day_complete and not replaces:  # A saved move can always be replaced.
+        bill = next((record.item for record in store.list_items(account_id, "bill") if record.id == item_id), None)
+        if bill and posted_date(bill, request.occurrence_date, {}) == account.as_of:  # It would be counted again.
+            raise HTTPException(status_code=422, detail="Your balance already includes this payment.")
     # The bill would leave the projection without having been paid. Moves saved before the day was complete were paid.
     if account.day_complete and request.new_date == account.as_of:
         raise HTTPException(status_code=422, detail="Your balance already includes everything paid on that day. Pick a later day.")
