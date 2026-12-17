@@ -135,3 +135,55 @@ test.describe("far ahead of UTC", () => {
     await expect(page.getByText(/3 negative days/).first()).toBeVisible();
   });
 });
+
+test("the item form explains failures and never mixes up items", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try with sample data" }).click();
+  await expect(page.locator(".metric-card").first()).toBeVisible();
+  const form = page.locator("form.item-form");
+  const add = page.getByRole("button", { name: /Add item/ });
+
+  // A refused change is explained inside the form.
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Car insurance" }).click();
+  await form.getByLabel("Amount").fill("99999999999999");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(form.getByRole("alert")).toHaveText(/^Amount:/);
+  await expect(form.getByRole("alert")).toBeInViewport();
+
+  // Closing it does not turn the next new item into a copy.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Add bill/ }).click();
+  await expect(form.getByLabel("Name")).toHaveValue("");
+  await expect(form.getByRole("alert")).toHaveCount(0);
+
+  // Nothing closes the form while it is saving.
+  let release = () => {};
+  await page.route("**/bills", async (route) => {
+    if (route.request().method() === "POST") await new Promise<void>((done) => (release = done));
+    await route.continue();
+  });
+  await form.getByLabel("Name").fill("Haircut");
+  await form.getByLabel("Amount").fill("30");
+  await form.getByRole("button", { name: "Save and project" }).click();
+  await expect(form.getByRole("button", { name: "Saving…" })).toBeVisible();
+  for (let press = 0; press < 4; press += 1) await page.keyboard.press("Escape");
+  await expect(form).toBeVisible();
+
+  // When only the reload fails, the page says that the item was saved, and a new form is free to use.
+  let fail = () => {};
+  await page.route("**/projection?*", async (route) => {
+    await new Promise<void>((done) => (fail = done));
+    await route.abort();
+  });
+  release();
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Projection", exact: true }).click();
+  await add.click();
+  await expect(form.getByRole("button", { name: "Save and project" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  fail();
+  await expect(page.getByText(/Your item was saved, but the new projection/)).toBeVisible();
+});

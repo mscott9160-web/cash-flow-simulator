@@ -868,6 +868,21 @@ function SafeToSpendCard({
   );
 }
 
+function blankItem() {
+  return {
+    name: "",
+    amount: "",
+    date: relativeDate(0),
+    balance: "",
+    balanceDate: relativeDate(0),
+    recurrence: "MONTHLY" as RecurrenceKind,
+    flexibility: "FLEXIBLE" as "FIXED" | "WINDOW" | "FLEXIBLE",
+    windowStart: "15",
+    windowEnd: "22",
+    enabled: true,
+  };
+}
+
 function CashflowApp({ authNotice }: { authNotice: string }) {
   const [token, setToken] = useState(() => getSession().token);
   const [isDemo, setIsDemo] = useState(() => getSession().isDemo);
@@ -879,6 +894,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [accountId, setAccountId] = useState(() => getSession().accountId);
   const [cushion, setSavedCushion] = useState("0");
   const latestLoad = useRef(0);
+  const loadingNewPlan = useRef(false); // Saving the first item already loads the plan.
   const [showAllDays, setShowAllDays] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
@@ -887,18 +903,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [showCushion, setShowCushion] = useState(false);
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
   const [itemKind, setItemKind] = useState<ItemKind>("bill");
-  const [form, setForm] = useState({
-    name: "",
-    amount: "",
-    date: relativeDate(0),
-    balance: "",
-    balanceDate: relativeDate(0),
-    recurrence: "MONTHLY" as RecurrenceKind,
-    flexibility: "FLEXIBLE" as "FIXED" | "WINDOW" | "FLEXIBLE",
-    windowStart: "15",
-    windowEnd: "22",
-    enabled: true,
-  });
+  const [form, setForm] = useState(blankItem);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("Sample projection");
   const [error, setError] = useState("");
@@ -955,8 +960,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
 
   useEffect(() => {
     if (!accountId) return;
+    if (loadingNewPlan.current) {
+      loadingNewPlan.current = false;
+      return;
+    }
     // The refresh owns loading state and synchronizes the account snapshot.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshAccount(accountId)
       .then((current) => {
         // An error stays: it can be from the first item, which creates the plan that this loads.
@@ -1158,6 +1166,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
 
   function closeItemForm() {
     setShowForm(false);
+    if (editingItem) setForm(blankItem()); // Or the next new item would start as a copy.
     setEditingItem(null);
     setItemError("");
   }
@@ -1211,18 +1220,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           Number(form.windowEnd),
         );
       closeItemForm();
-      setForm({
-        name: "",
-        amount: "",
-        date: relativeDate(0),
-        balance: "",
-        balanceDate: relativeDate(0),
-        recurrence: "MONTHLY",
-        flexibility: "FLEXIBLE",
-        windowStart: "15",
-        windowEnd: "22",
-        enabled: true,
-      });
+      setForm(blankItem());
+      setSavingItem(false); // Another form can open while the plan reloads.
+      loadingNewPlan.current = id !== accountId;
       setAccountId(id); // Not sooner, or a new plan could be loaded without its first item.
       await refreshAfterSaving(
         id,
