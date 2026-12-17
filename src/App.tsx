@@ -1234,7 +1234,6 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       setItemError(
         submitError instanceof Error ? submitError.message : "Could not save this item.",
       );
-    } finally {
       setSavingItem(false);
     }
   }

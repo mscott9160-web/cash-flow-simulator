@@ -186,4 +186,36 @@ test("the item form explains failures and never mixes up items", async ({ page }
   await expect(form).toHaveCount(0);
   fail();
   await expect(page.getByText(/Your item was saved, but the new projection/)).toBeVisible();
+
+  // A form that is still saving stays locked when an earlier save finishes loading the plan.
+  await page.unroute("**/projection?*");
+  let finishLoad = () => {};
+  await page.route(
+    "**/projection?*",
+    async (route) => {
+      await new Promise<void>((done) => (finishLoad = done));
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  for (const name of ["First", "Second"]) {
+    release = () => {};
+    await add.click();
+    await form.getByLabel("Name").fill(name);
+    await form.getByLabel("Amount").fill("10");
+    await form.getByRole("button", { name: "Save and project" }).click();
+    await expect(form.getByRole("button", { name: "Saving…" })).toBeVisible();
+    if (name === "Second") break;
+    release();
+    await expect(form).toHaveCount(0);
+  }
+  const loaded = page.waitForResponse("**/projection?*");
+  finishLoad();
+  await loaded;
+  await page.waitForTimeout(300);
+  await expect(form.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  release();
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit Second" })).toHaveCount(1);
 });
