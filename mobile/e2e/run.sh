@@ -41,6 +41,12 @@ appearance() {
   fi
 }
 check plan.yaml
+if [ "$(uname)" != Darwin ]; then
+  # Android can still be closing the app when the next test opens it, and then kills the new copy too.
+  # Not before look-light.yaml, which needs the app to stay open.
+  adb shell am force-stop com.developerfromspace.cashflow
+  sleep 5
+fi
 appearance dark
 check look-dark.yaml
 appearance light

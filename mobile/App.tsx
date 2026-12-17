@@ -212,13 +212,16 @@ function CashflowApp() {
       .catch(() => setLoading(false));
   }, []);
   useEffect(() => onSessionEnded(logout), []);
+  // Changes at once on sign-out, so an answer to the last person cannot start a refresh for the next one.
+  const activeToken = useRef<string | undefined>(undefined);
   useEffect(() => {
+    activeToken.current = session?.token;
     if (session?.accountId) refresh(session.token, session.accountId);
   }, [session?.token, session?.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A slow refresh must not replace the result of a later one.
   const latestRefresh = useRef(0);
   async function refresh(token = session?.token, accountId = session?.accountId) {
-    if (!token || !accountId) return;
+    if (!token || !accountId || token !== activeToken.current) return;
     const turn = ++latestRefresh.current;
     const isCurrent = async () => (await isActiveSession(token)) && turn === latestRefresh.current;
     setLoading(true);
@@ -255,6 +258,7 @@ function CashflowApp() {
   }
   function logout() {
     signOut();
+    activeToken.current = undefined;
     latestRefresh.current += 1; // Ignores a refresh that is still running.
     setLoading(false);
     setSession(null);
