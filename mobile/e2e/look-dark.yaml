@@ -1,0 +1,57 @@
+# Runs while the phone is in dark mode. The pictures are for a person to check:
+# the status bar, the keyboard, and the alert belong to the phone, not the app.
+appId: com.developerfromspace.cashflow
+env:
+  EMAIL: look-${Date.now()}@example.com
+  PASSWORD: correct-horse-battery-staple
+---
+- runFlow: sign-up.yaml
+- extendedWaitUntil:
+    visible: As of Jun 1[.] Update it to keep this accurate[.]
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-device-dark
+- tapOn:
+    id: update-balance
+- tapOn:
+    id: field-current-balance
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-dark-keyboard
+- tapOn: Close
+- extendedWaitUntil:
+    notVisible:
+      id: field-current-balance
+    timeout: 20000
+- runFlow: close-password-prompt.yaml
+
+# Match device still follows the phone after another theme.
+- tapOn: Settings
+- extendedWaitUntil:
+    visible:
+      id: theme-ocean
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: theme-ocean
+- extendedWaitUntil:
+    visible:
+      id: theme-ocean
+      selected: true
+    timeout: 20000
+- tapOn:
+    id: theme-device
+- extendedWaitUntil:
+    visible:
+      id: theme-device
+      selected: true
+    timeout: 20000
+- scrollUntilVisible:
+    element: Sign out
+- waitForAnimationToEnd
+- tapOn:
+    id: delete-account
+- extendedWaitUntil:
+    visible: Delete permanently
+    timeout: 20000
+- takeScreenshot: ${maestro.platform}-dark-alert
+- tapOn: Cancel

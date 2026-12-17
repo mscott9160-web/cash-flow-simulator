@@ -1,0 +1,19 @@
+# Runs after look-dark.yaml, when the phone has been switched to light mode with the app still open in Settings.
+appId: com.developerfromspace.cashflow
+---
+- launchApp:
+    stopApp: false
+- runFlow: close-password-prompt.yaml
+- extendedWaitUntil:
+    visible:
+      id: delete-account
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-device-light
+- tapOn:
+    id: delete-account
+- extendedWaitUntil:
+    visible: Delete permanently
+    timeout: 20000
+- takeScreenshot: ${maestro.platform}-light-alert
+- tapOn: Cancel

@@ -166,8 +166,14 @@ const chartHeight = 220;
 const chartPadding = { top: 12, right: 12, bottom: 12, left: 12 };
 
 function chartBalance(value: number) {
-  if (Math.abs(value) >= 1000)
-    return `${value < 0 ? "-" : ""}$${(Math.abs(value) / 1000).toFixed(1).replace(".0", "")}k`;
+  for (const [size, unit] of [
+    [1e12, "T"],
+    [1e9, "B"],
+    [1e6, "M"],
+    [1e3, "k"],
+  ] as const)
+    if (Math.abs(value) >= size)
+      return `${value < 0 ? "-" : ""}$${(Math.abs(value) / size).toFixed(1).replace(".0", "")}${unit}`;
   return money(value);
 }
 
@@ -949,6 +955,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
 
   async function handleRestartDemo() {
     setLoading(true);
@@ -1121,18 +1128,26 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
 
   async function handleDeleteItem() {
     if (!accountId || !deletingItem) return;
-    const { name } = deletingItem;
+    const { name, kind, item_id } = deletingItem;
     setDeleting(true);
     setDeleteError("");
     try {
       await deleteItem(accountId, deletingItem);
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : `Could not delete ${name}.`);
+      flushSync(() => {
+        setDeleteError(error instanceof Error ? error.message : `Could not delete ${name}.`);
+        setDeleting(false);
+      });
+      deleteButton.current?.focus();
       return;
-    } finally {
-      setDeleting(false);
     }
-    flushSync(closeDelete);
+    flushSync(() => {
+      setDeleting(false);
+      closeDelete();
+      setItems((current) =>
+        current.filter((item) => item.kind !== kind || item.item_id !== item_id),
+      );
+    });
     addButton.current?.focus(); // The button that opened this is about to go away.
     await refreshAfterSaving(accountId, `${name} was deleted`, `${name} deleted`);
   }
@@ -1821,7 +1836,12 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               <button className="outline-button" onClick={closeDelete} disabled={deleting}>
                 Cancel
               </button>
-              <button className="primary-button" onClick={handleDeleteItem} disabled={deleting}>
+              <button
+                ref={deleteButton}
+                className="primary-button"
+                onClick={handleDeleteItem}
+                disabled={deleting}
+              >
                 {deleting ? "Deleting..." : "Delete item"}
               </button>
             </div>

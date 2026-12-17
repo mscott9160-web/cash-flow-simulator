@@ -16,6 +16,10 @@ export function savedTheme(): Theme {
 }
 
 export function saveTheme(theme: Theme) {
-  localStorage.setItem(THEME_KEY, theme);
   document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    /* Storage is full. The choice still applies until the page is closed. */
+  }
 }

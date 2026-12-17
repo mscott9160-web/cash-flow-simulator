@@ -81,12 +81,26 @@ test("deleting an item works from the keyboard and shows its own failures", asyn
     await expect(dialog.getByRole("alert")).toHaveText("Synthetic failure");
     expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
     await expect(page.locator(".error-notice")).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Delete item" })).toBeFocused();
     await page.unroute("**/api/v1/accounts/*/*/*");
 
+    // It leaves the list at once, not only when the plan has loaded again.
+    let load = () => {};
+    await page.route(
+      "**/projection?*",
+      async (route) => {
+        await new Promise<void>((done) => (load = done));
+        await route.continue();
+      },
+      { times: 1 },
+    );
     await dialog.getByRole("button", { name: "Delete item" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("button", { name: add })).toBeFocused();
     await expect(items).toHaveCount(count - 1);
+    const loaded = page.waitForResponse("**/projection?*");
+    load();
+    await loaded;
     await expect(page.getByRole("button", { name: add })).toBeFocused();
   }
 });

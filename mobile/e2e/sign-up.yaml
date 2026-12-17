@@ -1,0 +1,35 @@
+appId: com.developerfromspace.cashflow
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+
+# A new person creates an account and a plan.
+- extendedWaitUntil:
+    visible: Register
+    timeout: 60000
+- tapOn: Register
+- tapOn:
+    id: field-email
+- inputText: ${EMAIL}
+- pressKey: Enter
+- tapOn:
+    id: field-password
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- tapOn: Create account
+- runFlow: dismiss-password-prompt.yaml
+- extendedWaitUntil:
+    visible: Start with today[.]
+    timeout: 20000
+- tapOn:
+    id: field-current-balance
+- eraseText: 15
+- inputText: "50"
+- pressKey: Enter
+- tapOn:
+    id: field-balance-as-of
+- eraseText: 15
+- inputText: "2026-06-01"
+- pressKey: Enter
+- tapOn: Save starting point

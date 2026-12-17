@@ -1277,3 +1277,29 @@ a:focus-visible {
 ::placeholder {
   color: var(--muted);
 }
+
+/* Windows high contrast replaces most colors. These are the parts it would hide. */
+@media (forced-colors: active) {
+  .chart {
+    --accent: CanvasText;
+    --danger: CanvasText;
+    --control: CanvasText;
+    --tint: Canvas;
+    --panel: Canvas;
+  }
+  .negative-zone {
+    border: 1px dashed CanvasText;
+  }
+  .legend i.legend-red {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+  .primary-button {
+    border: 1px solid ButtonText;
+  }
+  .segmented button.selected {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}

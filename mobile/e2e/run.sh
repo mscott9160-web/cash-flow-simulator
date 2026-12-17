@@ -17,11 +17,26 @@ trap 'kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
 curl --silent --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/health
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
 run() {
-  maestro test --test-output-dir "${OUTPUT:-mobile/e2e/output}" mobile/e2e/plan.yaml | tee "$data/maestro.log"
+  maestro test --test-output-dir "${OUTPUT:-mobile/e2e/output}" "mobile/e2e/$1" | tee "$data/maestro.log"
 }
 # On a slow machine, Maestro can lose the simulator and quit. Start over once, but never after a failed step.
-if ! run; then
+check() {
+  if run "$1"; then return; fi
   if grep -q "FAILED" "$data/maestro.log"; then exit 1; fi
   echo "Maestro stopped without a failed step. Starting over." >&2
-  run
-fi
+  run "$1"
+}
+appearance() {
+  if [ "$(uname)" = Darwin ]; then
+    xcrun simctl ui booted appearance "$1"
+  elif [ "$1" = dark ]; then
+    adb shell cmd uimode night yes
+  else
+    adb shell cmd uimode night no
+  fi
+}
+check plan.yaml
+appearance dark
+check look-dark.yaml
+appearance light
+check look-light.yaml
