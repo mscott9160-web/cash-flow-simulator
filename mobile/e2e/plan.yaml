@@ -179,7 +179,24 @@ env:
 - assertVisible: If you spent this today, .* at or above your [$]100 cushion through .*
 - takeScreenshot: ${maestro.platform}-safe-to-spend
 
-# The plan is still there after closing the app, and after signing out and in.
+# A theme applies at once.
+- runFlow: close-password-prompt.yaml
+- tapOn: Settings
+- extendedWaitUntil:
+    visible:
+      id: theme-dusk
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: theme-dusk
+- extendedWaitUntil:
+    visible:
+      id: theme-dusk
+      selected: true
+    timeout: 20000
+- takeScreenshot: ${maestro.platform}-dusk
+
+# The plan and the theme are still there after closing the app, and after signing out and in.
 - stopApp
 - launchApp
 - extendedWaitUntil:
@@ -196,6 +213,13 @@ env:
     visible: Paycheck
     timeout: 20000
 - tapOn: Settings
+- extendedWaitUntil:
+    visible:
+      id: theme-dusk
+      selected: true
+    timeout: 20000
+- scrollUntilVisible:
+    element: Sign out
 - waitForAnimationToEnd
 - tapOn: Sign out
 - runFlow: log-in.yaml
@@ -205,6 +229,13 @@ env:
 
 # Deleting the account ends access.
 - tapOn: Settings
+- extendedWaitUntil:
+    visible:
+      id: theme-dusk
+      selected: true # Signing out keeps the theme.
+    timeout: 20000
+- scrollUntilVisible:
+    element: Sign out # Below the delete button, so that button is clear of the screen's edge.
 - waitForAnimationToEnd
 - tapOn:
     id: delete-account

@@ -1,22 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { shareSample } from "./sample";
 
 const ESTIMATE = "An estimate from your plan, not financial advice.";
 const projection = (url: URL) => url.pathname.endsWith("/projection");
 const account = (url: URL) => /\/accounts\/\d+$/.test(url.pathname);
 
-/** A sample plan, because the server limits how many accounts one network can create. */
-async function openSample(page: Page) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Try with sample data" }).click();
-  await expect(card(page)).toBeVisible();
-}
-
-test.afterEach(async ({ page }) => {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  page.once("dialog", (confirm) => void confirm.accept());
-  await page.getByRole("button", { name: "Delete account" }).click();
-  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-});
+const openSample = shareSample();
 
 function card(page: Page) {
   return page.getByRole("region", { name: "Safe to spend today" });
@@ -180,6 +169,11 @@ test("safe to spend explains every state", async ({ page }) => {
       "Safe to spend looks from today to the end of the projection, and counts today's bills and income.",
     ),
   ).toBeVisible();
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  page.once("dialog", (confirm) => void confirm.accept());
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });
 
 test("applying and undoing a recommendation updates the amount and keeps the cushion", async ({
@@ -200,6 +194,7 @@ test("applying and undoing a recommendation updates the amount and keeps the cus
 test("the cushion form works from the keyboard and shows its own failures", async ({ page }) => {
   await openSample(page);
   const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  await saveCushion(page, "0"); // The plan is shared with the tests above.
   await updateBalance(page, "10000", today);
   await expect(page.locator(".balance-card strong")).toHaveText("$10,000");
   const room = await readMoney(card(page).locator("strong"));
