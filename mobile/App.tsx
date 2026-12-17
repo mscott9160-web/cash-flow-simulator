@@ -365,7 +365,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
     }
   }
   return (
-    <Screen>
+    <Screen hasFields>
       <View style={styles.authMark}>
         <Text style={styles.markText}>$</Text>
       </View>
@@ -457,7 +457,7 @@ function AccountSetup({
     }
   }
   return (
-    <Screen>
+    <Screen hasFields>
       <Header onLogout={onLogout} />
       <Text style={styles.kicker}>FIRST STEP</Text>
       <Text style={styles.title}>Start with today.</Text>
@@ -2428,21 +2428,31 @@ function Sheet({
 }
 function Screen({
   children,
+  hasFields = false,
   scrollRef,
 }: {
   children: React.ReactNode;
+  /** Keeps the box being typed in above the keyboard. */
+  hasFields?: boolean;
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const styles = useStyles();
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={styles.screen}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        behavior="padding"
+        enabled={hasFields && Platform.OS === "android"}
+        style={{ flex: 1 }}
       >
-        {children}
-      </ScrollView>
+        <ScrollView
+          ref={scrollRef}
+          automaticallyAdjustKeyboardInsets={hasFields} // Only iPhones have this.
+          contentContainerStyle={styles.screen}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
