@@ -5,6 +5,11 @@ const openSample = shareSample();
 
 test("high contrast mode and full storage keep the app usable", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Sign in to/ })).toHaveCSS(
+    "border-top-width",
+    "1px",
+  );
   await openSample(page);
 
   // The chart uses the colors the person chose in Windows, not the theme's.
@@ -22,6 +27,14 @@ test("high contrast mode and full storage keep the app usable", async ({ page })
       .getByRole("button", { name, exact: true })
       .evaluate((button) => getComputedStyle(button).backgroundColor);
   expect(await background("Bill")).not.toBe(await background("Income"));
+  await page.keyboard.press("Escape");
+
+  // A purchase that was tried keeps its outlines: the fields, the button, and the result's divider.
+  await page.getByRole("button", { name: "What if I buy this?" }).click();
+  await page.getByLabel("Price").fill("10");
+  await page.getByRole("button", { name: "Show the effect" }).click();
+  for (const part of ["dialog input", "dialog .primary-button", ".purchase-result"])
+    await expect(page.locator(part).first()).toHaveCSS("border-top-width", "1px");
   await page.keyboard.press("Escape");
 
   // A theme still applies when the browser has no room to save it.
