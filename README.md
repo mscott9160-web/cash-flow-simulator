@@ -149,7 +149,7 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 - `GET /api/v1/accounts/{account_id}` (balance, balance date, `day_complete`, and cushion)
 - `PUT /api/v1/accounts/{account_id}` (new balance and balance date; the cushion stays). Optional `day_complete`, also accepted when creating an account, says the balance already includes everything paid on its date. It is false when left out.
 - `PUT /api/v1/accounts/{account_id}/cushion` (the least the person wants left in the account, $0 or more)
-- `GET /api/v1/accounts/{account_id}/export` (authenticated account-level data export)
+- `GET /api/v1/accounts/{account_id}/export` (the login email, which is null for a sample plan, and one plan)
 - `DELETE /api/v1/accounts/{account_id}` (authenticated account-level cascade delete)
 - `GET /api/v1/accounts/{account_id}/projection`
 - `GET /api/v1/accounts/{account_id}/optimization`

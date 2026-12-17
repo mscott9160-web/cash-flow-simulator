@@ -194,6 +194,7 @@ class AccountExportItemResponse(BaseModel):
 
 
 class AccountExportResponse(BaseModel):
+    email: str | None  # A sample plan has none.
     account: AccountResponse
     incomes: list[AccountExportItemResponse]
     bills: list[AccountExportItemResponse]
@@ -774,6 +775,7 @@ def export_account(account_id: Id, user_id: int = Depends(current_user_id)) -> d
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
     return {
+        "email": store.login_email(user_id),
         "account": _account_response(account_id, account),
         "incomes": [_item_response(record) for record in store.list_items(account_id, "income")],
         "bills": [_item_response(record) for record in store.list_items(account_id, "bill")],

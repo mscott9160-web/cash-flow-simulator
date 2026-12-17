@@ -186,6 +186,11 @@ class ScenarioStore:
         with self._connect() as connection:
             return connection.execute(text("SELECT id, email, password_hash, expires_at, token_version FROM users WHERE email = :email"), {"email": email}).mappings().first()
 
+    def login_email(self, user_id: int) -> str | None:
+        """Sample users have only a made-up address, so they get None."""
+        with self._connect() as connection:
+            return connection.execute(text("SELECT email FROM users WHERE id = :user_id AND expires_at IS NULL"), {"user_id": user_id}).scalar_one_or_none()
+
     def user_exists(self, user_id: int) -> bool:
         with self._connect() as connection:
             return connection.execute(text("SELECT 1 FROM users WHERE id = :user_id"), {"user_id": user_id}).first() is not None

@@ -30,7 +30,7 @@ We may also disclose data if the law requires it.
 
 ## Your Choices
 
-- **Export:** download your plan from **Settings** at any time.
+- **Export:** download your login email and your plan from **Settings** at any time. A sample plan has no email.
 - **Delete:** **Settings > Delete account** immediately removes your login and all your plans from the live database. [Data Retention](DATA-RETENTION.md) explains how long backups last.
 - **Ask:** depending on where you live, you may have other rights over your data. Contact us as described in [Support](SUPPORT.md).
 
