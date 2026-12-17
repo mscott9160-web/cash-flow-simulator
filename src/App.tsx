@@ -881,6 +881,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const latestLoad = useRef(0);
   const [showAllDays, setShowAllDays] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [savingItem, setSavingItem] = useState(false);
+  const [itemError, setItemError] = useState("");
   const [showBalance, setShowBalance] = useState(false);
   const [showCushion, setShowCushion] = useState(false);
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
@@ -915,7 +917,6 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
-  /** Returns false when a newer load replaced this one, so an old answer never overwrites new data. */
   const [, setToday] = useState(() => relativeDate(0)); // Draws the page again when the day changes.
   useEffect(() => {
     const update = () => setToday(relativeDate(0));
@@ -923,6 +924,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
 
+  /** Returns false when a newer load replaced this one, so an old answer never overwrites new data. */
   const refreshAccount = useCallback(async (id: number) => {
     const load = ++latestLoad.current;
     setLoading(true);
@@ -1130,18 +1132,22 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     if (!accountId) return;
     await updateAccount(accountId, balance, date); // The form shows a failure here.
     setShowBalance(false);
-    await refreshAfterSaving(accountId, "balance");
+    await refreshAfterSaving(accountId, "balance", "Balance updated");
   }
 
   async function handleSaveCushion(value: string) {
     if (!accountId) return;
     await setCushion(accountId, value); // The form shows a failure here.
     setShowCushion(false);
-    await refreshAfterSaving(accountId, "cushion");
+    await refreshAfterSaving(accountId, "cushion", "Cushion saved");
   }
 
-  async function refreshAfterSaving(id: number, saved: "balance" | "cushion") {
-    setNotice(saved === "balance" ? "Balance updated" : "Cushion saved");
+  async function refreshAfterSaving(
+    id: number,
+    saved: "balance" | "cushion" | "item",
+    notice: string,
+  ) {
+    setNotice(notice);
     setError("");
     try {
       await refreshAccount(id);
@@ -1150,10 +1156,16 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
+  function closeItemForm() {
+    setShowForm(false);
+    setEditingItem(null);
+    setItemError("");
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    setError("");
-    setLoading(true);
+    setItemError("");
+    setSavingItem(true);
     let id = accountId;
     try {
       if (!id) {
@@ -1198,8 +1210,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           Number(form.windowStart),
           Number(form.windowEnd),
         );
-      setShowForm(false);
-      setEditingItem(null);
+      closeItemForm();
       setForm({
         name: "",
         amount: "",
@@ -1212,14 +1223,19 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         windowEnd: "22",
         enabled: true,
       });
-      setNotice(editingItem ? "Changes saved to your account" : "Saved to your account");
       setAccountId(id); // Not sooner, or a new plan could be loaded without its first item.
-      await refreshAccount(id);
+      await refreshAfterSaving(
+        id,
+        "item",
+        editingItem ? "Changes saved to your account" : "Saved to your account",
+      );
     } catch (submitError) {
       setAccountId(id);
-      setError(submitError instanceof Error ? submitError.message : "Could not save this item.");
+      setItemError(
+        submitError instanceof Error ? submitError.message : "Could not save this item.",
+      );
     } finally {
-      setLoading(false);
+      setSavingItem(false);
     }
   }
 
@@ -1832,24 +1848,20 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         </div>
       )}
       {showForm && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => event.target === event.currentTarget && setShowForm(false)}
-        >
+        <Dialog labelledBy="item-title" saving={savingItem} onClose={closeItemForm}>
           <form className="item-form" onSubmit={handleSubmit}>
             <div className="panel-heading">
               <div>
                 <p className="eyebrow">{editingItem ? "Edit saved item" : "Add to projection"}</p>
-                <h2>{editingItem ? "Edit item" : accountId ? "New item" : "Start your account"}</h2>
+                <h2 id="item-title">
+                  {editingItem ? "Edit item" : accountId ? "New item" : "Start your account"}
+                </h2>
               </div>
               <button
                 type="button"
                 className="close-button"
-                onClick={() => {
-                  setShowForm(false);
-                  setEditingItem(null);
-                }}
+                onClick={closeItemForm}
+                disabled={savingItem}
                 aria-label="Close"
               >
                 ×
@@ -1990,11 +2002,16 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               Dates and flexibility are saved with this recurring item and used by the projection
               engine.
             </p>
-            <button className="primary-button form-submit" disabled={loading}>
-              {loading ? "Saving…" : editingItem ? "Save changes" : "Save and project"}
+            {itemError && (
+              <p className="form-error" role="alert">
+                {itemError}
+              </p>
+            )}
+            <button className="primary-button form-submit" disabled={savingItem}>
+              {savingItem ? "Saving…" : editingItem ? "Save changes" : "Save and project"}
             </button>
           </form>
-        </div>
+        </Dialog>
       )}
     </main>
   );

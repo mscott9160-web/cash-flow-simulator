@@ -40,7 +40,13 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await itemForm.getByRole("button", { name: "Save and project" }).click();
   await loaded;
   await page.waitForTimeout(500);
-  await expect(page.getByText(/^Amount:/).first()).toBeVisible();
+  await expect(itemForm.getByRole("alert")).toHaveText(/^Amount:/);
+  await page.keyboard.press("Escape");
+  await expect(itemForm).toHaveCount(0);
+  await expect(page.getByText(/^Amount:/)).toHaveCount(0);
+  await page.getByRole("button", { name: /Add item/ }).click();
+  await expect(itemForm.getByRole("heading", { name: "New item" })).toBeVisible();
+  await expect(itemForm.getByRole("alert")).toHaveCount(0);
   await itemForm.getByLabel("Amount").fill("100");
   await itemForm.getByRole("button", { name: "Save and project" }).click();
 
