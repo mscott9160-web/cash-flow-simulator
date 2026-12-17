@@ -536,10 +536,7 @@ function BalanceModal({
   }
   return (
     <Modal visible animationType="slide" transparent onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.modalBackdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
         <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Update balance</Text>
@@ -595,10 +592,7 @@ function CushionModal({
   }
   return (
     <Modal visible animationType="slide" transparent onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.modalBackdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
         <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Your cushion</Text>
@@ -704,10 +698,7 @@ function PurchaseModal({
   }
   return (
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.modalBackdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
         <Sheet scrollRef={sheet}>
           <View style={styles.sheetHeader}>
             <Text style={[styles.sectionTitle, { flex: 1 }]}>What if I buy this?</Text>
@@ -1723,10 +1714,7 @@ function AddModal({
   const choices: RecurrenceKind[] = ["ONCE", "WEEKLY", "BIWEEKLY", "MONTHLY"];
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.modalBackdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
         <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>
