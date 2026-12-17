@@ -4,6 +4,7 @@ appId: com.developerfromspace.cashflow
 - retry:
     maxRetries: 3
     commands:
+      - runFlow: close-password-prompt.yaml
       - scrollUntilVisible:
           element: Add income or bill
           timeout: 60000
