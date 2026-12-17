@@ -2,7 +2,7 @@
 export type SafeToSpend = { amount: number; shortfall: number; lowDate: string; lastDate: string };
 
 /** Whole cents, rounded down. The small extra stops 1.15 * 100 = 114.99999999999999 from losing a cent. */
-function cents(value: string | number) {
+export function cents(value: string | number) {
   const exact = Number(value) * 100;
   return Math.floor(exact + Math.abs(exact) * 2 ** -51);
 }

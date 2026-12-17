@@ -19,9 +19,13 @@ async function expectAmount(page: Page, amount: number) {
   await expect.poll(() => readMoney(card(page).locator("strong"))).toBe(amount);
 }
 
+const lowest = (page: Page) =>
+  page.locator(".metric-card", { hasText: "Lowest projected" }).locator("strong");
+
 /** Checks every word on the card, in order. */
 async function expectCard(page: Page, lines: string[], button: string) {
-  await expect(card(page)).toHaveText(["Safe to spend today", ...lines, button].join(""));
+  const tryIt = lines.includes(ESTIMATE) ? "What if I buy this?" : ""; // Only with an amount.
+  await expect(card(page)).toHaveText(["Safe to spend today", ...lines, button, tryIt].join(""));
 }
 
 async function addItem(
@@ -176,19 +180,39 @@ test("safe to spend explains every state", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });
 
-test("applying and undoing a recommendation updates the amount and keeps the cushion", async ({
+/** "Now" in the purchase result is the same as the amounts on the page. */
+async function expectPurchaseMatchesPage(page: Page) {
+  const low = await lowest(page).innerText();
+  const safe = await card(page).locator("strong").innerText();
+  await card(page).getByRole("button", { name: "What if I buy this?" }).click();
+  const dialog = page.getByRole("dialog", { name: "What if I buy this?" });
+  await dialog.getByLabel("Price").fill("1");
+  await dialog.getByRole("button", { name: "Show the effect" }).click();
+  await expect(dialog.getByRole("status")).toContainText(`Lowest balanceNow: ${low} on `);
+  await expect(dialog.getByRole("status")).toContainText(`$50 cushionNow: ${safe}With`);
+  await page.keyboard.press("Escape");
+}
+
+test("applying and undoing a recommendation updates the amounts, and trying a purchase changes nothing", async ({
   page,
 }) => {
   await openSample(page);
   await saveCushion(page, "50");
   await expect(card(page)).toContainText(/\$0At its lowest, on .* below your \$50 cushion/);
   const before = await card(page).innerText();
+  const lowBefore = await lowest(page).innerText();
+  await expectPurchaseMatchesPage(page);
   await page.getByRole("button", { name: "Apply recommendation" }).click();
   await expect(card(page)).toContainText("at or above your $50 cushion");
-  const lowest = page.locator(".metric-card", { hasText: "Lowest projected" }).locator("strong");
-  await expectAmount(page, (await readMoney(lowest)) - 50);
+  await expect(lowest(page)).not.toHaveText(lowBefore);
+  await expectAmount(page, (await readMoney(lowest(page))) - 50);
+  await expectPurchaseMatchesPage(page);
   await page.getByRole("button", { name: "Undo change" }).click();
   await expect(card(page)).toHaveText(before, { useInnerText: true });
+  await expectPurchaseMatchesPage(page);
+  await page.reload();
+  await expect(card(page)).toHaveText(before, { useInnerText: true });
+  await expect(lowest(page)).toHaveText(lowBefore);
 });
 
 test("the cushion form works from the keyboard and shows its own failures", async ({ page }) => {

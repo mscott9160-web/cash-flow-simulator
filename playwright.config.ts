@@ -1,10 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
+import { appendFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 const databasePath = path.join(os.tmpdir(), `cash-flow-simulator-e2e-${process.pid}.sqlite`);
 // The password reset test reads the emailed link from here.
 process.env.E2E_OUTBOX ??= path.join(os.tmpdir(), `cash-flow-simulator-e2e-${process.pid}.outbox`);
+appendFileSync(process.env.E2E_OUTBOX, ""); // A test can look before the first email creates it.
 const backendPort = process.env.E2E_BACKEND_PORT ?? "8000";
 const frontendPort = process.env.E2E_FRONTEND_PORT ?? "5173";
 

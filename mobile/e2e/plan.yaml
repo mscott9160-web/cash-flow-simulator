@@ -147,6 +147,40 @@ env:
 - assertVisible: If you spent this today, .* at or above your [$]100 cushion through .*
 - takeScreenshot: ${maestro.platform}-safe-to-spend
 
+# Trying a purchase shows its effect and leaves the plan alone.
+- scrollUntilVisible:
+    element: LOWEST BALANCE
+- waitForAnimationToEnd
+- tapOn:
+    id: try-purchase
+- extendedWaitUntil:
+    visible:
+      id: field-price
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: field-price
+- inputText: "200"
+- pressKey: Enter
+- tapOn: Show the effect
+- extendedWaitUntil:
+    visible: If you paid [$]200 on .*
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-what-if
+- scrollUntilVisible:
+    element: "With this purchase: [$]1,000[.]50 on .*"
+- scrollUntilVisible:
+    element: "With this purchase: [$]900[.]50"
+- runFlow: go-to-top.yaml # Brings back the top of the panel, with its Close button.
+- tapOn: Close
+- extendedWaitUntil:
+    notVisible:
+      id: field-price
+    timeout: 60000
+- runFlow: go-to-top.yaml
+- assertVisible: "[$]1,100[.]50"
+
 # A theme applies at once.
 - runFlow: close-password-prompt.yaml
 - tapOn: Settings

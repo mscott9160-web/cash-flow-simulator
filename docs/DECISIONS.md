@@ -96,7 +96,15 @@ Owner decision, 2026-12-16. Build these before the production launch, in this or
 2. **Automated iPhone and Android tests** that run the real app in a simulator and an emulator.
 3. **Safe to spend:** what can be spent today without going below a cushion later. The person chooses the cushion.
 4. **Themes:** Light, Dark, match the device, and a few color themes.
-5. **What if I buy this?** Try a purchase before making it.
+5. **What if I buy this?** Try a purchase before making it. It never changes the saved plan. The first version has no "Add to my plan" button, because a purchase that was already paid would be counted twice (2026-12-16).
+
+Added by the owner on 2026-12-16, after reviews by Riley and Casey:
+
+6. **Four accuracy fixes:** ask for both days when pay or a bill comes twice a month; show only the result of the move that is offered; never say "No schedule change needed" while the plan goes below $0; start new website bills as "Fixed date".
+7. **Guided setup:** a new account starts with the person's own balance, pay, bills, and everyday spending, and never shows sample numbers as if they were theirs.
+8. **Clearer first screen:** say what the app does in one plain line, the same on web and phone.
+
+The remaining security fixes come next, then a private trial with no other new features until it ends.
 
 A balance is entered as it was before that day's bills and income, because the projection counts everything dated on the balance date.
 

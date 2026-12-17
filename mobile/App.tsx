@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type Ref,
+} from "react";
 import ReactNative from "react-native";
 // React Native 0.86.3's strict export map omits these runtime barrel exports.
 const {
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
   AppState,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -55,6 +65,7 @@ import {
   type SavedItem,
 } from "./api";
 import { safeToSpend } from "./safeToSpend";
+import { purchaseProblem, whatIf } from "./whatIf";
 import { themed, themeChoices, ThemeProvider, useTheme } from "./useTheme";
 
 const useRecommendationStyles = themed((color) =>
@@ -525,10 +536,7 @@ function BalanceModal({
   }
   return (
     <Modal visible animationType="slide" transparent onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.modalBackdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
         <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Update balance</Text>
@@ -584,10 +592,7 @@ function CushionModal({
   }
   return (
     <Modal visible animationType="slide" transparent onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.modalBackdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
         <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Your cushion</Text>
@@ -618,6 +623,165 @@ function CushionModal({
   );
 }
 
+const ESTIMATE = "An estimate from your plan, not financial advice.";
+const oldBalanceNote = (date: string) =>
+  `Based on your ${dateLabel(date)} balance. If you have spent anything since then that is not in your plan, update your balance first.`;
+
+/** Tries a purchase against the plan that is already loaded. Nothing is sent or saved. */
+function PurchaseModal({
+  projection,
+  cushion,
+  today: date,
+  onClose,
+}: {
+  projection: ProjectedDay[];
+  cushion: string;
+  today: string;
+  onClose: () => void;
+}) {
+  const { color } = useTheme();
+  const styles = useStyles();
+  const [price, setPrice] = useState("");
+  const [payment, setPayment] = useState(date);
+  const [tried, setTried] = useState<{ price: string; payment: string } | null>(null);
+  const sheet = useRef<ComponentRef<typeof ScrollView>>(null);
+  const noDays = !safeToSpend(projection, date, cushion);
+  const answer = tried && !noDays ? tryPurchase(tried) : null;
+
+  function tryPurchase({ price, payment }: { price: string; payment: string }) {
+    const problem = purchaseProblem(projection, date, price, payment);
+    const effect = problem ? null : whatIf(projection, date, cushion, price, payment);
+    if (problem || !effect) {
+      const error = {
+        price: "Enter a price above $0, such as 49.99.",
+        date: "Enter the date as YYYY-MM-DD.",
+        early: "Pick today or a later day.",
+        late: `Your plan only reaches ${dateLabel(projection[projection.length - 1].date)}. Pick that day or an earlier one.`,
+      }[problem ?? "date"];
+      return { error, spoken: error };
+    }
+    const { before, after, verdict } = effect;
+    const floor = Number(cushion) > 0 ? `your ${shortMoney(cushion)} cushion` : "$0";
+    const lowest = `lowest balance would be ${shortMoney(after.lowest)}, on ${dateLabel(after.lowDate)}.`;
+    const heading = `If you paid ${shortMoney(price)} on ${dateLabel(payment)}`;
+    const summary = {
+      stays: `With this purchase, your plan would stay at or above ${floor} through ${dateLabel(after.safe.lastDate)}. The ${lowest}`,
+      belowCushion: `With this purchase, your plan would go below ${floor}. The ${lowest}`,
+      belowZero: `With this purchase, your plan would go below $0. The ${lowest}`,
+      alreadyBelowCushion: `Your plan already goes below ${floor} without this purchase. With it, the ${lowest}`,
+      alreadyBelowZero: `Your plan already goes below $0 without this purchase. With it, the ${lowest}`,
+    }[verdict];
+    const comparisons = [
+      {
+        label: "Lowest balance",
+        now: `${shortMoney(before.lowest)} on ${dateLabel(before.lowDate)}`,
+        then: `${shortMoney(after.lowest)} on ${dateLabel(after.lowDate)}`,
+      },
+      {
+        label: "Days below $0",
+        now: String(before.daysBelowZero),
+        then: String(after.daysBelowZero),
+      },
+      {
+        label: `Safe to spend today${Number(cushion) > 0 ? `, with ${floor}` : ""}`,
+        now: shortMoney(before.safe.amount),
+        then: shortMoney(after.safe.amount),
+      },
+    ];
+    return { heading, summary, comparisons, spoken: `${heading}. ${summary}` };
+  }
+  function submit() {
+    Keyboard.dismiss();
+    const next = { price: plainAmount(price), payment: payment.trim() };
+    setTried(next);
+    AccessibilityInfo.announceForAccessibility(tryPurchase(next).spoken);
+  }
+  return (
+    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
+        <Sheet scrollRef={sheet}>
+          <View style={styles.sheetHeader}>
+            <Text style={[styles.sectionTitle, { flex: 1 }]}>What if I buy this?</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              hitSlop={12}
+              onPress={onClose}
+            >
+              <Ionicons name="close" size={26} color={color.muted} />
+            </Pressable>
+          </View>
+          {noDays ? (
+            <Text style={styles.safeText}>Update your balance to see this.</Text>
+          ) : (
+            <>
+              <Field
+                label="Price"
+                value={price}
+                onChangeText={(value) => {
+                  setPrice(value);
+                  setTried(null);
+                }}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+              />
+              <Field
+                label="Payment date"
+                value={payment}
+                onChangeText={(value) => {
+                  setPayment(value);
+                  setTried(null);
+                }}
+                placeholder="YYYY-MM-DD"
+              />
+              <Text style={[styles.muted, { marginBottom: 12 }]}>
+                Use the full price, with tax and delivery. This counts all of it on one day.
+              </Text>
+              <Action title="Show the effect" onPress={submit} />
+            </>
+          )}
+          {answer ? (
+            <View
+              onLayout={({ nativeEvent }) =>
+                sheet.current?.scrollTo({ y: nativeEvent.layout.y, animated: true })
+              }
+            >
+              {"error" in answer ? (
+                <Text style={styles.error}>{answer.error}</Text>
+              ) : (
+                <>
+                  <Text accessibilityRole="header" style={[styles.sectionTitle, styles.answer]}>
+                    {answer.heading}
+                  </Text>
+                  <Text style={[styles.safeText, { marginBottom: 14 }]}>{answer.summary}</Text>
+                  {answer.comparisons.map(({ label, now, then }) => (
+                    <View key={label} style={styles.comparison}>
+                      <Text style={styles.comparisonLabel}>{label}</Text>
+                      <Text style={styles.comparisonLine}>
+                        Now: <Text style={styles.comparisonValue}>{now}</Text>
+                      </Text>
+                      <Text style={styles.comparisonLine}>
+                        With this purchase: <Text style={styles.comparisonValue}>{then}</Text>
+                      </Text>
+                    </View>
+                  ))}
+                  {projection[0].date < date ? (
+                    <Text style={styles.safeNote}>
+                      {oldBalanceNote(projection[0].date)} These numbers start today, so the lowest
+                      balance on your plan can be different.
+                    </Text>
+                  ) : null}
+                  <Text style={styles.safeNote}>{ESTIMATE} Your saved plan has not changed.</Text>
+                </>
+              )}
+            </View>
+          ) : null}
+        </Sheet>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 function SafeToSpendPanel({
   token,
   accountId,
@@ -638,6 +802,7 @@ function SafeToSpendPanel({
   const { color } = useTheme();
   const styles = useStyles();
   const [showCushion, setShowCushion] = useState(false);
+  const [showPurchase, setShowPurchase] = useState(false);
   const hasCushion = Number(cushion) > 0;
   const floor = hasCushion ? `your ${shortMoney(cushion)} cushion` : "$0";
   const result = safeToSpend(projection, date, cushion);
@@ -659,24 +824,41 @@ function SafeToSpendPanel({
       {result && hasBills ? (
         <>
           {projection[0].date < date ? (
-            <Text style={styles.safeNote}>
-              Based on your {dateLabel(projection[0].date)} balance. If you have spent anything
-              since then that is not in your plan, update your balance first.
-            </Text>
+            <Text style={styles.safeNote}>{oldBalanceNote(projection[0].date)}</Text>
           ) : null}
-          <Text style={styles.safeNote}>An estimate from your plan, not financial advice.</Text>
+          <Text style={styles.safeNote}>{ESTIMATE}</Text>
         </>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        testID="cushion"
-        onPress={() => setShowCushion(true)}
-        style={[styles.balanceButton, { borderColor: color.accent }]}
-      >
-        <Text style={[styles.actionText, { color: color.accent }]}>
-          {hasCushion ? "Change cushion" : "Set a cushion"}
-        </Text>
-      </Pressable>
+      <View style={styles.safeActions}>
+        <Pressable
+          accessibilityRole="button"
+          testID="cushion"
+          onPress={() => setShowCushion(true)}
+          style={[styles.balanceButton, { borderColor: color.accent }]}
+        >
+          <Text style={[styles.actionText, { color: color.accent }]}>
+            {hasCushion ? "Change cushion" : "Set a cushion"}
+          </Text>
+        </Pressable>
+        {result && hasBills ? (
+          <Pressable
+            accessibilityRole="button"
+            testID="try-purchase"
+            onPress={() => setShowPurchase(true)}
+            style={[styles.balanceButton, { borderColor: color.accent }]}
+          >
+            <Text style={[styles.actionText, { color: color.accent }]}>What if I buy this?</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {showPurchase ? (
+        <PurchaseModal
+          projection={projection}
+          cushion={cushion}
+          today={date}
+          onClose={() => setShowPurchase(false)}
+        />
+      ) : null}
       {showCushion ? (
         <CushionModal
           token={token}
@@ -1202,7 +1384,8 @@ function AssumptionsTab() {
         Projections use US dollars and cents, and cover 90 days from your balance date. Bills and
         income dated that day are counted. US federal holidays and weekends are non-business days.
         Safe to spend looks from today to the end of the projection, and counts today's bills and
-        income.
+        income. What if I buy this? counts a purchase on the day you pick, even on a weekend, and
+        never changes your plan.
       </Text>
       <Text style={[styles.intro, { marginTop: 24 }]}>Posting and scheduling rules</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
@@ -1531,10 +1714,7 @@ function AddModal({
   const choices: RecurrenceKind[] = ["ONCE", "WEEKLY", "BIWEEKLY", "MONTHLY"];
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.modalBackdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
         <Sheet>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>
@@ -1915,12 +2095,19 @@ function NavigationTabs({
   );
 }
 /** The panel that slides up from the bottom, clear of the phone's own buttons. */
-function Sheet({ children }: { children: React.ReactNode }) {
+function Sheet({
+  children,
+  scrollRef,
+}: {
+  children: React.ReactNode;
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+}) {
   const styles = useStyles();
   const { bottom } = useSafeAreaInsets();
   return (
     <View style={styles.sheet}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{ padding: 24, paddingBottom: 24 + bottom }}
         keyboardShouldPersistTaps="handled"
       >
@@ -2127,6 +2314,7 @@ const useStyles = themed((color) =>
     balance: { color: color.onCard, fontFamily: "Georgia", fontSize: 38, marginTop: 14 },
     cardHint: { color: color.onCard, fontSize: 11, marginTop: 6 },
     balanceButton: {
+      maxWidth: "100%",
       alignSelf: "flex-start",
       minHeight: 44,
       justifyContent: "center",
@@ -2142,6 +2330,12 @@ const useStyles = themed((color) =>
       padding: 22,
       marginBottom: 12,
     },
+    safeActions: { flexDirection: "row", flexWrap: "wrap", columnGap: 12 },
+    answer: { marginTop: 24 },
+    comparison: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 12 },
+    comparisonLabel: { color: color.muted, fontSize: 13, fontWeight: "700", marginBottom: 4 },
+    comparisonLine: { color: color.muted, fontSize: 14, lineHeight: 21 },
+    comparisonValue: { color: color.ink, fontWeight: "700" },
     safeText: { color: color.ink, fontSize: 14, lineHeight: 21, marginTop: 10 },
     safeNote: { color: color.muted, fontSize: 13, lineHeight: 19, marginTop: 8 },
     metrics: { flexDirection: "row", gap: 12 },
