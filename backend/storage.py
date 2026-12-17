@@ -83,7 +83,7 @@ class ScenarioStore:
         user_id_suffix = " AUTOINCREMENT" if engine.dialect.name == "sqlite" else ""
         with engine.begin() as connection:
             connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, expires_at TEXT, last_sign_in_at TEXT, token_version INTEGER NOT NULL DEFAULT 0)"))
-            connection.execute(text(f"CREATE TABLE IF NOT EXISTS accounts (id {id_type} PRIMARY KEY, user_id INTEGER, starting_balance TEXT NOT NULL, as_of TEXT NOT NULL, cushion TEXT NOT NULL DEFAULT '0')"))
+            connection.execute(text(f"CREATE TABLE IF NOT EXISTS accounts (id {id_type} PRIMARY KEY, user_id INTEGER, starting_balance TEXT NOT NULL, as_of TEXT NOT NULL, cushion TEXT NOT NULL DEFAULT '0', day_complete INTEGER NOT NULL DEFAULT 0)"))
             connection.execute(text(f"""CREATE TABLE IF NOT EXISTS items (
                 id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
                 kind TEXT NOT NULL CHECK(kind IN ('income', 'bill')), name TEXT NOT NULL, amount TEXT NOT NULL,
@@ -113,6 +113,8 @@ class ScenarioStore:
                     connection.execute(text("ALTER TABLE accounts ADD COLUMN user_id INTEGER"))
                 if "cushion" not in account_columns:
                     connection.execute(text("ALTER TABLE accounts ADD COLUMN cushion TEXT NOT NULL DEFAULT '0'"))
+                if "day_complete" not in account_columns:
+                    connection.execute(text("ALTER TABLE accounts ADD COLUMN day_complete INTEGER NOT NULL DEFAULT 0"))
 
     def check_ready(self) -> None:
         self._initialize()
@@ -205,15 +207,15 @@ class ScenarioStore:
 
     @staticmethod
     def _insert_account(connection: Connection, account: Account, user_id: int | None) -> int:
-        result = connection.execute(text("INSERT INTO accounts (user_id, starting_balance, as_of, cushion) VALUES (:user_id, :starting_balance, :as_of, :cushion) RETURNING id"), {"user_id": user_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat(), "cushion": str(account.cushion)})
+        result = connection.execute(text("INSERT INTO accounts (user_id, starting_balance, as_of, cushion, day_complete) VALUES (:user_id, :starting_balance, :as_of, :cushion, :day_complete) RETURNING id"), {"user_id": user_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat(), "cushion": str(account.cushion), "day_complete": int(account.day_complete)})
         return int(result.scalar_one())
 
     def update_account(self, account_id: int, user_id: int, account: Account) -> bool:
-        """Change the balance and date. The cushion stays, because older apps do not send one."""
+        """Change the balance, its date, and whether that day is complete. The cushion stays, because older apps do not send one."""
         with self._connect() as connection:
             result = connection.execute(
-                text("UPDATE accounts SET starting_balance = :starting_balance, as_of = :as_of WHERE id = :account_id AND user_id = :user_id"),
-                {"starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat(), "account_id": account_id, "user_id": user_id},
+                text("UPDATE accounts SET starting_balance = :starting_balance, as_of = :as_of, day_complete = :day_complete WHERE id = :account_id AND user_id = :user_id"),
+                {"starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat(), "day_complete": int(account.day_complete), "account_id": account_id, "user_id": user_id},
             )
             return result.rowcount == 1
 
@@ -236,14 +238,14 @@ class ScenarioStore:
         return self._count("SELECT COUNT(*) FROM overrides WHERE account_id = :value", account_id)
 
     def get_account(self, account_id: int, user_id: int | None = None) -> Account | None:
-        query = "SELECT starting_balance, as_of, cushion FROM accounts WHERE id = :account_id"
+        query = "SELECT starting_balance, as_of, cushion, day_complete FROM accounts WHERE id = :account_id"
         params = {"account_id": account_id}
         if user_id is not None:
             query += " AND user_id = :user_id"
             params["user_id"] = user_id
         with self._connect() as connection:
             row = connection.execute(text(query), params).mappings().first()
-        return None if row is None else Account(Decimal(row["starting_balance"]), date.fromisoformat(row["as_of"]), Decimal(row["cushion"]))
+        return None if row is None else Account(Decimal(row["starting_balance"]), date.fromisoformat(row["as_of"]), Decimal(row["cushion"]), bool(row["day_complete"]))
 
     def latest_account_id(self, user_id: int) -> int | None:
         with self._connect() as connection:

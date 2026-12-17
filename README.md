@@ -139,14 +139,15 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 - New passwords are checked against a list of common ones in `backend/common-passwords.txt.gz` ([source and license](backend/THIRD-PARTY-NOTICES.txt)). Existing passwords keep working.
 - All of these limits are kept in memory, so a restart clears them.
 - Account, income, and bill CRUD under `/api/v1/accounts`
-- `GET /api/v1/accounts/{account_id}` (balance, balance date, and cushion)
-- `PUT /api/v1/accounts/{account_id}` (new balance and balance date; the cushion stays)
+- `GET /api/v1/users/me` (the number of the person's newest plan, or null)
+- `GET /api/v1/accounts/{account_id}` (balance, balance date, `day_complete`, and cushion)
+- `PUT /api/v1/accounts/{account_id}` (new balance and balance date; the cushion stays). Optional `day_complete`, also accepted when creating an account, says the balance already includes everything paid on its date. It is false when left out.
 - `PUT /api/v1/accounts/{account_id}/cushion` (the least the person wants left in the account, $0 or more)
 - `GET /api/v1/accounts/{account_id}/export` (authenticated account-level data export)
 - `DELETE /api/v1/accounts/{account_id}` (authenticated account-level cascade delete)
 - `GET /api/v1/accounts/{account_id}/projection`
 - `GET /api/v1/accounts/{account_id}/optimization`
-- Reversible override create/list/delete endpoints
+- Reversible override create/list/delete endpoints. A bill cannot be moved onto a balance date that is complete, or moved at all if the balance already includes it.
 - Limits: 64 KB per request, 20 plans per person, 100 incomes and bills and 500 moved bills per plan, dates from 1900 to 2100, amounts in cents, 90 days per projection, 30 optimizations a minute per person, and 240 calculations a minute per network, which run one at a time
 - Public `GET /health` and `GET /ready`
 

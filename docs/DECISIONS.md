@@ -106,7 +106,12 @@ Added by the owner on 2026-12-16, after reviews by Riley and Casey:
 
 The remaining security fixes come next, then a private trial with no other new features until it ends.
 
-A balance is entered as it was before that day's bills and income, because the projection counts everything dated on the balance date. The guided setup replaces this rule (approved 2026-12-16): updating a balance asks whether that day's bills and pay have already gone through, and if they have, the projection leaves them out.
+Every balance says whether its date is complete (approved 2026-12-16):
+
+- **Complete:** that day's bills and pay have already gone through, so the projection starts counting the next day. No suggestion uses the balance date, and a bill cannot be moved onto it.
+- **Not complete:** the balance is from before that day's bills and pay, so the projection counts everything paid on that date. This is the default, and it applies to balances saved earlier and to apps that do not ask.
+
+An item belongs to the day it is paid, after any weekend, holiday, or move. A bill moved onto the balance date before the day was marked complete counts as paid. A payment the balance already includes cannot be moved, unless it already had a saved move.
 
 ## Open Infrastructure Inputs
 

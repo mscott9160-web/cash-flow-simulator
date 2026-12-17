@@ -26,7 +26,7 @@ from starlette.routing import Match
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
-from .core.projection import MAX_SHIFT, project
+from .core.projection import MAX_SHIFT, posted_date, project
 from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, sign_in_limiter, verify_password, warn_limit
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
@@ -64,6 +64,8 @@ class RecurrenceRequest(BaseModel):
 class AccountRequest(BaseModel):
     starting_balance: Money
     as_of: PlanDate
+    # Older apps do not send this. Their balances are from before that day's bills and income.
+    day_complete: bool = False
 
 
 class CushionRequest(BaseModel):
@@ -165,11 +167,16 @@ class RecurrenceResponse(BaseModel):
     second_day_of_month: int | None
 
 
+class UserResponse(BaseModel):
+    account_id: int | None
+
+
 class AccountResponse(BaseModel):
     id: int
     starting_balance: str
     as_of: date
     cushion: str
+    day_complete: bool
 
 
 class AccountExportItemResponse(BaseModel):
@@ -686,14 +693,14 @@ def create_account(request: AccountRequest, user_id: int = Depends(current_user_
         raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
     if store.count_accounts(user_id) >= MAX_ACCOUNTS:
         raise HTTPException(status_code=409, detail=f"You can have up to {MAX_ACCOUNTS} plans")
-    account_id = store.create_account(Account(request.starting_balance, request.as_of), user_id)
+    account_id = store.create_account(Account(request.starting_balance, request.as_of, day_complete=request.day_complete), user_id)
     return {"id": account_id}
 
 
 @app.put("/api/v1/accounts/{account_id}")
 def update_account(account_id: Id, request: AccountRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     """Starts the projection again from a new balance and date. The cushion, incomes, bills, and moved bills stay."""
-    if not store.update_account(account_id, user_id, Account(request.starting_balance, request.as_of)):
+    if not store.update_account(account_id, user_id, Account(request.starting_balance, request.as_of, day_complete=request.day_complete)):
         raise HTTPException(status_code=404, detail="Account not found")
     return {"id": account_id}
 
@@ -743,7 +750,7 @@ def _item_response(record: ItemRecord) -> dict:
 
 
 def _account_response(account_id: int, account: Account) -> dict:
-    return {"id": account_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of, "cushion": str(account.cushion)}
+    return {"id": account_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of, "cushion": str(account.cushion), "day_complete": account.day_complete}
 
 
 @app.get("/api/v1/accounts/{account_id}", response_model=AccountResponse)
@@ -784,6 +791,12 @@ def delete_account(account_id: Id, user_id: int = Depends(current_user_id)) -> N
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     _delete_user(user_id)
+
+
+@app.get("/api/v1/users/me", response_model=UserResponse)
+def get_current_user(user_id: int = Depends(current_user_id)) -> dict:
+    """The plan that signing in would open, so an app can check for one before starting another."""
+    return {"account_id": store.latest_account_id(user_id)}
 
 
 @app.delete("/api/v1/users/me", status_code=204)
@@ -863,7 +876,8 @@ def set_bill_enabled(account_id: Id, item_id: Id, request: EnabledRequest, user_
 
 @app.post("/api/v1/accounts/{account_id}/overrides", response_model=dict[str, int])
 def create_override(account_id: Id, request: OverrideRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
-    if store.get_account(account_id, user_id) is None:
+    account = store.get_account(account_id, user_id)
+    if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
     item_id = request.item_id or request.bill_id
     if item_id is None:
@@ -873,6 +887,13 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved bills. Undo one to move another.")
     if abs(request.new_date - request.occurrence_date) > MAX_SHIFT:
         raise HTTPException(status_code=422, detail="A bill can move by up to 31 days")
+    if not replaces:  # A saved move can always be replaced.
+        bill = next((record.item for record in store.list_items(account_id, "bill") if record.id == item_id), None)
+        if bill and posted_date(bill, request.occurrence_date, {}) < account.first_day:  # It would be counted again.
+            raise HTTPException(status_code=422, detail="Your balance already includes this payment.")
+    # The bill would leave the projection without having been paid. Moves saved before the day was complete were paid.
+    if account.day_complete and request.new_date == account.as_of:
+        raise HTTPException(status_code=422, detail="Your balance already includes everything paid on that day. Pick a later day.")
     # Moving the same bill again replaces its earlier move.
     override_id = store.create_override(account_id, item_id, request.occurrence_date, request.new_date)
     if override_id is None:
