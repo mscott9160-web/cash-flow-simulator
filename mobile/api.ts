@@ -59,7 +59,14 @@ export type SavedItem = {
   window_end?: number;
 };
 export type Bill = SavedItem & { kind: "bill" };
-export type Account = { id: number; starting_balance: string; as_of: string; cushion: string };
+export type Account = {
+  id: number;
+  starting_balance: string;
+  as_of: string;
+  cushion: string;
+  /** Whether everything due on the balance date had already gone through. */
+  day_complete?: boolean;
+};
 export type AccountExport = {
   account: Account;
   incomes: SavedItem[];
@@ -87,6 +94,9 @@ function describe(detail: ErrorDetail) {
     .join(". ");
 }
 
+/** An error that the server explained. Its message is safe to show. */
+export class ServerError extends Error {}
+
 let sessionEnded: (() => void) | undefined;
 /** Runs when the server no longer accepts the current sign-in, for example after a password reset. */
 export function onSessionEnded(handler: () => void) {
@@ -105,14 +115,14 @@ async function request(path: string, init: RequestInit = {}, token?: string) {
   }
   if (response.status === 401 && token && (await isActiveSession(token))) sessionEnded?.();
   if (!response.ok) {
-    let message = "Something went wrong";
+    let message = "";
     try {
       const body = (await response.json()) as { detail?: ErrorDetail };
-      if (body.detail) message = describe(body.detail) || message;
+      if (body.detail) message = describe(body.detail);
     } catch {
       /* Empty error responses are valid. */
     }
-    throw new Error(message);
+    throw message ? new ServerError(message) : new Error("Something went wrong");
   }
   return response;
 }
@@ -153,6 +163,23 @@ export async function restoreSession() {
   return token ? { token, accountId: accountId ? Number(accountId) : null } : null;
 }
 
+const hiddenKey = (accountId: number) => `cashflow-setup-hidden-${accountId}`;
+/** Whether "Finish setting up" was hidden on this phone for this plan. */
+export function isSetupHidden(accountId: number) {
+  try {
+    return SecureStore.getItem(hiddenKey(accountId)) === "yes";
+  } catch {
+    return false;
+  }
+}
+export function hideSetup(accountId: number) {
+  try {
+    SecureStore.setItem(hiddenKey(accountId), "yes");
+  } catch {
+    /* It stays hidden until the app closes. */
+  }
+}
+
 // Guards against a slow response for one user landing after another has signed in.
 export async function isActiveSession(token: string) {
   return (await SecureStore.getItemAsync(TOKEN_KEY)) === token;
@@ -179,10 +206,18 @@ export async function updateAccount(
   accountId: number,
   startingBalance: string,
   asOf: string,
+  dayComplete: boolean,
 ) {
   await request(
     `/api/v1/accounts/${accountId}`,
-    { method: "PUT", body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf }) },
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        starting_balance: startingBalance,
+        as_of: asOf,
+        day_complete: dayComplete,
+      }),
+    },
     token,
   );
 }
@@ -254,19 +289,17 @@ function billPayload(item: BillFields) {
       : {}),
   };
 }
-export async function addItem(
-  token: string,
-  accountId: number,
-  item: {
-    kind: "income" | "bill";
-    name: string;
-    amount: string;
-    recurrence: SavedItem["recurrence"];
-    flexibility?: BillFlexibility;
-    windowStart?: number;
-    windowEnd?: number;
-  },
-) {
+export type NewItem = {
+  kind: "income" | "bill";
+  name: string;
+  amount: string;
+  recurrence: SavedItem["recurrence"];
+  flexibility?: BillFlexibility;
+  windowStart?: number;
+  windowEnd?: number;
+};
+/** Returns the new item's id. */
+export async function addItem(token: string, accountId: number, item: NewItem) {
   const payload = {
     name: item.name,
     amount: item.amount,
@@ -279,11 +312,12 @@ export async function addItem(
         })
       : {}),
   };
-  await request(
+  const response = await request(
     `/api/v1/accounts/${accountId}/${item.kind === "income" ? "incomes" : "bills"}`,
     { method: "POST", body: JSON.stringify(payload) },
     token,
   );
+  return ((await response.json()) as { id: number }).id;
 }
 
 export async function getIncomes(token: string, accountId: number) {

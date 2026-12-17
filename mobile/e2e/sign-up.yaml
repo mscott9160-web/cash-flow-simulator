@@ -21,17 +21,83 @@ appId: com.developerfromspace.cashflow
 - pressKey: Enter
 - tapOn: Create account
 - runFlow: dismiss-password-prompt.yaml
+
+# The guided setup. Only the balance and one paycheck are added here.
+- runScript: dates.js
 - extendedWaitUntil:
-    visible: Start with today[.]
+    visible: .*What is in your account now[?]
     timeout: 60000
+- takeScreenshot: ${maestro.platform}-setup-balance
 - tapOn:
-    id: field-current-balance
-- eraseText: 15
+    id: field-balance
 - inputText: "50"
 - pressKey: Enter
+- scrollUntilVisible:
+    element: Save and continue
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: Save and continue
+- extendedWaitUntil:
+    visible: .*When do you get paid next[?]
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: field-amount-you-take-home
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn:
-    id: field-balance-as-of
-- eraseText: 15
-- inputText: "2026-06-01"
+    id: field-amount-you-take-home
+- inputText: "500"
 - pressKey: Enter
-- tapOn: Save starting point
+- scrollUntilVisible:
+    element: Once
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: Once
+- scrollUntilVisible:
+    element:
+      id: field-next-payday
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: field-next-payday
+- inputText: ${output.payDate}
+- pressKey: Enter
+- takeScreenshot: ${maestro.platform}-setup-pay
+- scrollUntilVisible:
+    element: Continue
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: .*What bills are coming up[?]
+    timeout: 60000
+- scrollUntilVisible:
+    element: Skip for now
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: Skip for now
+- extendedWaitUntil:
+    visible: .*What do you spend in a usual week[?]
+    timeout: 60000
+- scrollUntilVisible:
+    element: Skip for now
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: Skip for now
+- extendedWaitUntil:
+    visible: Finish setting up
+    timeout: 60000
+- assertVisible: Add your bills to see if your balance could go below [$]0[.]
+- assertVisible: Everyday spending
+- assertNotVisible: Pay
+
+# An old balance, whose 90 days are over.
+- runFlow:
+    file: update-balance.yaml
+    env:
+      BALANCE: "50"
+      DATE: "2026-06-01"
+      GONE: "no"
+- scrollUntilVisible:
+    element: As of Jun 1[.] Update it to keep this accurate[.]
