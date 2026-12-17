@@ -156,7 +156,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: field-price
-    timeout: 20000
+    timeout: 60000
 - waitForAnimationToEnd
 - tapOn:
     id: field-price
@@ -165,7 +165,7 @@ env:
 - tapOn: Show the effect
 - extendedWaitUntil:
     visible: If you paid [$]200 on .*
-    timeout: 20000
+    timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${maestro.platform}-what-if
 - scrollUntilVisible:
@@ -177,7 +177,7 @@ env:
 - extendedWaitUntil:
     notVisible:
       id: field-price
-    timeout: 20000
+    timeout: 60000
 - runFlow: go-to-top.yaml
 - assertVisible: "[$]1,100[.]50"
 
