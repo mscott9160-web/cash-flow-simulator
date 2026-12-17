@@ -96,7 +96,7 @@ Owner decision, 2026-12-16. Build these before the production launch, in this or
 2. **Automated iPhone and Android tests** that run the real app in a simulator and an emulator.
 3. **Safe to spend:** what can be spent today without going below a cushion later. The person chooses the cushion.
 4. **Themes:** Light, Dark, match the device, and a few color themes.
-5. **What if I buy this?** Try a purchase before making it.
+5. **What if I buy this?** Try a purchase before making it. It never changes the saved plan. The first version has no "Add to my plan" button, because a purchase that was already paid would be counted twice (2026-12-16).
 
 A balance is entered as it was before that day's bills and income, because the projection counts everything dated on the balance date.
 
