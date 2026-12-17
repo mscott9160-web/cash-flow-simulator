@@ -35,6 +35,7 @@ appId: com.developerfromspace.cashflow
 - scrollUntilVisible:
     element: Save and continue
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Save and continue
 - extendedWaitUntil:
@@ -44,6 +45,7 @@ appId: com.developerfromspace.cashflow
     element:
       id: field-amount-you-take-home
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn:
     id: field-amount-you-take-home
@@ -52,12 +54,14 @@ appId: com.developerfromspace.cashflow
 - scrollUntilVisible:
     element: Once
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Once
 - scrollUntilVisible:
     element:
       id: field-next-payday
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn:
     id: field-next-payday
@@ -67,6 +71,7 @@ appId: com.developerfromspace.cashflow
 - scrollUntilVisible:
     element: Continue
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Continue
 - extendedWaitUntil:
@@ -75,6 +80,7 @@ appId: com.developerfromspace.cashflow
 - scrollUntilVisible:
     element: Skip for now
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Skip for now
 - extendedWaitUntil:
@@ -83,6 +89,7 @@ appId: com.developerfromspace.cashflow
 - scrollUntilVisible:
     element: Skip for now
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Skip for now
 - extendedWaitUntil:

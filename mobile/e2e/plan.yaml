@@ -15,6 +15,7 @@ env:
     element:
       id: hide-setup
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn:
     id: hide-setup
@@ -121,6 +122,7 @@ env:
 - scrollUntilVisible:
     element: Save balance
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Save balance
 - extendedWaitUntil:
@@ -132,6 +134,7 @@ env:
       id: field-current-balance
     direction: UP
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn:
     id: field-current-balance
@@ -141,6 +144,7 @@ env:
 - scrollUntilVisible:
     element: Save balance
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Save balance
 # Whether today's bills have gone through is always asked.
@@ -154,6 +158,7 @@ env:
 - scrollUntilVisible:
     element: Save balance
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Save balance
 - extendedWaitUntil:
@@ -288,11 +293,13 @@ env:
 - scrollUntilVisible:
     element: Twice a month
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Twice a month
 - scrollUntilVisible:
     element: Save income
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Save income
 - extendedWaitUntil:
@@ -311,6 +318,7 @@ env:
 - scrollUntilVisible:
     element: Save income
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Save income
 - extendedWaitUntil:

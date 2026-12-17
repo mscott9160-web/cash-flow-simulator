@@ -6,6 +6,7 @@ appId: com.developerfromspace.cashflow
     element:
       id: update-balance
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn:
     id: update-balance
@@ -31,12 +32,14 @@ appId: com.developerfromspace.cashflow
     element:
       id: gone-through-${GONE}
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn:
     id: gone-through-${GONE}
 - scrollUntilVisible:
     element: Save balance
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Save balance
 - extendedWaitUntil:
