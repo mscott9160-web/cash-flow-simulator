@@ -1,6 +1,7 @@
 import asyncio
 from collections import Counter
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
@@ -15,7 +16,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Quer
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter, ValidationInfo, field_validator
 from pydantic_core import PydanticCustomError
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
@@ -52,7 +53,24 @@ class RecurrenceRequest(BaseModel):
     kind: RecurrenceType
     anchor: PlanDate
     day_of_month: int | None = Field(default=None, ge=1, le=31)
-    second_day_of_month: int | None = Field(default=None, ge=1, le=31)
+    second_day_of_month: int | None = Field(default=None, ge=1, le=31, validate_default=True)
+
+    @field_validator("second_day_of_month")
+    @classmethod
+    def _check_days(cls, second: int | None, info: ValidationInfo) -> int | None:
+        if "kind" not in info.data or "day_of_month" not in info.data:  # Already refused.
+            return second
+        first = info.data["day_of_month"]
+        if info.data["kind"] != RecurrenceType.SEMI_MONTHLY:
+            if second is not None:
+                raise PydanticCustomError("days", "Only something that happens twice a month can have a second day")
+        elif (first is None) != (second is None):  # Older apps send neither, which means the 1st and 15th.
+            raise PydanticCustomError("days", "Enter both days of the month")
+        elif first is not None and first == second:
+            raise PydanticCustomError("days", "Choose two different days of the month")
+        elif first is not None and min(first, second) >= 28:
+            raise PydanticCustomError("days", "Choose at least one day before the 28th, because both would be the same date in February")
+        return second
 
 
 class AccountRequest(BaseModel):
@@ -203,9 +221,12 @@ class ProjectedDayResponse(BaseModel):
 
 
 class BillMoveResponse(BaseModel):
+    item_id: int
     bill_name: str
     original_date: date
     new_date: date
+    after_min_balance: Decimal
+    after_negative_days: int
 
 
 class OptimizationResponse(BaseModel):
@@ -335,6 +356,17 @@ def current_user_id(claims: TokenClaims = Depends(access_claims)) -> int:
 
 def _recurrence(request: RecurrenceRequest) -> RecurrenceRule:
     return RecurrenceRule(request.kind, request.anchor, request.day_of_month, request.second_day_of_month)
+
+
+def _updated_recurrence(request: RecurrenceRequest, account_id: int, item_id: int, kind: str) -> RecurrenceRule:
+    """Keeps the saved twice-a-month days when an older app, which does not know about them, edits the item."""
+    rule = _recurrence(request)
+    if rule.kind == RecurrenceType.SEMI_MONTHLY and rule.day_of_month is None:
+        for record in store.list_items(account_id, kind):
+            saved = record.item.recurrence
+            if record.id == item_id and saved.kind == rule.kind:
+                return replace(rule, day_of_month=saved.day_of_month, second_day_of_month=saved.second_day_of_month)
+    return rule
 
 
 @app.get("/health")
@@ -683,7 +715,7 @@ def delete_current_user(user_id: int = Depends(current_user_id)) -> None:
 def update_income(account_id: Id, item_id: Id, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    item = IncomeSource(request.name, request.amount, _recurrence(request.recurrence), request.variance_pct)
+    item = IncomeSource(request.name, request.amount, _updated_recurrence(request.recurrence, account_id, item_id, "income"), request.variance_pct)
     if not store.update_income(account_id, item_id, item, request.enabled):
         raise HTTPException(status_code=404, detail="Income not found")
     return {"id": item_id}
@@ -726,7 +758,7 @@ def list_bills(account_id: Id, user_id: int = Depends(current_user_id)) -> list[
 def update_bill(account_id: Id, item_id: Id, request: BillRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    item = Bill(request.name, request.amount, _recurrence(request.recurrence), request.flexibility, request.variance_pct, request.window_start, request.window_end)
+    item = Bill(request.name, request.amount, _updated_recurrence(request.recurrence, account_id, item_id, "bill"), request.flexibility, request.variance_pct, request.window_start, request.window_end)
     if not store.update_bill(account_id, item_id, item, request.enabled):
         raise HTTPException(status_code=404, detail="Bill not found")
     return {"id": item_id}
@@ -856,7 +888,7 @@ def saved_projection(account_id: Id, http_request: Request, horizon_days: Horizo
 
 def _optimization_response(result: OptimizationResult) -> OptimizationResponse:
     return OptimizationResponse(
-        moves=[BillMoveResponse(bill_name=move.bill_name, original_date=move.original_date, new_date=move.new_date) for move in result.moves],
+        moves=[BillMoveResponse(item_id=move.item_id, bill_name=move.bill_name, original_date=move.original_date, new_date=move.new_date, after_min_balance=move.after_min_balance, after_negative_days=move.after_negative_days) for move in result.moves],
         before_min_balance=result.before_min_balance,
         after_min_balance=result.after_min_balance,
         before_negative_days=result.before_negative_days,

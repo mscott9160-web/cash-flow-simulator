@@ -140,7 +140,7 @@ def test_saved_account_optimization_returns_recommendation(tmp_path, monkeypatch
 
     assert response.status_code == 200
     body = response.json()
-    assert body["moves"] == [{"bill_name": "Card payment", "original_date": "2025-06-03", "new_date": "2025-06-05"}]
+    assert body["moves"] == [{"item_id": 2, "bill_name": "Card payment", "original_date": "2025-06-03", "new_date": "2025-06-05", "after_min_balance": "50.00", "after_negative_days": 0}]
     assert body["before_min_balance"] == "-50.00"
     assert body["after_min_balance"] == "50.00"
     assert body["before_negative_days"] == 2
