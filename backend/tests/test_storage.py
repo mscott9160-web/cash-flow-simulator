@@ -5,9 +5,10 @@ from backend.core.models import Account, Bill, Flexibility, IncomeSource, Recurr
 from backend.storage import ScenarioStore
 
 
-def test_sqlite_repository_preserves_items_overrides_and_ownership(tmp_path):
+def test_repository_preserves_items_overrides_and_ownership(tmp_path):
     store = ScenarioStore(str(tmp_path / "repository.sqlite"))
-    account_id = store.create_account(Account(Decimal("100.00"), date(2025, 1, 1)), user_id=7)
+    owner, other = (store.create_user(f"{name}@example.com", "unused") for name in ("owner", "other"))
+    account_id = store.create_account(Account(Decimal("100.00"), date(2025, 1, 1)), user_id=owner)
     income_id = store.create_income(
         account_id,
         IncomeSource("Pay", Decimal("500.00"), RecurrenceRule(RecurrenceType.ONCE, date(2025, 1, 2))),
@@ -19,8 +20,8 @@ def test_sqlite_repository_preserves_items_overrides_and_ownership(tmp_path):
     )
 
     assert income_id != bill_id
-    assert store.get_account(account_id, user_id=7) == Account(Decimal("100.00"), date(2025, 1, 1))
-    assert store.get_account(account_id, user_id=8) is None
+    assert store.get_account(account_id, user_id=owner) == Account(Decimal("100.00"), date(2025, 1, 1))
+    assert store.get_account(account_id, user_id=other) is None
     assert store.get_items(account_id, "bill") == []
     assert store.list_items(account_id, "bill")[0].enabled is False
     assert store.set_item_enabled(account_id, bill_id, "bill", True)

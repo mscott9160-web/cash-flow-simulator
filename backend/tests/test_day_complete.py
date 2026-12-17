@@ -352,6 +352,7 @@ def _migrate(path, revision="head"):
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", revision], cwd=Path(api.__file__).parents[1], env=environment, check=True, capture_output=True, timeout=60)
 
 
+@pytest.mark.sqlite_only
 @pytest.mark.parametrize("opened_first", [True, False])
 def test_existing_plans_do_not_change_when_the_column_is_added(tmp_path, opened_first):
     path = tmp_path / "old.sqlite"
