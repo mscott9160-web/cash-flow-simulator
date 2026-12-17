@@ -35,11 +35,14 @@ appId: com.developerfromspace.cashflow
       - scrollUntilVisible:
           element:
             id: can-move-flexible
+          centerElement: true
       - waitForAnimationToEnd
       - tapOn:
           id: can-move-flexible
+# At the edge of the screen, a tap would reach Android's Home button instead.
 - scrollUntilVisible:
     element: ${SAVE}
+    centerElement: true
 - waitForAnimationToEnd
 - tapOn: ${SAVE}
 - extendedWaitUntil:

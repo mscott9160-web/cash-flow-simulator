@@ -540,8 +540,8 @@ function AssumptionsPanel() {
           <span className="assumption-index">06</span>
           <h3>Advisory only</h3>
           <p>
-            Projections are estimates, not financial advice. Recommendations are hypothetical and
-            never execute payments.
+            Projections are estimates, not financial advice. Suggested changes only change your plan
+            here. They never move a payment.
           </p>
         </article>
       </div>

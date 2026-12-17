@@ -1487,8 +1487,8 @@ function AssumptionsTab() {
       </Text>
       <Text style={[styles.intro, { marginTop: 24 }]}>Advisory only</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
-        Projections are estimates, not financial advice. Recommendations are changes to your plan
-        and never execute payments.
+        Projections are estimates, not financial advice. Suggested changes only change your plan
+        here. They never move a payment.
       </Text>
     </View>
   );

@@ -251,10 +251,12 @@ env:
 - pressKey: Enter
 - scrollUntilVisible:
     element: Twice a month
+    centerElement: true
 - waitForAnimationToEnd
 - tapOn: Twice a month
 - scrollUntilVisible:
     element: Save income
+    centerElement: true
 - waitForAnimationToEnd
 - tapOn: Save income
 - extendedWaitUntil:
@@ -272,6 +274,7 @@ env:
     id: second-day-1
 - scrollUntilVisible:
     element: Save income
+    centerElement: true
 - waitForAnimationToEnd
 - tapOn: Save income
 - extendedWaitUntil:
