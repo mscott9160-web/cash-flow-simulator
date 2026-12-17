@@ -13,14 +13,14 @@ export function shareSample() {
     await page.close();
   });
 
-  test.afterAll(async ({ browser }) => {
-    const page = await browser.newPage();
-    await openSample(page);
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    page.once("dialog", (confirm) => void confirm.accept());
-    await page.getByRole("button", { name: "Delete account" }).click();
-    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-    await page.close();
+  // Straight to the API, because opening the plan again counts toward the server's limit on calculations.
+  test.afterAll(async ({ request }) => {
+    const token = new Map(session).get("cashflow-access-token");
+    const deleted = await request.delete(
+      `http://127.0.0.1:${process.env.E2E_BACKEND_PORT ?? "8000"}/api/v1/users/me`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    expect(deleted.status()).toBe(204);
   });
 
   async function openSample(page: Page) {

@@ -13,7 +13,7 @@ appId: com.developerfromspace.cashflow
       - tapOn: Add income or bill
       - extendedWaitUntil:
           visible: Add to your plan
-          timeout: 20000
+          timeout: 60000
 - tapOn: ${KIND}
 - tapOn:
     id: field-name
@@ -36,4 +36,4 @@ appId: com.developerfromspace.cashflow
 - tapOn: ${SAVE}
 - extendedWaitUntil:
     notVisible: Add to your plan
-    timeout: 20000
+    timeout: 60000

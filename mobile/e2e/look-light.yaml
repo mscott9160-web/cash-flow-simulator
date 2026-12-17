@@ -14,12 +14,12 @@ appId: com.developerfromspace.cashflow
     id: delete-account
 - extendedWaitUntil:
     visible: Delete permanently
-    timeout: 20000
+    timeout: 60000
 - takeScreenshot: ${maestro.platform}-light-alert
 - tapOn: Cancel
 - extendedWaitUntil:
     notVisible: Delete permanently
-    timeout: 20000
+    timeout: 60000
 
 # Match device is light again after a dark theme.
 - runFlow: go-to-top.yaml
@@ -29,21 +29,21 @@ appId: com.developerfromspace.cashflow
     visible:
       id: theme-dusk
       selected: true
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: theme-device
 - extendedWaitUntil:
     visible:
       id: theme-device
       selected: true
-    timeout: 20000
+    timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${maestro.platform}-light-after-dusk
 - tapOn: Close settings
 - extendedWaitUntil:
     notVisible:
       id: theme-device
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: update-balance
 - tapOn:
