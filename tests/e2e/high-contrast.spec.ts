@@ -27,6 +27,13 @@ test("high contrast mode and full storage keep the app usable", async ({ page })
       .getByRole("button", { name, exact: true })
       .evaluate((button) => getComputedStyle(button).backgroundColor);
   expect(await background("Bill")).not.toBe(await background("Income"));
+  // So does the chosen answer, and the two lists keep their outlines.
+  await page.getByLabel("Recurrence").selectOption("SEMI_MONTHLY");
+  await expect(page.getByLabel("Second day")).toHaveCSS("border-top-width", "1px");
+  await expect(page.getByRole("radio", { name: "No, only on its date" })).toHaveCSS(
+    "appearance",
+    "auto",
+  );
   await page.keyboard.press("Escape");
 
   // A purchase that was tried keeps its outlines: the fields, the button, and the result's divider.

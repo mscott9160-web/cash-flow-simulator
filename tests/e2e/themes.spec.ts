@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { palettes as phone } from "../../mobile/theme";
+import { item, mockPlan } from "./mockPlan";
+import { plan, rent, TODAY } from "./plans";
 import { shareSample } from "./sample";
 
 // The phone app has the approved colors, so every check below also keeps the two apps the same.
@@ -143,6 +145,39 @@ test("all text is readable in every theme", async ({ page }) => {
     await page.reload();
     await page.getByRole("button", { name: "Sign in to cashflow" }).waitFor();
     expect.soft(await faintText(page), `${theme}, sign-in`).toEqual([]);
+  }
+});
+
+test("a suggestion, unchosen days, and form errors are readable in every theme", async ({
+  page,
+}) => {
+  const unchosen = {
+    kind: "SEMI_MONTHLY",
+    anchor: TODAY,
+    day_of_month: null,
+    second_day_of_month: null,
+  } as const;
+  for (const theme of Object.keys(palettes)) {
+    await page.addInitScript((saved) => localStorage.setItem("cashflow-theme", saved), theme);
+    await mockPlan(page, plan(TODAY, 300, [rent]), {
+      bills: [item("bill", 1, "Rent", { flexibility: "FLEXIBLE", recurrence: unchosen })],
+      moves: [
+        {
+          item_id: 1,
+          bill_name: "Rent",
+          original_date: "2026-12-28",
+          new_date: "2026-12-31",
+          after_min_balance: "-400",
+          after_negative_days: 4,
+        },
+      ],
+    });
+    await expect(page.getByText("Things to check")).toBeVisible();
+    expect.soft(await faintText(page), `${theme}, Projection`).toEqual([]);
+    await page.getByRole("button", { name: "Choose days for Rent" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect.soft(await faintText(page), `${theme}, the form`).toEqual([]);
   }
 });
 

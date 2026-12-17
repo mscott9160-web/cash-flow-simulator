@@ -19,3 +19,14 @@ export function chartBalance(value: number) {
   }
   return short;
 }
+
+/** Accepts an amount as people type it, such as $1,200.50. Anything unclear, such as 1200,50, stays as it is. */
+export function plainAmount(value: string) {
+  const typed = value.replace(/[$\s]/g, "").replace(/[−–]/g, "-");
+  return /^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(typed) ? typed.replaceAll(",", "") : typed;
+}
+
+/** Whether an amount is clear enough to send. */
+export function isAmount(value: string) {
+  return /^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(plainAmount(value));
+}

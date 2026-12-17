@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -17,6 +18,10 @@ class BillMove:
     bill_name: str
     original_date: date
     new_date: date
+    # The whole plan after this move and the ones before it.
+    after_min_balance: Decimal
+    after_negative_days: int
+    item_id: int | None = None  # Two bills can have the same name.
 
 
 @dataclass(frozen=True)
@@ -112,14 +117,14 @@ def optimize_schedule(
     closings = [day.closing_balance for day in baseline]
     end = account.as_of + timedelta(days=horizon_days - 1)
     movable = [
-        (bill, occurrence, event_amount(bill.amount, bill.variance_pct), [day for day in allowed_bill_dates(bill, occurrence) if account.as_of <= day <= end])
+        (bill, occurrence, count * event_amount(bill.amount, bill.variance_pct), [day for day in allowed_bill_dates(bill, occurrence) if account.as_of <= day <= end])
         for bill in bills
         if bill.flexibility != Flexibility.FIXED
-        for occurrence in expand_recurrence(bill.recurrence, account.as_of, end)
+        for occurrence, count in Counter(expand_recurrence(bill.recurrence, account.as_of, end)).items()  # Two on one date move together.
     ]
 
     while current_negative and len(moves) < MAX_MOVES:
-        best: tuple[tuple[Decimal, int], BillMove, int | None] | None = None
+        best: tuple[tuple[Decimal, int], Bill, date, date] | None = None
         override_index = index_overrides(current_overrides)
         ranges = _Ranges(closings)
         for bill, occurrence, amount, candidates in movable:
@@ -136,16 +141,16 @@ def optimize_schedule(
                 if trial_score <= (current_min, -current_negative):
                     continue
                 if best is None or trial_score > best[0]:
-                    best = (trial_score, BillMove(bill.name, occurrence, candidate_date), bill.item_id)
+                    best = (trial_score, bill, occurrence, candidate_date)
 
         if best is None:
             break
-        _, move, bill_id = best
-        moves.append(move)
-        current_overrides = _replace_override(current_overrides, move.bill_name, move.original_date, move.new_date, bill_id)
+        _, bill, occurrence, new_date = best
+        current_overrides = _replace_override(current_overrides, bill.name, occurrence, new_date, bill.item_id)
         series = project(account, incomes, bills, horizon_days, current_overrides)
         closings = [day.closing_balance for day in series]
         current_min, current_negative = _metrics(series)
+        moves.append(BillMove(bill.name, occurrence, new_date, current_min, current_negative, bill.item_id))
 
     move_tuple = tuple(moves)
     return OptimizationResult(

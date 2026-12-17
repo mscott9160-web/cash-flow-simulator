@@ -5,6 +5,7 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   const password = "correct-horse-battery-staple";
 
   await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.clock.setFixedTime(new Date(2026, 7, 24, 12)); // The plan below starts that day.
   await page.goto("/");
   await page.getByRole("tab", { name: "Create account" }).click();
   await page.getByLabel("Email address").fill(email);
@@ -31,9 +32,9 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await itemForm.getByLabel("Name").fill("Card payment");
   await itemForm.getByLabel("Amount").fill("100");
   await itemForm.getByLabel("First date").fill("2026-08-24");
-  await itemForm.getByLabel("Flexibility").selectOption("WINDOW");
-  await itemForm.getByLabel("Window start").fill("24");
-  await itemForm.getByLabel("Window end").fill("28");
+  await itemForm.getByRole("radio", { name: /between two days/ }).check();
+  await itemForm.getByLabel("Earliest day").fill("24");
+  await itemForm.getByLabel("Latest day").fill("28");
   // A refused first item says why, also after the new plan has loaded.
   await itemForm.getByLabel("Amount").fill("99999999999999");
   const loaded = page.waitForResponse((response) => response.url().endsWith("/overrides"));
@@ -70,20 +71,21 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await incomeForm.getByRole("button", { name: "Save and project" }).click();
 
   await expect(page.getByText("Paycheck")).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Consider this scheduling move" }).first(),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Apply recommendation" }).first().click();
-  await expect(
-    page.getByText(/Applied as a hypothetical schedule change for Card payment/),
-  ).toBeVisible();
+  const panel = page.getByRole("complementary");
+  await expect(panel).toContainText(/Move Card payment from Aug 24 to Aug \d\d/);
+  const promised = await panel.locator("dd", { hasText: "With this change" }).allInnerTexts();
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Apply this change" }).first().click();
+  await expect(page.getByText(/Change applied to your plan for Card payment/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo change" }).first()).toBeVisible();
+  // The plan now has the numbers that were shown before.
+  const lowest = page.locator(".metric-card", { hasText: "Lowest projected" });
+  await expect(lowest).toContainText(promised[0].replace("With this change: ", ""));
+  expect(promised[1]).toBe("With this change: 0");
+  await expect(lowest).toContainText("No negative days");
   await page.getByRole("button", { name: "Undo change" }).first().click();
-  await expect(
-    page.getByText(/Applied as a hypothetical schedule change for Card payment/),
-  ).toBeHidden();
-  await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
+  await expect(page.getByText(/Change applied to your plan for Card payment/)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
 
   // A new user on the same tab must not see the previous user's data, and can leave without saving any.
   // Leave an edited form and a slow export behind when signing out.
@@ -129,7 +131,7 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
-  await expect(page.getByRole("button", { name: "Apply recommendation" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Bills", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bills", exact: true })).toBeVisible();

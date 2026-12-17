@@ -24,7 +24,7 @@ def expand_recurrence(rule: RecurrenceRule, start: date, end: date) -> list[date
     current_month = date(start.year, start.month, 1)
     while current_month <= end:
         if rule.kind == RecurrenceType.SEMI_MONTHLY:
-            days = (rule.day_of_month or 1, rule.second_day_of_month or 15)
+            days = {rule.day_of_month or 1, rule.second_day_of_month or 15}
         else:
             days = (rule.day_of_month or rule.anchor.day,)
         for day in days:
@@ -32,4 +32,4 @@ def expand_recurrence(rule: RecurrenceRule, start: date, end: date) -> list[date
             if start <= occurrence <= end and occurrence >= rule.anchor:
                 dates.append(occurrence)
         current_month = _safe_date(current_month.year + (current_month.month == 12), current_month.month % 12 + 1, 1)
-    return sorted(set(dates))
+    return sorted(dates)  # The 30th and 31st are both April 30. That is still two payments.
