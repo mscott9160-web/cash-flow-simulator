@@ -12,7 +12,7 @@ Expo React Native client for the Cashflow Simulator API.
 - Safe to spend today, with a cushion you choose
 - Try a purchase against the plan before making it. Nothing is saved
 - Light, Dark, Ocean, and Dusk themes, or match the device. The choice is saved on the phone
-- One suggested bill date change at a time, with its own result and hypothetical Apply/Undo
+- One suggested bill date change at a time, with its own result, Apply, and Undo
 - Demo onboarding is intentionally scoped to web for this release; mobile keeps the authenticated login/register flow and does not create synthetic accounts.
 - Add, edit, pause, resume, and delete income and bills
 
@@ -53,4 +53,4 @@ The **Phone tests** workflow on GitHub builds the real app and uses it on an iPh
 - Each run keeps screenshots and logs for 14 days under **Artifacts**. Look there first when a test fails.
 - To run them on your own computer, install Maestro and the backend requirements, open a simulator or emulator with the app installed, and run `bash mobile/e2e/run.sh` from the repository root. Build the app with `EXPO_PUBLIC_API_URL` set to `http://localhost:8000`, or `http://10.0.2.2:8000` for Android. An Android release build also needs the manifest change in the workflow, because Android blocks plain HTTP.
 
-The app stores the bearer token and selected account ID in `expo-secure-store`. Financial recommendations remain hypothetical schedule changes; the app does not initiate real payments.
+The app stores the bearer token and selected account ID in `expo-secure-store`. Financial recommendations only change your plan in the app; it does not initiate real payments.

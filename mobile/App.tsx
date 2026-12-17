@@ -161,11 +161,16 @@ function useToday() {
   }, []);
   return today();
 }
-/** Accepts an amount as people type it, such as $1,200.50. Anything unclear, such as 1200,50, is left for the server to refuse. */
+/** Accepts an amount as people type it, such as $1,200.50. Anything unclear, such as 1200,50, stays as it is. */
 const plainAmount = (value: string) => {
   const typed = value.replace(/[$\s]/g, "").replace(/[−–]/g, "-");
   return /^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(typed) ? typed.replaceAll(",", "") : typed;
 };
+/** Whether an amount is clear enough to send. */
+const isAmount = (value: string) => /^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(plainAmount(value));
+function balanceProblem(balance: string, date: string) {
+  return isAmount(balance) ? balanceDateProblem(date) : "Enter a balance, such as 1200.50.";
+}
 function balanceDateProblem(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Enter the date as YYYY-MM-DD.";
   return value > today() ? "The balance date cannot be in the future." : "";
@@ -286,6 +291,13 @@ function CashflowApp() {
       cushion={cushion}
       error={error}
       onRefresh={() => refresh()}
+      onDeleted={(deleted) => {
+        // Gone at once, even if the plan cannot load again.
+        if (deleted.kind === "income")
+          setIncomes((all) => all.filter(({ item_id }) => item_id !== deleted.item_id));
+        else setBills((all) => all.filter(({ item_id }) => item_id !== deleted.item_id));
+        refresh();
+      }}
       onLogout={logout}
     />
   );
@@ -444,7 +456,7 @@ function AccountSetup({
   const [error, setError] = useState("");
   async function submit() {
     const date = asOf.trim();
-    const problem = balanceDateProblem(date);
+    const problem = balanceProblem(balance, date);
     setError(problem);
     if (problem) return;
     setBusy(true);
@@ -464,12 +476,12 @@ function AccountSetup({
       <Text style={styles.intro}>Your starting balance anchors every day in the projection.</Text>
       <View style={styles.panel}>
         <BalanceFields balance={balance} onBalance={setBalance} asOf={asOf} onAsOf={setAsOf} />
+        {error ? <Text style={styles.error}>{error}</Text> : null}
         <Action
           title={busy ? "Saving..." : "Save starting point"}
           onPress={submit}
           disabled={busy || !balance || !asOf}
         />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
       <Pressable
         accessibilityRole="button"
@@ -533,7 +545,7 @@ function BalanceModal({
   const [error, setError] = useState("");
   async function submit() {
     const date = asOf.trim();
-    const problem = balanceDateProblem(date);
+    const problem = balanceProblem(balance, date);
     setError(problem);
     if (problem) return;
     setBusy(true);
@@ -591,8 +603,10 @@ function CushionModal({
   const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
   const [error, setError] = useState("");
   async function submit() {
+    const usable = isAmount(amount) && Number(plainAmount(amount)) >= 0;
+    setError(usable ? "" : "Enter $0 or more, such as 100.");
+    if (!usable) return;
     setBusy(true);
-    setError("");
     try {
       await setCushion(token, accountId, plainAmount(amount));
       onSaved();
@@ -937,6 +951,7 @@ function TabbedDashboard({
   cushion,
   error,
   onRefresh,
+  onDeleted,
   onLogout,
 }: {
   token: string;
@@ -949,6 +964,7 @@ function TabbedDashboard({
   cushion: string | null;
   error: string;
   onRefresh: () => void;
+  onDeleted: (item: SavedItem) => void;
   onLogout: () => void;
 }) {
   const { color } = useTheme();
@@ -1060,6 +1076,7 @@ function TabbedDashboard({
           accountId={accountId}
           onEdit={setModalItem}
           onRefresh={onRefresh}
+          onDeleted={onDeleted}
           onAdd={openAdd}
         />
       )}
@@ -1175,7 +1192,7 @@ function MobileSettings({
             <Text style={styles.kicker}>DANGER ZONE</Text>
             <Text style={accountActionStyles.settingsTitle}>Delete account</Text>
             <Text style={[styles.muted, { marginTop: 6 }]}>
-              Permanently delete this account, saved items, and hypothetical changes.
+              Permanently delete this account, saved items, and changes to your plan.
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -1394,6 +1411,7 @@ function ItemsTab({
   accountId,
   onEdit,
   onRefresh,
+  onDeleted,
   onAdd,
 }: {
   kind: "income" | "bill";
@@ -1402,6 +1420,7 @@ function ItemsTab({
   accountId: number;
   onEdit: (item: SavedItem) => void;
   onRefresh: () => void;
+  onDeleted: (item: SavedItem) => void;
   onAdd: () => void;
 }) {
   const { color } = useTheme();
@@ -1425,6 +1444,7 @@ function ItemsTab({
           accountId={accountId}
           onEdit={() => onEdit(item)}
           onRefresh={onRefresh}
+          onDeleted={onDeleted}
         />
       ))}
       {!items.length && (
@@ -1467,8 +1487,8 @@ function AssumptionsTab() {
       </Text>
       <Text style={[styles.intro, { marginTop: 24 }]}>Advisory only</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
-        Projections are estimates, not financial advice. Recommendations are hypothetical and never
-        execute payments.
+        Projections are estimates, not financial advice. Recommendations are changes to your plan
+        and never execute payments.
       </Text>
     </View>
   );
@@ -1480,12 +1500,14 @@ function ItemRow({
   accountId,
   onEdit,
   onRefresh,
+  onDeleted,
 }: {
   item: SavedItem;
   token: string;
   accountId: number;
   onEdit: () => void;
   onRefresh: () => void;
+  onDeleted: (item: SavedItem) => void;
 }) {
   const styles = useStyles();
   const itemStyles = useItemStyles();
@@ -1522,7 +1544,7 @@ function ItemRow({
     setActionError("");
     try {
       await deleteItem(token, accountId, item);
-      onRefresh();
+      onDeleted(item);
     } catch (caught) {
       setActionError(
         caught instanceof Error
@@ -1932,14 +1954,15 @@ function AddModal({
   const sheet = useRef<ComponentRef<typeof ScrollView>>(null);
   const [busy, setBusy] = useState(false);
   const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
-  const [problem, setProblem] = useState<{ at: "days" | "window" | "form"; text: string } | null>(
-    null,
-  );
-  function fail(at: "days" | "window" | "form", text: string) {
+  const [problem, setProblem] = useState<{
+    at: "amount" | "days" | "window" | "form";
+    text: string;
+  } | null>(null);
+  function fail(at: "amount" | "days" | "window" | "form", text: string) {
     setProblem({ at, text });
     AccessibilityInfo.announceForAccessibility(text);
   }
-  const problemAt = (at: "days" | "window" | "form") =>
+  const problemAt = (at: "amount" | "days" | "window" | "form") =>
     problem?.at === at ? (
       <Text
         onLayout={({ nativeEvent }) =>
@@ -1953,6 +1976,8 @@ function AddModal({
   async function submit() {
     Keyboard.dismiss();
     setProblem(null);
+    if (!isAmount(amount) || Number(plainAmount(amount)) <= 0)
+      return fail("amount", "Enter an amount above $0, such as 49.99.");
     const days = twiceAMonth ? daysProblem(firstDay, secondDay) : null;
     if (days) return fail("days", days);
     const window = kind === "bill" && flexibility === "WINDOW";
@@ -1972,7 +1997,7 @@ function AddModal({
         const nextItem = {
           ...editingItem,
           name,
-          amount,
+          amount: plainAmount(amount),
           flexibility: kind === "bill" ? flexibility : undefined,
           window_start: kind === "bill" && flexibility === "WINDOW" ? start : undefined,
           window_end: kind === "bill" && flexibility === "WINDOW" ? end : undefined,
@@ -1980,7 +2005,14 @@ function AddModal({
         };
         if (kind === "income") await updateIncome(token, accountId, nextItem);
         else await updateBill(token, accountId, nextItem as Bill);
-      } else await addItem(token, accountId, { kind, name, amount, recurrence: repeat, ...fields });
+      } else
+        await addItem(token, accountId, {
+          kind,
+          name,
+          amount: plainAmount(amount),
+          recurrence: repeat,
+          ...fields,
+        });
       setName("");
       setAmount("");
       setFirstDay(null);
@@ -2028,10 +2060,14 @@ function AddModal({
           <Field
             label="Amount"
             value={amount}
-            onChangeText={setAmount}
+            onChangeText={(value) => {
+              setAmount(value);
+              setProblem(null);
+            }}
             keyboardType="decimal-pad"
             placeholder="0.00"
           />
+          {problemAt("amount")}
           <Field
             label={twiceAMonth ? "Start counting from" : "First date"}
             value={anchor}
