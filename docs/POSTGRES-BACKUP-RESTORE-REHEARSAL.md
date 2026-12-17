@@ -57,18 +57,44 @@ Remove-Item Env:DATABASE_URL
 
 Confirm `/ready`, registration/login, account export, and a representative projection. Compare row counts for `users`, `accounts`, `items`, and `overrides` with the source. Delete the disposable database after the rehearsal.
 
+To put a backup file into real use, follow steps 1, 2, and 4 to 10 below, with the restored database as the copy.
+
 ## Render point-in-time recovery
 
-**Status:** Approved by the owner on 2026-12-14. Steps 1 to 3 were rehearsed on 2026-12-14; steps 4 to 6 were not. Results are in [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
+**Status:** Approved by the owner on 2026-12-14. Making and checking a copy (steps 3 and 5) was rehearsed that day. The steps for closing the site, deleting accounts again, and setting a new secret were added on 2026-12-16. They were tried on a local PostgreSQL 18 database, not on Render. Results of the rehearsal are in [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
-The service owner approves every restore, service switch, and database deletion.
+The service owner approves every restore, service switch, and database deletion. Keep the site closed until step 7.
 
-1. Record the incident time in UTC and choose a restore point before it. Render requires it to be at least 10 minutes old and within the recovery window.
-2. On the database's **Recovery** page, choose **Restore database**, give the copy a new name, and copy the existing settings. This creates a separate, paid database and leaves the original in place.
-3. Verify the copy before using it: run the API locally against its external URL, entered privately, then check `/ready`, login, an export, and a projection. The copy inherits the original's network rules, which block external access, so temporarily allow only your own IP address on the copy.
-4. Set the API's `DATABASE_URL` to the copy's internal URL in Render and deploy. Writes made to the original after the restore point will not be in the copy.
-5. Verify `/health`, `/ready`, and the hosted E2E. To roll back, set `DATABASE_URL` to the original database's internal URL and deploy again. Writes made to the copy will not be in the original.
-6. Keep the original until the owner confirms the result. Update `render.yaml` to match the database in use before the next Blueprint sync, because a sync sets `DATABASE_URL` from that file.
+1. **Close the site.** On the API's **Settings** page in Render, turn on [Maintenance Mode](https://render.com/docs/maintenance-mode). It needs a paid web service; on any other plan, suspend the API instead. Record the time in UTC. The health alert will fire while the site is closed.
+2. **Save the list of deleted accounts now.** Render keeps logs for only 7 days on the current plan. Follow [Find the deleted accounts](#find-the-deleted-accounts).
+3. **Restore.** Choose a restore point before the incident. Render requires it to be at least 10 minutes old and within the recovery window. On the database's **Recovery** page, choose **Restore database**, give the copy a new name, and copy the existing settings. This creates a separate, paid database and leaves the original in place.
+4. **Delete those accounts again, in the copy.** The copy inherits the original's network rules, which block outside access, so temporarily allow only your own IP address on the copy. From the repository root, with the numbers from step 2 in place of `12, 34`:
+
+   ```powershell
+   $env:DATABASE_URL = Read-Host 'Paste the external URL of the copy'
+   python -c "from backend.storage import ScenarioStore; store = ScenarioStore(); numbers = [12, 34]; [store.delete_user(number) for number in numbers]; print('still there:', [number for number in numbers if store.user_exists(number)])"
+   ```
+
+   Continue only when it prints `still there: []`. Numbers that are not in the copy are skipped.
+5. **Check the copy.** With the same `DATABASE_URL`, run the API locally and check `/ready`, login, an export, and a projection with a test account. Then run `Remove-Item Env:DATABASE_URL` and remove your IP address from the copy.
+6. **Switch the API to the copy, with a new secret.** In Render, set `DATABASE_URL` to the copy's internal URL and `AUTH_SECRET` to a new random value of at least 32 characters, then save and deploy both together. If the API is suspended, choose **Save only** and continue. Everyone has to sign in again, and links in emails that were already sent stop working. Do not reuse the old secret.
+7. **Open the site.** Turn off Maintenance Mode, or resume the API and make sure it deployed with the new values. Verify `/health`, `/ready`, and the hosted E2E.
+8. **Tell people what to check.** Anything saved after the restore point is not in the copy. That includes new accounts, plan changes, and password changes, so ask anyone who changed or reset their password after the restore point to reset it again.
+9. **Keep the original** until the owner confirms the result. To go back to it before step 7, set `DATABASE_URL` to its internal URL and deploy. After step 7, also close the site first and set another new `AUTH_SECRET`. Writes made to the copy, including deletions, will not be in the original. New accounts in the two databases can have the same number, so check who each number belongs to before deleting anything in the original.
+10. **Update `render.yaml`** to match the database in use before the next Blueprint sync, because a sync sets `DATABASE_URL` from that file.
+
+### Find the deleted accounts
+
+1. Open the API's **Logs** page in Render and set the time range from 10 minutes before the restore point until the site was closed. Check which time zone the page uses.
+2. Search for `deleted user`. Each matching line ends with one number, such as `INFO cashflow.storage deleted user 12`. Skip the summary lines that end with `inactive users`.
+3. Copy every number to a private note, not to this repository or a GitHub issue. Sample plans are in the list too, and deleting them again is harmless.
+
+Follow these rules:
+
+- Use only lines from that time range. After a restore, new accounts can get numbers that were used before, so an older list could name a different person.
+- Logs are kept for only 7 days. When restoring from a backup file instead of Render's recovery, save the lines since the file was made before they expire.
+- The log has no line for an account deleted before this version was deployed, or if the server stopped at that moment. If someone says their account is back, delete it from the app or by its number.
+- If part of the time range is missing from the log, tell the owner before opening the site.
 
 ## Render dashboard follow-up
 

@@ -61,13 +61,27 @@ The API also logs these events:
 | Starts with | Meaning |
 | --- | --- |
 | `WARNING` ... `limit reached:` | One person, address, or network reached a limit. The line does not say who. |
-| `WARNING` ... `service limit reached:` | A limit that everyone shares was reached, such as the daily email limit. An alert can look for these words. |
+| `WARNING` ... `service limit reached:` | A limit that everyone shares was reached, such as the daily email limit. |
 | `INFO` ... `deleted user` | A login and its plans were deleted, by the person or automatically. Only the user number is logged. A `WARNING` also counts logins deleted for inactivity. |
 | `ERROR` | Something failed. Unexpected errors show only the kind of error, where in our code it happened, and the request ID. |
 
+### Words To Match
+
+Search for these in Render's log explorer, or match them in an alert if log alerts are added later. Match them exactly, with the colon.
+
+| Words | What happened | Do |
+| --- | --- | --- |
+| `service limit reached:` | Everyone is affected. The rest of the line is one of: `sign-up email not sent: daily limit for the whole service`, `reset email not sent: daily limit for the whole service`, `calculation queue is full`, `calculation waited too long`, `the oldest sample plan was deleted early`. | Alert |
+| `database check failed:` | `/ready` could not use the database. | Alert |
+| `unhandled error:` | A request failed unexpectedly. | Alert |
+| `data cleanup failed:` | The hourly deletion of expired data did not finish. It tries again in an hour. | Alert |
+| `account email failed:` | An email could not be sent. | Alert |
+| `WARNING cashflow.auth limit reached:` | One person, address, or network reached a limit. | Look only if there are many |
+| `deleted user` | An account or sample plan was deleted. | Needed after a [restore](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery) |
+
 Monitoring must retain these fields so a user-visible error can be traced without storing account payloads.
 
-Checked 2026-12-16: the API's log has no visitor IP addresses, email addresses, sign-in tokens, request bodies, or amounts. Backend tests check the exact request line and that made-up personal details stay out. Uvicorn's access log, which adds the IP address and the full path, is turned off in the container. A server started by hand, as in the README, still shows it. Render may keep its own records of requests.
+Checked 2026-12-16: the API's log has no visitor IP addresses, email addresses, sign-in tokens, request bodies, or amounts. Backend tests check the exact request line and that made-up personal details stay out. Uvicorn's access log, which adds the IP address and the full path, is turned off in the container and in the README's start command, and so are WebSockets, which the API does not use. Keep `--no-access-log --ws none` when starting the server any other way. Render may keep its own records of requests.
 
 Never forward passwords, bearer tokens, database URLs, request bodies, financial amounts, email addresses, or exported account data to an observability provider. Review provider default request logging and disable body capture.
 
