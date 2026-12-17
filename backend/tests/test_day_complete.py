@@ -82,6 +82,42 @@ def test_the_answer_is_saved_returned_and_exported(plan):
     assert web.put(plan, json={**BALANCE, "day_complete": "maybe"}).status_code == 422
 
 
+def test_a_bill_cannot_move_onto_a_complete_day(plan):
+    bill = {"name": "Rent", "amount": "700", "flexibility": "FLEXIBLE", "recurrence": {"kind": "ONCE", "anchor": "2026-12-30"}}
+    bill_id = web.post(f"{plan}/bills", json=bill).json()["id"]
+
+    def move(to):
+        return web.post(f"{plan}/overrides", json={"item_id": bill_id, "occurrence_date": "2026-12-30", "new_date": to})
+
+    def paid():
+        return [day["date"] for day in web.get(f"{plan}/projection").json() if day["events"]]
+
+    web.put(plan, json={**BALANCE, "day_complete": True})
+    assert move("2026-12-29").status_code == 200
+    refused = move("2026-12-28")
+    assert (refused.status_code, refused.json()["detail"]) == (422, "Your balance already includes everything paid on that day. Pick a later day.")
+    assert paid() == ["2026-12-29"]  # The earlier move stays.
+
+    web.put(plan, json=BALANCE)
+    assert move("2026-12-28").status_code == 200
+    assert paid() == ["2026-12-28"]
+    web.put(plan, json={**BALANCE, "day_complete": True})  # The person says it went through.
+    assert paid() == []
+    assert len(web.get(f"{plan}/overrides").json()) == 1
+    replaced = move("2026-12-31")
+    assert replaced.status_code == 200
+    assert paid() == ["2026-12-31"]
+    assert web.delete(f"{plan}/overrides/{replaced.json()['id']}").status_code == 204
+    assert paid() == ["2026-12-30"]
+
+    # The same goes for undoing a move that was saved onto the day.
+    web.put(plan, json=BALANCE)
+    saved = move("2026-12-28").json()["id"]
+    web.put(plan, json={**BALANCE, "day_complete": True})
+    assert web.delete(f"{plan}/overrides/{saved}").status_code == 204
+    assert paid() == ["2026-12-30"]
+
+
 def _rule(kind, anchor, *days):
     return RecurrenceRule(RecurrenceType[kind], anchor, *days)
 

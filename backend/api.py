@@ -781,7 +781,8 @@ def set_bill_enabled(account_id: Id, item_id: Id, request: EnabledRequest, user_
 
 @app.post("/api/v1/accounts/{account_id}/overrides", response_model=dict[str, int])
 def create_override(account_id: Id, request: OverrideRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
-    if store.get_account(account_id, user_id) is None:
+    account = store.get_account(account_id, user_id)
+    if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
     item_id = request.item_id or request.bill_id
     if item_id is None:
@@ -791,6 +792,9 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved bills. Undo one to move another.")
     if abs(request.new_date - request.occurrence_date) > MAX_SHIFT:
         raise HTTPException(status_code=422, detail="A bill can move by up to 31 days")
+    # The bill would leave the projection without having been paid. Moves saved before the day was complete were paid.
+    if account.day_complete and request.new_date == account.as_of:
+        raise HTTPException(status_code=422, detail="Your balance already includes everything paid on that day. Pick a later day.")
     # Moving the same bill again replaces its earlier move.
     override_id = store.create_override(account_id, item_id, request.occurrence_date, request.new_date)
     if override_id is None:
