@@ -802,9 +802,9 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved bills. Undo one to move another.")
     if abs(request.new_date - request.occurrence_date) > MAX_SHIFT:
         raise HTTPException(status_code=422, detail="A bill can move by up to 31 days")
-    if account.day_complete and not replaces:  # A saved move can always be replaced.
+    if not replaces:  # A saved move can always be replaced.
         bill = next((record.item for record in store.list_items(account_id, "bill") if record.id == item_id), None)
-        if bill and posted_date(bill, request.occurrence_date, {}) == account.as_of:  # It would be counted again.
+        if bill and posted_date(bill, request.occurrence_date, {}) < account.first_day:  # It would be counted again.
             raise HTTPException(status_code=422, detail="Your balance already includes this payment.")
     # The bill would leave the projection without having been paid. Moves saved before the day was complete were paid.
     if account.day_complete and request.new_date == account.as_of:

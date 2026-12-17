@@ -156,6 +156,32 @@ def test_a_bill_due_on_a_weekend_balance_date_can_still_move(plan):
     assert web.post(f"{plan}/overrides", json={"item_id": 999, "occurrence_date": "2026-12-28", "new_date": "2026-12-30"}).status_code == 404
 
 
+@pytest.mark.parametrize("day_complete", [True, False])
+def test_a_bill_paid_before_the_balance_date_cannot_move(plan, day_complete):
+    def add(name, due, flexibility="FLEXIBLE"):
+        bill = {"name": name, "amount": "700", "flexibility": flexibility, "recurrence": {"kind": "ONCE", "anchor": due}}
+        return web.post(f"{plan}/bills", json=bill).json()["id"]
+
+    def move(item_id, due, to):
+        return web.post(f"{plan}/overrides", json={"item_id": item_id, "occurrence_date": due, "new_date": to})
+
+    def paid():
+        return [(event["name"], day["date"]) for day in web.get(f"{plan}/projection").json() for event in day["events"]]
+
+    rent, phone, gym = add("Rent", "2026-12-28"), add("Phone", "2026-12-28"), add("Gym", "2026-12-26", "FIXED")  # A Saturday, paid on Monday the 28th.
+    assert move(phone, "2026-12-28", "2026-12-30").status_code == 200
+    web.put(plan, json={**BALANCE, "as_of": "2026-12-29", "day_complete": day_complete})
+    for item_id, due in ((rent, "2026-12-28"), (gym, "2026-12-26")):
+        refused = move(item_id, due, "2026-12-30")
+        assert (refused.status_code, refused.json()["detail"]) == (422, "Your balance already includes this payment.")
+    assert paid() == [("Phone", "2026-12-30")]
+    replaced = move(phone, "2026-12-28", "2026-12-31")
+    assert replaced.status_code == 200
+    assert paid() == [("Phone", "2026-12-31")]
+    assert web.delete(f"{plan}/overrides/{replaced.json()['id']}").status_code == 204
+    assert paid() == []
+
+
 def _rule(kind, anchor, *days):
     return RecurrenceRule(RecurrenceType[kind], anchor, *days)
 
@@ -294,6 +320,30 @@ def test_random_plans_match_a_separate_calculation():
             assert (move.after_min_balance, move.after_negative_days) == (min(closings), sum(closing < 0 for closing in closings))
             moves += account.day_complete
     assert moves > 50 and left_out > 50  # Enough of both to mean something.
+
+
+def test_every_suggestion_is_accepted(plan):
+    pick, accepted = random.Random(20261229), {True: 0, False: 0}
+    account_id = int(plan.rsplit("/", 1)[1])
+    user_id = api.store.get_user_by_email("owner@example.com")["id"]
+    for _ in range(150):
+        account, incomes, bills, horizon, moved = _random_plan(pick)
+        api.store.update_account(account_id, user_id, account)
+        for kind in ("income", "bill"):
+            for record in api.store.list_items(account_id, kind):
+                api.store.delete_item(account_id, record.id, kind)
+        for income in incomes:
+            api.store.create_income(account_id, income)
+        ids = {bill.item_id: api.store.create_bill(account_id, bill) for bill in bills}
+        for (number, day), new in moved.items():
+            api.store.create_override(account_id, ids[number], day, new)
+        saved = [api.store.get_items(account_id, kind) for kind in ("income", "bill")]
+        for move in optimize_schedule(account, *saved, horizon, api.store.get_core_overrides(account_id)).moves:
+            body = {"item_id": move.item_id, "occurrence_date": move.original_date.isoformat(), "new_date": move.new_date.isoformat()}
+            answer = web.post(f"{plan}/overrides", json=body)
+            assert answer.status_code == 200, answer.json()
+            accepted[account.day_complete] += 1
+    assert min(accepted.values()) > 20  # Enough of both to mean something.
 
 
 def _migrate(path, revision="head"):
