@@ -1294,7 +1294,8 @@ a:focus-visible {
     background: CanvasText;
     forced-color-adjust: none;
   }
-  .primary-button {
+  .primary-button,
+  .auth-submit {
     border: 1px solid ButtonText;
   }
   .segmented button.selected {

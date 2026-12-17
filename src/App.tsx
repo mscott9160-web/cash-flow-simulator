@@ -34,6 +34,7 @@ import type { RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
 import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
+import { chartBalance, money } from "./money";
 import { safeToSpend } from "./safeToSpend";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import { savedTheme, saveTheme, themes } from "./theme";
@@ -148,9 +149,6 @@ const sampleDays: ProjectedDay[] = [
 function amount(value: string) {
   return Number(value);
 }
-function money(value: number) {
-  return `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
-}
 function shortDate(value: string) {
   return new Date(`${value}T12:00:00`).toLocaleDateString(undefined, {
     month: "short",
@@ -164,18 +162,6 @@ function optimizationMetric(value: string) {
 const chartWidth = 800;
 const chartHeight = 220;
 const chartPadding = { top: 12, right: 12, bottom: 12, left: 12 };
-
-function chartBalance(value: number) {
-  for (const [size, unit] of [
-    [1e12, "T"],
-    [1e9, "B"],
-    [1e6, "M"],
-    [1e3, "k"],
-  ] as const)
-    if (Math.abs(value) >= size)
-      return `${value < 0 ? "-" : ""}$${(Math.abs(value) / size).toFixed(1).replace(".0", "")}${unit}`;
-  return money(value);
-}
 
 /** A height on the chart as a distance from its top. */
 function fromTop(y: number) {
@@ -936,6 +922,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [overrides, setOverrides] = useState<Override[]>([]);
   const [accountId, setAccountId] = useState(() => getSession().accountId);
   const [cushion, setSavedCushion] = useState("0");
+  const [deletedSinceLoad, setDeletedSinceLoad] = useState(false);
   const latestLoad = useRef(0);
   const loadingNewPlan = useRef(false); // Saving the first item already loads the plan.
   const [showAllDays, setShowAllDays] = useState(false);
@@ -956,6 +943,15 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [deleteError, setDeleteError] = useState("");
   const addButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
+  const focusAfterLoad = useRef<Element>(null);
+
+  // Edit and Pause are disabled during a load, which takes the keyboard away from them.
+  useEffect(() => {
+    if (loading) return;
+    const button = focusAfterLoad.current;
+    focusAfterLoad.current = null;
+    if (button instanceof HTMLElement && document.activeElement === document.body) button.focus();
+  }, [loading]);
 
   async function handleRestartDemo() {
     setLoading(true);
@@ -996,6 +992,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       setItems([...incomes, ...bills]);
       setOptimization(savedOptimization);
       setOverrides(savedOverrides);
+      setDeletedSinceLoad(false);
       return true;
     } catch (loadError) {
       if (load !== latestLoad.current) return false;
@@ -1108,6 +1105,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   async function handleToggleItem(item: SavedItem) {
     if (!accountId) return;
     const enabled = !item.enabled;
+    focusAfterLoad.current = document.activeElement;
     setLoading(true);
     setError("");
     try {
@@ -1144,6 +1142,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     flushSync(() => {
       setDeleting(false);
       closeDelete();
+      setDeletedSinceLoad(true);
       setItems((current) =>
         current.filter((item) => item.kind !== kind || item.item_id !== item_id),
       );
@@ -1273,7 +1272,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           Number(form.windowStart),
           Number(form.windowEnd),
         );
-      closeItemForm();
+      flushSync(closeItemForm);
+      focusAfterLoad.current = document.activeElement;
       setForm(blankItem());
       setSavingItem(false); // Another form can open while the plan reloads.
       loadingNewPlan.current = id !== accountId;
@@ -1426,7 +1426,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             make or schedule a real payment.
           </div>
         )}
-        {recommendation && !recommendedBill && (
+        {recommendation && !recommendedBill && !deletedSinceLoad && (
           <div className="notice error-notice">
             This advisory move could not be matched to a saved bill, so it cannot be applied.
           </div>

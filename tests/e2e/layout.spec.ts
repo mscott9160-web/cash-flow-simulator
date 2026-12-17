@@ -56,6 +56,18 @@ test("the shortfall details work from the keyboard", async ({ page }) => {
   await expect(day).toBeFocused();
 });
 
+test("deleting the recommended bill does not warn about it when the reload fails", async ({
+  page,
+}) => {
+  await expect(page.getByRole("button", { name: "Apply recommendation" })).toBeVisible();
+  await page.route("**/projection?*", (route) => route.abort());
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  await page.getByRole("button", { name: "Delete Car insurance" }).click();
+  await page.getByRole("button", { name: "Delete item" }).click();
+  await expect(page.getByText(/Car insurance was deleted, but the new projection/)).toBeVisible();
+  await expect(page.getByText(/could not be matched to a saved bill/)).toHaveCount(0);
+});
+
 test("deleting an item works from the keyboard and shows its own failures", async ({ page }) => {
   for (const [tab, add] of [
     ["Bills", "Add bill"],
@@ -103,4 +115,22 @@ test("deleting an item works from the keyboard and shows its own failures", asyn
     await loaded;
     await expect(page.getByRole("button", { name: add })).toBeFocused();
   }
+});
+
+test("editing or pausing an item gives the keyboard back to its button", async ({ page }) => {
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  const edit = page.getByRole("button", { name: /^Edit / }).first();
+  await edit.press("Enter");
+  await page.getByRole("button", { name: "Save changes" }).press("Enter");
+  await expect(page.getByText("Changes saved to your account").first()).toBeVisible();
+  await expect(edit).toBeFocused();
+
+  await page
+    .getByRole("button", { name: /^Pause / })
+    .first()
+    .press("Enter");
+  const resume = page.getByRole("button", { name: /^Resume / });
+  await expect(resume).toBeFocused();
+  await resume.press("Enter");
+  await expect(resume).toHaveCount(0);
 });

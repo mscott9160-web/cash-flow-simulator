@@ -5,6 +5,11 @@ const openSample = shareSample();
 
 test("high contrast mode and full storage keep the app usable", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Sign in to/ })).toHaveCSS(
+    "border-top-width",
+    "1px",
+  );
   await openSample(page);
 
   // The chart uses the colors the person chose in Windows, not the theme's.
