@@ -1,16 +1,74 @@
+/* Every color in the app. mobile/theme.ts has the same values. Without data-theme, the device decides. */
+:root,
+[data-theme="device"] {
+  color-scheme: light dark;
+}
+[data-theme="light"],
+[data-theme="ocean"] {
+  color-scheme: light;
+}
+[data-theme="dark"],
+[data-theme="dusk"] {
+  color-scheme: dark;
+}
+/* Repeated on data-theme so that the samples in Settings can each show their own theme. */
+:root,
+[data-theme] {
+  --page: light-dark(#f4f1e8, #101810);
+  --panel: light-dark(#fbfaf5, #202820);
+  --tint: light-dark(#e5ede0, #203020);
+  --danger-tint: light-dark(#f7e5df, #402020);
+  --ink: light-dark(#20251f, #f0f0e0);
+  --muted: light-dark(#606050, #b0b0a0);
+  --accent: light-dark(#38654c, #90d0a0);
+  --danger: light-dark(#a04030, #f0a090);
+  --on-accent: light-dark(#ffffff, #101810);
+  --card: light-dark(#38654c, #305040);
+  --on-card: light-dark(#ffffff, #f0f0e0);
+  --control: light-dark(#808070, #809080);
+  --line: light-dark(#deddd3, #405040);
+  --scrim: light-dark(#20251f55, #000000aa);
+}
+[data-theme="ocean"] {
+  --page: #e0f0f0;
+  --panel: #f0f8ff;
+  --tint: #d0e0f0;
+  --danger-tint: #f0e0e0;
+  --ink: #102030;
+  --muted: #405060;
+  --accent: #005090;
+  --danger: #a03030;
+  --on-accent: #ffffff;
+  --card: #104070;
+  --on-card: #ffffff;
+  --control: #608090;
+  --line: #b0c0d0;
+  --scrim: #10203066;
+}
+[data-theme="dusk"] {
+  --page: #181020;
+  --panel: #282038;
+  --tint: #302848;
+  --danger-tint: #402030;
+  --ink: #f0e8f8;
+  --muted: #c0b0d0;
+  --accent: #d0b0ff;
+  --danger: #ffa0a0;
+  --on-accent: #181020;
+  --card: #503080;
+  --on-card: #ffffff;
+  --control: #9080b0;
+  --line: #504068;
+  --scrim: #000000aa;
+}
+html {
+  color: var(--ink);
+  background: var(--page);
+}
+
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
   :root {
     font-family: Georgia, "Times New Roman", serif;
-    color: #20251f;
-    background: #f4f1e8;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;

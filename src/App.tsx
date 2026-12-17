@@ -36,6 +36,7 @@ import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
 import { safeToSpend } from "./safeToSpend";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
+import { savedTheme, saveTheme, themes } from "./theme";
 import "./App.css";
 
 type View = "Projection" | "Income" | "Bills" | "Assumptions" | "Settings";
@@ -170,6 +171,11 @@ function chartBalance(value: number) {
   return money(value);
 }
 
+/** A height on the chart as a distance from its top. */
+function fromTop(y: number) {
+  return `${(y / chartHeight) * 100}%`;
+}
+
 function createChart(days: ProjectedDay[]) {
   const balances = days.map((day) => {
     const value = amount(day.closing_balance);
@@ -212,9 +218,11 @@ function createChart(days: ProjectedDay[]) {
         )
         .map((index) => ({ date: days[index].date, x: points[index].x }))
     : [];
-  const yLabels = Array.from({ length: 5 }, (_, index) => upperBound - (index / 4) * valueRange);
+  const gridLines = Array.from({ length: 5 }, (_, index) => upperBound - (index / 4) * valueRange)
+    .filter((value) => Math.abs(value) > valueRange * 0.07) // Leaves room for the $0 label.
+    .map((value) => ({ value, y: yForBalance(value) }));
 
-  return { points, linePath, areaPath, zeroY: yForBalance(0), dateLabels, yLabels };
+  return { points, linePath, areaPath, zeroY: yForBalance(0), dateLabels, gridLines };
 }
 
 const authText = {
@@ -553,6 +561,33 @@ function PolicyLinks() {
   );
 }
 
+function ThemePicker() {
+  const [selected, setSelected] = useState(savedTheme);
+  return (
+    <>
+      <p className="eyebrow">Appearance</p>
+      <h2 id="theme-title">Choose your colors</h2>
+      <div className="theme-choices" role="radiogroup" aria-labelledby="theme-title">
+        {themes.map(([theme, label]) => (
+          <label key={theme}>
+            <input
+              type="radio"
+              name="theme"
+              checked={selected === theme}
+              onChange={() => {
+                saveTheme(theme);
+                setSelected(theme);
+              }}
+            />
+            <span className="theme-sample" data-theme={theme}></span>
+            {label}
+          </label>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function SettingsPanel({
   onExport,
   onDelete,
@@ -566,6 +601,7 @@ function SettingsPanel({
 }) {
   return (
     <section className="settings-panel panel" aria-labelledby="settings-title">
+      <ThemePicker />
       <div className="settings-intro">
         <p className="eyebrow">Account management</p>
         <h2 id="settings-title">Keep your account in your hands</h2>
@@ -1418,15 +1454,6 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                         </button>
                       </>
                     )}
-                    <div className="balance-spark">
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                    </div>
                   </article>
                   <article className="metric-card">
                     <div className="card-label">Lowest projected</div>
@@ -1589,41 +1616,48 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                     </div>
                     <div className="chart">
                       <div className="chart-y">
-                        {chart.yLabels.map((value) => (
-                          <span key={value}>{chartBalance(value)}</span>
+                        {chart.gridLines.map(({ value, y }) => (
+                          <span key={value} style={{ top: fromTop(y) }}>
+                            {chartBalance(value)}
+                          </span>
                         ))}
+                        <span style={{ top: fromTop(chart.zeroY) }}>$0</span>
                       </div>
                       <div className="chart-area">
-                        {chart.yLabels.map((value, index) => (
-                          <div
-                            className={Math.abs(value) < 0.0001 ? "gridline zero" : "gridline"}
-                            key={value}
-                            style={{ top: `${(index / 4) * 100}%` }}
-                          ></div>
-                        ))}
-                        {chart.points.some((point) => point.value < 0) && (
-                          <div
-                            className="negative-zone"
-                            style={{ top: `${(chart.zeroY / chartHeight) * 100}%` }}
-                          ></div>
-                        )}
-                        <svg
-                          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-                          preserveAspectRatio="none"
-                          aria-label="Projected balance line chart"
-                        >
-                          <path className="area-fill" d={chart.areaPath}></path>
-                          <path className="line-fill" d={chart.linePath}></path>
-                          {chart.points.map((point) => (
-                            <circle
-                              className={point.value < 0 ? "danger-point" : "good-point"}
-                              cx={point.x}
-                              cy={point.y}
-                              r="4"
-                              key={`${point.x}-${point.value}`}
-                            ></circle>
+                        <div className="chart-plot">
+                          {chart.gridLines.map(({ value, y }) => (
+                            <div className="gridline" key={value} style={{ top: fromTop(y) }}></div>
                           ))}
-                        </svg>
+                          {chart.points.some((point) => point.value < 0) && (
+                            <div className="negative-zone" style={{ top: fromTop(chart.zeroY) }}>
+                              Below zero
+                            </div>
+                          )}
+                          <svg
+                            viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                            preserveAspectRatio="none"
+                            aria-label="Projected balance line chart"
+                          >
+                            <clipPath id="above-zero">
+                              <rect width={chartWidth} height={chart.zeroY}></rect>
+                            </clipPath>
+                            <path
+                              className="area-fill"
+                              d={chart.areaPath}
+                              clipPath="url(#above-zero)"
+                            ></path>
+                            <path className="line-fill" d={chart.linePath}></path>
+                            {/* A line too short to see, so its end caps draw a dot or a square. */}
+                            {chart.points.map((point) => (
+                              <path
+                                className={point.value < 0 ? "danger-point" : "good-point"}
+                                d={`M${point.x} ${point.y}h0.01`}
+                                key={`${point.x}-${point.value}`}
+                              ></path>
+                            ))}
+                          </svg>
+                          <div className="zero-line" style={{ top: fromTop(chart.zeroY) }}></div>
+                        </div>
                         <div className="chart-labels">
                           {chart.dateLabels.map((label, index) => (
                             <span
@@ -1752,6 +1786,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                           }
                         >
                           {money(amount(day.closing_balance))}
+                          {amount(day.closing_balance) < 0 && <small>Below zero</small>}
                         </strong>
                       </button>
                     ))}
