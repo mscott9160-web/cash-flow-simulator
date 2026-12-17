@@ -43,18 +43,19 @@ def project(
         raise ValueError("horizon_days must be at least 1")
     if horizon_days > 3660:
         raise ValueError("horizon_days cannot exceed 3660")
+    first = account.first_day
     end = account.as_of + timedelta(days=horizon_days - 1)
     events: dict[date, list[Event]] = {}
     override_index = index_overrides(overrides)
     for income in incomes:
         for source_date in expand_recurrence(income.recurrence, account.as_of, end + MAX_SHIFT):
             posted = shift_business_day(source_date, -1)
-            if account.first_day <= posted <= end:
+            if first <= posted <= end:
                 events.setdefault(posted, []).append(Event(income.name, event_amount(income.amount, income.variance_pct), source_date, posted, EventKind.INCOME))
     for bill in bills:
         for source_date in expand_recurrence(bill.recurrence, account.as_of - MAX_SHIFT, end + MAX_SHIFT):
             posted = posted_date(bill, source_date, override_index)
-            if account.first_day <= posted <= end:
+            if first <= posted <= end:
                 events.setdefault(posted, []).append(Event(bill.name, -event_amount(bill.amount, bill.variance_pct), source_date, posted, EventKind.BILL))
     result: list[ProjectedDay] = []
     balance = account.starting_balance

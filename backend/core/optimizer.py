@@ -115,9 +115,10 @@ def optimize_schedule(
     moves: list[BillMove] = []
     current_min, current_negative = before_min, before_negative
     closings = [day.closing_balance for day in baseline]
+    first = account.first_day
     end = account.as_of + timedelta(days=horizon_days - 1)
     movable = [
-        (bill, occurrence, count * event_amount(bill.amount, bill.variance_pct), [day for day in allowed_bill_dates(bill, occurrence) if account.first_day <= day <= end])
+        (bill, occurrence, count * event_amount(bill.amount, bill.variance_pct), [day for day in allowed_bill_dates(bill, occurrence) if first <= day <= end])
         for bill in bills
         if bill.flexibility != Flexibility.FIXED
         for occurrence, count in Counter(expand_recurrence(bill.recurrence, account.as_of, end)).items()  # Two on one date move together.
@@ -133,7 +134,7 @@ def optimize_schedule(
                 if candidate_date == current_date:
                     continue
                 trial_min, trial_negative = ranges.after_move(
-                    (current_date - account.as_of).days if account.first_day <= current_date <= end else horizon_days,
+                    (current_date - account.as_of).days if first <= current_date <= end else horizon_days,
                     (candidate_date - account.as_of).days,
                     amount,
                 )
