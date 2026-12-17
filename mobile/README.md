@@ -10,6 +10,7 @@ Expo React Native client for the Cashflow Simulator API.
 - Daily projection dashboard
 - Negative-day summary
 - Safe to spend today, with a cushion you choose
+- Light, Dark, Ocean, and Dusk themes, or match the device. The choice is saved on the phone
 - Optimizer recommendation with hypothetical Apply/Undo
 - Demo onboarding is intentionally scoped to web for this release; mobile keeps the authenticated login/register flow and does not create synthetic accounts.
 - Add, edit, pause, resume, and delete income and bills
@@ -30,6 +31,8 @@ The mobile project uses Expo SDK 57 and an Expo development build. For a physica
 ```powershell
 npx eas build --platform ios --profile development
 ```
+
+Build again after changing `app.json`. For example, "Match device" cannot show Dark on an iPhone that has a build made before themes were added.
 
 Install the resulting development build on the registered device, then run Metro with `npx expo start --dev-client --lan`.
 
