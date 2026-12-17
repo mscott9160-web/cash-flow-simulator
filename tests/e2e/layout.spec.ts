@@ -68,13 +68,15 @@ test("the shortfall details work from the keyboard", async ({ page }) => {
 test("deleting the recommended bill does not warn about it when the reload fails", async ({
   page,
 }) => {
-  await expect(page.getByRole("button", { name: "Apply recommendation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
   await page.route("**/projection?*", (route) => route.abort());
   await page.getByRole("button", { name: "Bills", exact: true }).click();
   await page.getByRole("button", { name: "Delete Car insurance" }).click();
   await page.getByRole("button", { name: "Delete item" }).click();
   await expect(page.getByText(/Car insurance was deleted, but the new projection/)).toBeVisible();
-  await expect(page.getByText(/could not be matched to a saved bill/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Projection", exact: true }).click();
+  await expect(page.getByText(/This bill is no longer in your plan/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply this change" })).toHaveCount(0);
 });
 
 test("deleting an item works from the keyboard and shows its own failures", async ({ page }) => {

@@ -13,9 +13,9 @@ test("a visitor can explore, fix, and reset the sample plan without an account",
   );
   await page.getByRole("button", { name: "Try with sample data" }).click();
 
-  const apply = page.getByRole("button", { name: "Apply recommendation" }).first();
+  const apply = page.getByRole("button", { name: "Apply this change" }).first();
   const undo = page.getByRole("button", { name: "Undo change" }).first();
-  const applied = page.getByText(/Applied as a hypothetical schedule change for Car insurance/);
+  const applied = page.getByText(/Change applied to your plan for Car insurance/);
   const lowest = page.locator(".metric-card", { hasText: "Lowest projected" });
 
   await expect(
