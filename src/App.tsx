@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   addBill,
   addIncome,
@@ -610,12 +611,12 @@ function SettingsPanel({
 /** A form or message over the page. Nothing can close it while it is saving. */
 function Dialog({
   labelledBy,
-  saving,
+  saving = false,
   onClose,
   children,
 }: {
   labelledBy: string;
-  saving: boolean;
+  saving?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -904,6 +905,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [error, setError] = useState("");
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const addButton = useRef<HTMLButtonElement>(null);
 
   async function handleRestartDemo() {
     setLoading(true);
@@ -1066,24 +1070,27 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
+  function closeDelete() {
+    setDeletingItem(null);
+    setDeleteError("");
+  }
+
   async function handleDeleteItem() {
     if (!accountId || !deletingItem) return;
-    setLoading(true);
-    setError("");
+    const { name } = deletingItem;
+    setDeleting(true);
+    setDeleteError("");
     try {
       await deleteItem(accountId, deletingItem);
-      await refreshAccount(accountId);
-      setDeletingItem(null);
-      setNotice(`${deletingItem.name} deleted`);
-    } catch (deleteError) {
-      setError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : `Could not delete ${deletingItem.name}.`,
-      );
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : `Could not delete ${name}.`);
+      return;
     } finally {
-      setLoading(false);
+      setDeleting(false);
     }
+    flushSync(closeDelete);
+    addButton.current?.focus(); // The button that opened this is about to go away.
+    await refreshAfterSaving(accountId, `${name} was deleted`, `${name} deleted`);
   }
 
   async function handleExport() {
@@ -1132,27 +1139,23 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     if (!accountId) return;
     await updateAccount(accountId, balance, date); // The form shows a failure here.
     setShowBalance(false);
-    await refreshAfterSaving(accountId, "balance", "Balance updated");
+    await refreshAfterSaving(accountId, "Your balance was saved", "Balance updated");
   }
 
   async function handleSaveCushion(value: string) {
     if (!accountId) return;
     await setCushion(accountId, value); // The form shows a failure here.
     setShowCushion(false);
-    await refreshAfterSaving(accountId, "cushion", "Cushion saved");
+    await refreshAfterSaving(accountId, "Your cushion was saved", "Cushion saved");
   }
 
-  async function refreshAfterSaving(
-    id: number,
-    saved: "balance" | "cushion" | "item",
-    notice: string,
-  ) {
+  async function refreshAfterSaving(id: number, done: string, notice: string) {
     setNotice(notice);
     setError("");
     try {
       await refreshAccount(id);
     } catch {
-      setError(`Your ${saved} was saved, but the new projection could not be loaded.`);
+      setError(`${done}, but the new projection could not be loaded.`);
     }
   }
 
@@ -1226,7 +1229,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       setAccountId(id); // Not sooner, or a new plan could be loaded without its first item.
       await refreshAfterSaving(
         id,
-        "item",
+        "Your item was saved",
         editingItem ? "Changes saved to your account" : "Saved to your account",
       );
     } catch (submitError) {
@@ -1478,6 +1481,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                     <p>Saved items used by the projection engine</p>
                   </div>
                   <button
+                    ref={addButton}
                     className="text-button"
                     onClick={() => {
                       setItemKind(activeView === "Income" ? "income" : "bill");
@@ -1769,34 +1773,26 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         />
       )}
       {deletingItem && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => event.target === event.currentTarget && setDeletingItem(null)}
-        >
-          <section
-            className="detail-panel delete-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-title"
-          >
+        <Dialog labelledBy="delete-title" saving={deleting} onClose={closeDelete}>
+          <section className="detail-panel">
             <p className="eyebrow">Delete saved item</p>
             <h2 id="delete-title">Delete {deletingItem.name}?</h2>
             <p>This will remove future occurrences from the projection.</p>
+            {deleteError && (
+              <p className="form-error" role="alert">
+                {deleteError}
+              </p>
+            )}
             <div className="dialog-actions">
-              <button
-                className="outline-button"
-                onClick={() => setDeletingItem(null)}
-                disabled={loading}
-              >
+              <button className="outline-button" onClick={closeDelete} disabled={deleting}>
                 Cancel
               </button>
-              <button className="primary-button" onClick={handleDeleteItem} disabled={loading}>
-                {loading ? "Deleting..." : "Delete item"}
+              <button className="primary-button" onClick={handleDeleteItem} disabled={deleting}>
+                {deleting ? "Deleting..." : "Delete item"}
               </button>
             </div>
           </section>
-        </div>
+        </Dialog>
       )}
       <footer>
         <span>cashflow</span>
@@ -1806,17 +1802,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         <span>90 day horizon · USD</span>
       </footer>
       {selectedNegative && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => event.target === event.currentTarget && setSelectedNegative(null)}
-        >
-          <section
-            className="detail-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="shortfall-title"
-          >
+        <Dialog labelledBy="shortfall-title" onClose={() => setSelectedNegative(null)}>
+          <section className="detail-panel">
             <button
               className="close-button"
               onClick={() => setSelectedNegative(null)}
@@ -1845,7 +1832,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               balance reflects every event posted that day.
             </p>
           </section>
-        </div>
+        </Dialog>
       )}
       {showForm && (
         <Dialog labelledBy="item-title" saving={savingItem} onClose={closeItemForm}>
