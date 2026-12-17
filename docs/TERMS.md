@@ -12,7 +12,7 @@ Cashflow Simulator estimates your future cash position from the information you 
 
 Estimates can be wrong. Real balances, posting dates, holidays, and amounts can differ. Check important decisions with your bank or the company you are paying.
 
-Suggestions are hypothetical. **Apply** and **Undo** change only your plan in the simulator. They never schedule, change, or make a payment.
+Suggestions are only ideas for your plan. **Apply** and **Undo** change only your plan in the simulator. They never schedule, change, or make a payment.
 
 ## Your Account
 
