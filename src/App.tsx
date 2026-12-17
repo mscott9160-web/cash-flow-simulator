@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   addBill,
   addIncome,
@@ -35,6 +36,7 @@ import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
 import { safeToSpend } from "./safeToSpend";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
+import { savedTheme, saveTheme, themes } from "./theme";
 import "./App.css";
 
 type View = "Projection" | "Income" | "Bills" | "Assumptions" | "Settings";
@@ -164,9 +166,20 @@ const chartHeight = 220;
 const chartPadding = { top: 12, right: 12, bottom: 12, left: 12 };
 
 function chartBalance(value: number) {
-  if (Math.abs(value) >= 1000)
-    return `${value < 0 ? "-" : ""}$${(Math.abs(value) / 1000).toFixed(1).replace(".0", "")}k`;
+  for (const [size, unit] of [
+    [1e12, "T"],
+    [1e9, "B"],
+    [1e6, "M"],
+    [1e3, "k"],
+  ] as const)
+    if (Math.abs(value) >= size)
+      return `${value < 0 ? "-" : ""}$${(Math.abs(value) / size).toFixed(1).replace(".0", "")}${unit}`;
   return money(value);
+}
+
+/** A height on the chart as a distance from its top. */
+function fromTop(y: number) {
+  return `${(y / chartHeight) * 100}%`;
 }
 
 function createChart(days: ProjectedDay[]) {
@@ -211,9 +224,11 @@ function createChart(days: ProjectedDay[]) {
         )
         .map((index) => ({ date: days[index].date, x: points[index].x }))
     : [];
-  const yLabels = Array.from({ length: 5 }, (_, index) => upperBound - (index / 4) * valueRange);
+  const gridLines = Array.from({ length: 5 }, (_, index) => upperBound - (index / 4) * valueRange)
+    .filter((value) => Math.abs(value) > valueRange * 0.07) // Leaves room for the $0 label.
+    .map((value) => ({ value, y: yForBalance(value) }));
 
-  return { points, linePath, areaPath, zeroY: yForBalance(0), dateLabels, yLabels };
+  return { points, linePath, areaPath, zeroY: yForBalance(0), dateLabels, gridLines };
 }
 
 const authText = {
@@ -552,6 +567,33 @@ function PolicyLinks() {
   );
 }
 
+function ThemePicker() {
+  const [selected, setSelected] = useState(savedTheme);
+  return (
+    <>
+      <p className="eyebrow">Appearance</p>
+      <h2 id="theme-title">Choose your colors</h2>
+      <div className="theme-choices" role="radiogroup" aria-labelledby="theme-title">
+        {themes.map(([theme, label]) => (
+          <label key={theme}>
+            <input
+              type="radio"
+              name="theme"
+              checked={selected === theme}
+              onChange={() => {
+                saveTheme(theme);
+                setSelected(theme);
+              }}
+            />
+            <span className="theme-sample" data-theme={theme}></span>
+            {label}
+          </label>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function SettingsPanel({
   onExport,
   onDelete,
@@ -565,6 +607,7 @@ function SettingsPanel({
 }) {
   return (
     <section className="settings-panel panel" aria-labelledby="settings-title">
+      <ThemePicker />
       <div className="settings-intro">
         <p className="eyebrow">Account management</p>
         <h2 id="settings-title">Keep your account in your hands</h2>
@@ -610,12 +653,12 @@ function SettingsPanel({
 /** A form or message over the page. Nothing can close it while it is saving. */
 function Dialog({
   labelledBy,
-  saving,
+  saving = false,
   onClose,
   children,
 }: {
   labelledBy: string;
-  saving: boolean;
+  saving?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -909,6 +952,10 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [error, setError] = useState("");
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const addButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
 
   async function handleRestartDemo() {
     setLoading(true);
@@ -1074,24 +1121,35 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
+  function closeDelete() {
+    setDeletingItem(null);
+    setDeleteError("");
+  }
+
   async function handleDeleteItem() {
     if (!accountId || !deletingItem) return;
-    setLoading(true);
-    setError("");
+    const { name, kind, item_id } = deletingItem;
+    setDeleting(true);
+    setDeleteError("");
     try {
       await deleteItem(accountId, deletingItem);
-      await refreshAccount(accountId);
-      setDeletingItem(null);
-      setNotice(`${deletingItem.name} deleted`);
-    } catch (deleteError) {
-      setError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : `Could not delete ${deletingItem.name}.`,
-      );
-    } finally {
-      setLoading(false);
+    } catch (error) {
+      flushSync(() => {
+        setDeleteError(error instanceof Error ? error.message : `Could not delete ${name}.`);
+        setDeleting(false);
+      });
+      deleteButton.current?.focus();
+      return;
     }
+    flushSync(() => {
+      setDeleting(false);
+      closeDelete();
+      setItems((current) =>
+        current.filter((item) => item.kind !== kind || item.item_id !== item_id),
+      );
+    });
+    addButton.current?.focus(); // The button that opened this is about to go away.
+    await refreshAfterSaving(accountId, `${name} was deleted`, `${name} deleted`);
   }
 
   async function handleExport() {
@@ -1140,27 +1198,23 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     if (!accountId) return;
     await updateAccount(accountId, balance, date); // The form shows a failure here.
     setShowBalance(false);
-    await refreshAfterSaving(accountId, "balance", "Balance updated");
+    await refreshAfterSaving(accountId, "Your balance was saved", "Balance updated");
   }
 
   async function handleSaveCushion(value: string) {
     if (!accountId) return;
     await setCushion(accountId, value); // The form shows a failure here.
     setShowCushion(false);
-    await refreshAfterSaving(accountId, "cushion", "Cushion saved");
+    await refreshAfterSaving(accountId, "Your cushion was saved", "Cushion saved");
   }
 
-  async function refreshAfterSaving(
-    id: number,
-    saved: "balance" | "cushion" | "item",
-    notice: string,
-  ) {
+  async function refreshAfterSaving(id: number, done: string, notice: string) {
     setNotice(notice);
     setError("");
     try {
       await refreshAccount(id);
     } catch {
-      setError(`Your ${saved} was saved, but the new projection could not be loaded.`);
+      setError(`${done}, but the new projection could not be loaded.`);
     }
   }
 
@@ -1226,7 +1280,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       setAccountId(id); // Not sooner, or a new plan could be loaded without its first item.
       await refreshAfterSaving(
         id,
-        "item",
+        "Your item was saved",
         editingItem ? "Changes saved to your account" : "Saved to your account",
       );
     } catch (submitError) {
@@ -1414,15 +1468,6 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                         </button>
                       </>
                     )}
-                    <div className="balance-spark">
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                      <span></span>
-                    </div>
                   </article>
                   <article className="metric-card">
                     <div className="card-label">Lowest projected</div>
@@ -1477,6 +1522,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                     <p>Saved items used by the projection engine</p>
                   </div>
                   <button
+                    ref={addButton}
                     className="text-button"
                     onClick={() => {
                       setItemKind(activeView === "Income" ? "income" : "bill");
@@ -1584,41 +1630,48 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                     </div>
                     <div className="chart">
                       <div className="chart-y">
-                        {chart.yLabels.map((value) => (
-                          <span key={value}>{chartBalance(value)}</span>
+                        {chart.gridLines.map(({ value, y }) => (
+                          <span key={value} style={{ top: fromTop(y) }}>
+                            {chartBalance(value)}
+                          </span>
                         ))}
+                        <span style={{ top: fromTop(chart.zeroY) }}>$0</span>
                       </div>
                       <div className="chart-area">
-                        {chart.yLabels.map((value, index) => (
-                          <div
-                            className={Math.abs(value) < 0.0001 ? "gridline zero" : "gridline"}
-                            key={value}
-                            style={{ top: `${(index / 4) * 100}%` }}
-                          ></div>
-                        ))}
-                        {chart.points.some((point) => point.value < 0) && (
-                          <div
-                            className="negative-zone"
-                            style={{ top: `${(chart.zeroY / chartHeight) * 100}%` }}
-                          ></div>
-                        )}
-                        <svg
-                          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-                          preserveAspectRatio="none"
-                          aria-label="Projected balance line chart"
-                        >
-                          <path className="area-fill" d={chart.areaPath}></path>
-                          <path className="line-fill" d={chart.linePath}></path>
-                          {chart.points.map((point) => (
-                            <circle
-                              className={point.value < 0 ? "danger-point" : "good-point"}
-                              cx={point.x}
-                              cy={point.y}
-                              r="4"
-                              key={`${point.x}-${point.value}`}
-                            ></circle>
+                        <div className="chart-plot">
+                          {chart.gridLines.map(({ value, y }) => (
+                            <div className="gridline" key={value} style={{ top: fromTop(y) }}></div>
                           ))}
-                        </svg>
+                          {chart.points.some((point) => point.value < 0) && (
+                            <div className="negative-zone" style={{ top: fromTop(chart.zeroY) }}>
+                              Below zero
+                            </div>
+                          )}
+                          <svg
+                            viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+                            preserveAspectRatio="none"
+                            aria-label="Projected balance line chart"
+                          >
+                            <clipPath id="above-zero">
+                              <rect width={chartWidth} height={chart.zeroY}></rect>
+                            </clipPath>
+                            <path
+                              className="area-fill"
+                              d={chart.areaPath}
+                              clipPath="url(#above-zero)"
+                            ></path>
+                            <path className="line-fill" d={chart.linePath}></path>
+                            {/* A line too short to see, so its end caps draw a dot or a square. */}
+                            {chart.points.map((point) => (
+                              <path
+                                className={point.value < 0 ? "danger-point" : "good-point"}
+                                d={`M${point.x} ${point.y}h0.01`}
+                                key={`${point.x}-${point.value}`}
+                              ></path>
+                            ))}
+                          </svg>
+                          <div className="zero-line" style={{ top: fromTop(chart.zeroY) }}></div>
+                        </div>
                         <div className="chart-labels">
                           {chart.dateLabels.map((label, index) => (
                             <span
@@ -1747,6 +1800,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                           }
                         >
                           {money(amount(day.closing_balance))}
+                          {amount(day.closing_balance) < 0 && <small>Below zero</small>}
                         </strong>
                       </button>
                     ))}
@@ -1768,34 +1822,31 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         />
       )}
       {deletingItem && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => event.target === event.currentTarget && setDeletingItem(null)}
-        >
-          <section
-            className="detail-panel delete-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-title"
-          >
+        <Dialog labelledBy="delete-title" saving={deleting} onClose={closeDelete}>
+          <section className="detail-panel">
             <p className="eyebrow">Delete saved item</p>
             <h2 id="delete-title">Delete {deletingItem.name}?</h2>
             <p>This will remove future occurrences from the projection.</p>
+            {deleteError && (
+              <p className="form-error" role="alert">
+                {deleteError}
+              </p>
+            )}
             <div className="dialog-actions">
-              <button
-                className="outline-button"
-                onClick={() => setDeletingItem(null)}
-                disabled={loading}
-              >
+              <button className="outline-button" onClick={closeDelete} disabled={deleting}>
                 Cancel
               </button>
-              <button className="primary-button" onClick={handleDeleteItem} disabled={loading}>
-                {loading ? "Deleting..." : "Delete item"}
+              <button
+                ref={deleteButton}
+                className="primary-button"
+                onClick={handleDeleteItem}
+                disabled={deleting}
+              >
+                {deleting ? "Deleting..." : "Delete item"}
               </button>
             </div>
           </section>
-        </div>
+        </Dialog>
       )}
       <footer>
         <span>cashflow</span>
@@ -1805,17 +1856,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         <span>90 day horizon · USD</span>
       </footer>
       {selectedNegative && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => event.target === event.currentTarget && setSelectedNegative(null)}
-        >
-          <section
-            className="detail-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="shortfall-title"
-          >
+        <Dialog labelledBy="shortfall-title" onClose={() => setSelectedNegative(null)}>
+          <section className="detail-panel">
             <button
               className="close-button"
               onClick={() => setSelectedNegative(null)}
@@ -1844,7 +1886,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               balance reflects every event posted that day.
             </p>
           </section>
-        </div>
+        </Dialog>
       )}
       {showForm && (
         <Dialog labelledBy="item-title" saving={savingItem} onClose={closeItemForm}>

@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+import { shareSample } from "./sample";
+
+const openSample = shareSample();
+
+test("high contrast mode and full storage keep the app usable", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await openSample(page);
+
+  // The chart uses the colors the person chose in Windows, not the theme's.
+  const [line, text] = await page.evaluate(() => {
+    const path = document.querySelector(".chart .line-fill")!;
+    return [getComputedStyle(path).stroke, getComputedStyle(document.body).color];
+  });
+  expect(line).toBe(text);
+
+  // The selected type looks different from the other one.
+  await page.getByRole("button", { name: /Add item/ }).click();
+  const background = (name: string) =>
+    page
+      .locator("form.item-form .segmented")
+      .getByRole("button", { name, exact: true })
+      .evaluate((button) => getComputedStyle(button).backgroundColor);
+  expect(await background("Bill")).not.toBe(await background("Income"));
+  await page.keyboard.press("Escape");
+
+  // A theme still applies when the browser has no room to save it.
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Full", "QuotaExceededError");
+    };
+  });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("radio", { name: "Dusk" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dusk");
+});

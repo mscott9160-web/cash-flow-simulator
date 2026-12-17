@@ -11,7 +11,6 @@ const {
   Pressable,
   ScrollView,
   Share,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -56,80 +55,74 @@ import {
   type SavedItem,
 } from "./api";
 import { safeToSpend } from "./safeToSpend";
+import { themed, themeChoices, ThemeProvider, useTheme } from "./useTheme";
 
-const color = {
-  ink: "#20251F",
-  muted: "#74776D",
-  paper: "#F4F1E8",
-  panel: "#FBFAF5",
-  line: "#DEDDD3",
-  green: "#38654C",
-  red: "#B9584C",
-  softRed: "#F7E5DF",
-};
-const recommendationStyles = StyleSheet.create({
-  recommendation: {
-    backgroundColor: "#EEF3EC",
-    borderWidth: 1,
-    borderColor: "#C7D8C7",
-    padding: 18,
-    marginTop: 24,
-  },
-  recommendationTitle: { color: color.ink, fontFamily: "Georgia", fontSize: 22, marginBottom: 7 },
-  recommendationText: { color: color.ink, fontSize: 14, lineHeight: 21 },
-  advisory: {
-    color: color.green,
-    fontSize: 12,
-    fontWeight: "700",
-    lineHeight: 18,
-    marginTop: 12,
-    marginBottom: 16,
-  },
-  applied: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: color.panel,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: 16,
-    marginTop: 14,
-  },
-  appliedCopy: { flex: 1, paddingRight: 12 },
-  undo: { borderWidth: 1, borderColor: color.green, paddingHorizontal: 14, paddingVertical: 10 },
-  undoText: { color: color.green, fontSize: 13, fontWeight: "700" },
-});
-const itemStyles = StyleSheet.create({
-  itemsHeader: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    marginTop: 34,
-    marginBottom: 12,
-  },
-  row: {
-    backgroundColor: color.panel,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: 16,
-    marginBottom: 10,
-  },
-  paused: { opacity: 0.72 },
-  copy: { marginBottom: 14 },
-  titleLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  name: { color: color.ink, fontSize: 16, fontWeight: "700", flex: 1 },
-  state: { color: color.green, fontSize: 11, fontWeight: "800" },
-  pausedText: { color: color.muted },
-  details: { color: color.muted, fontSize: 12, lineHeight: 19, marginTop: 4 },
-  actions: { flexDirection: "row", justifyContent: "flex-end", gap: 18 },
-  actionText: { color: color.green, fontSize: 12, fontWeight: "800" },
-  deleteText: { color: color.red, fontSize: 12, fontWeight: "800" },
-});
+const useRecommendationStyles = themed((color) =>
+  StyleSheet.create({
+    recommendation: {
+      backgroundColor: color.tint,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 18,
+      marginTop: 24,
+    },
+    recommendationTitle: { color: color.ink, fontFamily: "Georgia", fontSize: 22, marginBottom: 7 },
+    recommendationText: { color: color.ink, fontSize: 14, lineHeight: 21 },
+    advisory: {
+      color: color.accent,
+      fontSize: 12,
+      fontWeight: "700",
+      lineHeight: 18,
+      marginTop: 12,
+      marginBottom: 16,
+    },
+    applied: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      backgroundColor: color.panel,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 16,
+      marginTop: 14,
+    },
+    appliedCopy: { flex: 1, paddingRight: 12 },
+    undo: { borderWidth: 1, borderColor: color.accent, paddingHorizontal: 14, paddingVertical: 10 },
+    undoText: { color: color.accent, fontSize: 13, fontWeight: "700" },
+  }),
+);
+const useItemStyles = themed((color) =>
+  StyleSheet.create({
+    itemsHeader: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      justifyContent: "space-between",
+      marginTop: 34,
+      marginBottom: 12,
+    },
+    row: {
+      backgroundColor: color.panel,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 16,
+      marginBottom: 10,
+    },
+    copy: { marginBottom: 14 },
+    titleLine: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    name: { color: color.ink, fontSize: 16, fontWeight: "700", flex: 1 },
+    state: { color: color.accent, fontSize: 11, fontWeight: "800" },
+    pausedText: { color: color.muted },
+    details: { color: color.muted, fontSize: 12, lineHeight: 19, marginTop: 4 },
+    actions: { flexDirection: "row", justifyContent: "flex-end", gap: 18 },
+    actionText: { color: color.accent, fontSize: 12, fontWeight: "800" },
+    deleteText: { color: color.danger, fontSize: 12, fontWeight: "800" },
+  }),
+);
 /** The phone's own date. In the evening, UTC is already tomorrow. */
 const today = () => {
   const now = new Date();
@@ -167,7 +160,9 @@ type Session = { token: string; accountId: number | null };
 export default function App() {
   return (
     <SafeAreaProvider>
-      <CashflowApp />
+      <ThemeProvider>
+        <CashflowApp />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
@@ -275,15 +270,19 @@ function CashflowApp() {
 }
 
 function Loading() {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.loading}>
-      <ActivityIndicator color={color.green} />
+      <ActivityIndicator color={color.accent} />
       <Text style={styles.muted}>Opening your plan...</Text>
     </View>
   );
 }
 
 function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
+  const styles = useStyles();
+  const itemStyles = useItemStyles();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -414,6 +413,9 @@ function AccountSetup({
   onCreated: (id: number) => void;
   onLogout: () => void;
 }) {
+  const styles = useStyles();
+  const itemStyles = useItemStyles();
+  const accountActionStyles = useAccountActionStyles();
   const [balance, setBalance] = useState("0");
   const [asOf, setAsOf] = useState(today());
   const [busy, setBusy] = useState(false);
@@ -470,6 +472,7 @@ function BalanceFields({
   asOf: string;
   onAsOf: (value: string) => void;
 }) {
+  const styles = useStyles();
   return (
     <>
       <Field
@@ -499,6 +502,8 @@ function BalanceModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   const [balance, setBalance] = useState("");
   const [asOf, setAsOf] = useState(today);
   const [busy, setBusy] = useState(false);
@@ -560,6 +565,8 @@ function CushionModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   const [amount, setAmount] = useState(cushion);
   const [busy, setBusy] = useState(false);
   const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
@@ -628,6 +635,8 @@ function SafeToSpendPanel({
   date: string;
   onRefresh: () => void;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   const [showCushion, setShowCushion] = useState(false);
   const hasCushion = Number(cushion) > 0;
   const floor = hasCushion ? `your ${shortMoney(cushion)} cushion` : "$0";
@@ -662,9 +671,9 @@ function SafeToSpendPanel({
         accessibilityRole="button"
         testID="cushion"
         onPress={() => setShowCushion(true)}
-        style={[styles.balanceButton, { borderColor: color.green }]}
+        style={[styles.balanceButton, { borderColor: color.accent }]}
       >
-        <Text style={[styles.actionText, { color: color.green }]}>
+        <Text style={[styles.actionText, { color: color.accent }]}>
           {hasCushion ? "Change cushion" : "Set a cushion"}
         </Text>
       </Pressable>
@@ -732,6 +741,9 @@ function TabbedDashboard({
   onRefresh: () => void;
   onLogout: () => void;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
+  const accountActionStyles = useAccountActionStyles();
   const [activeTab, setActiveTab] = useState<MobileTab>("projection");
   const [modalItem, setModalItem] = useState<SavedItem | null>(null);
   const [showAdd, setShowAdd] = useState(false);
@@ -778,7 +790,7 @@ function TabbedDashboard({
       <Header onLogout={onLogout} onSettings={() => setShowSettings(true)} />
       <NavigationTabs tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
       <View style={styles.heading}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.kicker}>YOUR NEXT 90 DAYS</Text>
           <Text style={styles.title}>
             {activeTab === "projection"
@@ -792,7 +804,7 @@ function TabbedDashboard({
           onPress={onRefresh}
           style={styles.iconButton}
         >
-          <Ionicons name="refresh" size={20} color={color.green} />
+          <Ionicons name="refresh" size={20} color={color.accent} />
         </Pressable>
       </View>
       {error ? (
@@ -804,7 +816,7 @@ function TabbedDashboard({
             onPress={onRefresh}
             style={accountActionStyles.retryButton}
           >
-            <Ionicons name="refresh" size={17} color="#FFF" />
+            <Ionicons name="refresh" size={17} color={color.onAccent} />
             <Text style={accountActionStyles.retryText}>Retry loading account data</Text>
           </Pressable>
         </View>
@@ -862,6 +874,38 @@ function TabbedDashboard({
   );
 }
 
+function ThemePicker() {
+  const styles = useStyles();
+  const accountActionStyles = useAccountActionStyles();
+  const { choice, choose, color } = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Appearance" style={styles.themes}>
+      <Text style={accountActionStyles.settingsTitle}>Appearance</Text>
+      <View style={styles.themeChoices}>
+        {themeChoices.map(({ key, label }) => {
+          const selected = key === choice;
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected, selected }}
+              accessibilityLabel={label}
+              testID={`theme-${key}`}
+              onPress={() => choose(key)}
+              style={[styles.choice, styles.themeChoice, selected && styles.choiceSelected]}
+            >
+              {selected ? <Ionicons name="checkmark" size={16} color={color.onAccent} /> : null}
+              <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 function MobileSettings({
   visible,
   onClose,
@@ -875,6 +919,10 @@ function MobileSettings({
   onDelete: () => void;
   onLogout: () => void;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
+  const itemStyles = useItemStyles();
+  const accountActionStyles = useAccountActionStyles();
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
@@ -893,13 +941,14 @@ function MobileSettings({
             </Pressable>
           </View>
           <Text style={styles.intro}>Manage your saved cash-flow plan and account data.</Text>
+          <ThemePicker />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Export account data"
             onPress={onExport}
             style={accountActionStyles.settingsAction}
           >
-            <Ionicons name="download-outline" size={20} color={color.green} />
+            <Ionicons name="download-outline" size={20} color={color.accent} />
             <View style={accountActionStyles.settingsCopy}>
               <Text style={accountActionStyles.settingsTitle}>Export account data</Text>
               <Text style={styles.muted}>Share a JSON copy of this account.</Text>
@@ -956,6 +1005,9 @@ function ProjectionTab({
   onRefresh: () => void;
   onAdd: () => void;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
+  const itemStyles = useItemStyles();
   const [showAll, setShowAll] = useState(false);
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [showBalance, setShowBalance] = useState(false);
@@ -974,7 +1026,7 @@ function ProjectionTab({
   return (
     <>
       <View style={styles.balanceCard}>
-        <Text style={[styles.cardLabel, { color: "#FFF" }]}>CURRENT BALANCE</Text>
+        <Text style={[styles.cardLabel, { color: color.onCard }]}>CURRENT BALANCE</Text>
         <Text style={styles.balance}>{money(summary.current)}</Text>
         <Text style={styles.cardHint}>
           {planStart ? `As of ${dateLabel(planStart)}` : "Starting point for this projection"}
@@ -987,7 +1039,7 @@ function ProjectionTab({
             onPress={() => setShowBalance(true)}
             style={styles.balanceButton}
           >
-            <Text style={[styles.actionText, { color: "#FFF" }]}>Update balance</Text>
+            <Text style={[styles.actionText, { color: color.onCard }]}>Update balance</Text>
           </Pressable>
         ) : null}
       </View>
@@ -1074,8 +1126,8 @@ function ProjectionTab({
         style={styles.addButton}
         onPress={onAdd}
       >
-        <Ionicons name="add" size={20} color="#FFF" />
-        <Text style={[styles.actionText, { color: "#FFF" }]}>Add income or bill</Text>
+        <Ionicons name="add" size={20} color={color.onAccent} />
+        <Text style={styles.actionText}>Add income or bill</Text>
       </Pressable>
       <NegativeDayModal day={selectedNegative} onClose={() => setSelectedNegative(null)} />
     </>
@@ -1099,6 +1151,9 @@ function ItemsTab({
   onRefresh: () => void;
   onAdd: () => void;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
+  const itemStyles = useItemStyles();
   return (
     <>
       <View style={itemStyles.itemsHeader}>
@@ -1130,14 +1185,15 @@ function ItemsTab({
         style={styles.addButton}
         onPress={onAdd}
       >
-        <Ionicons name="add" size={20} color="#FFF" />
-        <Text style={[styles.actionText, { color: "#FFF" }]}>Add {kind}</Text>
+        <Ionicons name="add" size={20} color={color.onAccent} />
+        <Text style={styles.actionText}>Add {kind}</Text>
       </Pressable>
     </>
   );
 }
 
 function AssumptionsTab() {
+  const styles = useStyles();
   return (
     <View style={styles.panel}>
       <Text style={styles.sectionTitle}>Planning assumptions</Text>
@@ -1177,6 +1233,8 @@ function ItemRow({
   onEdit: () => void;
   onRefresh: () => void;
 }) {
+  const styles = useStyles();
+  const itemStyles = useItemStyles();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   async function toggle() {
@@ -1226,10 +1284,10 @@ function ItemRow({
       ? "Every 2 weeks"
       : item.recurrence.kind[0] + item.recurrence.kind.slice(1).toLowerCase();
   return (
-    <View style={[itemStyles.row, !item.enabled && itemStyles.paused]}>
+    <View style={itemStyles.row}>
       <View style={itemStyles.copy}>
         <View style={itemStyles.titleLine}>
-          <Text style={itemStyles.name}>{item.name}</Text>
+          <Text style={[itemStyles.name, !item.enabled && itemStyles.pausedText]}>{item.name}</Text>
           <Text style={[itemStyles.state, !item.enabled && itemStyles.pausedText]}>
             {item.enabled ? "Active" : "Paused"}
           </Text>
@@ -1287,6 +1345,8 @@ function Recommendation({
   onRefresh: () => void;
   optimization: Optimization;
 }) {
+  const styles = useStyles();
+  const recommendationStyles = useRecommendationStyles();
   const matches = bills.filter((bill) => bill.name === move.bill_name && bill.enabled);
   const bill = matches.length === 1 ? matches[0] : undefined;
   const [busy, setBusy] = useState(false);
@@ -1353,6 +1413,8 @@ function AppliedOverride({
   accountId: number;
   onRefresh: () => void;
 }) {
+  const styles = useStyles();
+  const recommendationStyles = useRecommendationStyles();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   async function undo() {
@@ -1408,6 +1470,8 @@ function AddModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   const [kind, setKind] = useState<"income" | "bill">(() => editingItem?.kind ?? "income");
   const [name, setName] = useState(() => editingItem?.name ?? "");
   const [amount, setAmount] = useState(() => editingItem?.amount ?? "");
@@ -1558,20 +1622,24 @@ function AddModal({
               </View>
               {flexibility === "WINDOW" && (
                 <View style={styles.windowFields}>
-                  <Field
-                    label="Window start day"
-                    value={windowStart}
-                    onChangeText={setWindowStart}
-                    keyboardType="number-pad"
-                    placeholder="1-31"
-                  />
-                  <Field
-                    label="Window end day"
-                    value={windowEnd}
-                    onChangeText={setWindowEnd}
-                    keyboardType="number-pad"
-                    placeholder="1-31"
-                  />
+                  <View style={{ flex: 1 }}>
+                    <Field
+                      label="Window start day"
+                      value={windowStart}
+                      onChangeText={setWindowStart}
+                      keyboardType="number-pad"
+                      placeholder="1-31"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field
+                      label="Window end day"
+                      value={windowEnd}
+                      onChangeText={setWindowEnd}
+                      keyboardType="number-pad"
+                      placeholder="1-31"
+                    />
+                  </View>
                 </View>
               )}
             </>
@@ -1589,18 +1657,23 @@ function AddModal({
 }
 
 function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedDay) => void }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   const negative = Number(day.closing_balance) < 0;
   const content = (
     <>
       <View style={styles.dayTop}>
-        <Text style={styles.dayDate}>{dateLabel(day.date)}</Text>
+        <View>
+          <Text style={styles.dayDate}>{dateLabel(day.date)}</Text>
+          {negative ? <Text style={styles.belowZero}>Below zero</Text> : null}
+        </View>
         <Text style={[styles.dayBalance, negative && styles.red]}>
           {money(day.closing_balance)}
         </Text>
       </View>
       {day.events.map((event, index) => (
         <View style={styles.event} key={`${event.name}-${index}`}>
-          <View style={[styles.dot, event.kind === "bill" && { backgroundColor: color.red }]} />
+          <View style={[styles.dot, event.kind === "bill" && { backgroundColor: color.danger }]} />
           <Text style={styles.eventName}>{event.name}</Text>
           <Text style={[styles.eventAmount, event.kind === "bill" && styles.red]}>
             {event.kind === "income" ? "+" : "-"}
@@ -1613,7 +1686,7 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
   return negative ? (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`View details for ${dateLabel(day.date)}`}
+      accessibilityLabel={`View details for ${dateLabel(day.date)}, below zero`}
       onPress={() => onPress(day)}
       style={[styles.dayRow, styles.dayDanger]}
     >
@@ -1624,6 +1697,8 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
   );
 }
 function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose: () => void }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
     <Modal visible={Boolean(day)} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
@@ -1668,6 +1743,7 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
   );
 }
 function Metric({ label, value, red }: { label: string; value: string; red: boolean }) {
+  const styles = useStyles();
   return (
     <View style={styles.metric}>
       <Text style={styles.cardLabel}>{label}</Text>
@@ -1677,6 +1753,8 @@ function Metric({ label, value, red }: { label: string; value: string; red: bool
   );
 }
 function Header({ onLogout, onSettings }: { onLogout?: () => void; onSettings?: () => void }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.header}>
       <View style={styles.brand}>
@@ -1691,7 +1769,7 @@ function Header({ onLogout, onSettings }: { onLogout?: () => void; onSettings?: 
         accessibilityLabel={onSettings ? "Settings" : "Sign out"}
       >
         {onSettings ? (
-          <Ionicons name="settings-outline" size={22} color={color.green} />
+          <Ionicons name="settings-outline" size={22} color={color.accent} />
         ) : (
           <Text style={styles.logout}>Sign out</Text>
         )}
@@ -1708,6 +1786,7 @@ function Tab({
   selected: boolean;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable onPress={onPress} style={[styles.tab, selected && styles.tabSelected]}>
       <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{label}</Text>
@@ -1715,6 +1794,8 @@ function Tab({
   );
 }
 function Field({ label, ...props }: { label: string } & ComponentProps<typeof TextInput>) {
+  const { color, isDark } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -1722,7 +1803,8 @@ function Field({ label, ...props }: { label: string } & ComponentProps<typeof Te
         {...props}
         accessibilityLabel={label}
         testID={`field-${label.toLowerCase().replaceAll(" ", "-")}`}
-        placeholderTextColor="#A1A298"
+        placeholderTextColor={color.muted}
+        keyboardAppearance={isDark ? "dark" : "light"}
         style={styles.input}
       />
     </View>
@@ -1737,6 +1819,8 @@ function Action({
   onPress: () => void;
   disabled?: boolean;
 }) {
+  const { color } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -1746,45 +1830,47 @@ function Action({
       style={[styles.action, disabled && styles.disabled]}
     >
       <Text style={styles.actionText}>{title}</Text>
-      <Ionicons name="arrow-forward" size={18} color="#FFF" />
+      <Ionicons name="arrow-forward" size={18} color={color.onAccent} />
     </Pressable>
   );
 }
-const navigationStyles = StyleSheet.create({
-  navigationTabs: {
-    flexDirection: "row",
-    backgroundColor: color.panel,
-    borderWidth: 1,
-    borderColor: color.line,
-    borderRadius: 14,
-    padding: 4,
-    marginTop: -28,
-    marginBottom: 24,
-    shadowColor: color.ink,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  navigationTab: {
-    flex: 1,
-    minHeight: 60,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 2,
-    borderRadius: 10,
-  },
-  navigationTabSelected: { backgroundColor: color.green },
-  navigationTabText: {
-    color: color.muted,
-    fontSize: 10,
-    fontWeight: "800",
-    marginTop: 5,
-    textAlign: "center",
-    flexShrink: 1,
-  },
-  navigationTabTextSelected: { color: "#FFF" },
-});
+const useNavigationStyles = themed((color) =>
+  StyleSheet.create({
+    navigationTabs: {
+      flexDirection: "row",
+      backgroundColor: color.panel,
+      borderWidth: 1,
+      borderColor: color.line,
+      borderRadius: 14,
+      padding: 4,
+      marginTop: -28,
+      marginBottom: 24,
+      shadowColor: color.scrim,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.25,
+      shadowRadius: 5,
+      elevation: 3,
+    },
+    navigationTab: {
+      flex: 1,
+      minHeight: 60,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 2,
+      borderRadius: 10,
+    },
+    navigationTabSelected: { backgroundColor: color.accent },
+    navigationTabText: {
+      color: color.muted,
+      fontSize: 10,
+      fontWeight: "800",
+      marginTop: 5,
+      textAlign: "center",
+      flexShrink: 1,
+    },
+    navigationTabTextSelected: { color: color.onAccent },
+  }),
+);
 function NavigationTabs({
   tabs,
   activeTab,
@@ -1794,6 +1880,8 @@ function NavigationTabs({
   activeTab: MobileTab;
   onSelect: (tab: MobileTab) => void;
 }) {
+  const { color } = useTheme();
+  const navigationStyles = useNavigationStyles();
   return (
     <View accessibilityRole="tablist" style={navigationStyles.navigationTabs}>
       {tabs.map((tab) => {
@@ -1810,7 +1898,7 @@ function NavigationTabs({
               selected && navigationStyles.navigationTabSelected,
             ]}
           >
-            <Ionicons name={tab.icon} size={20} color={selected ? "#FFF" : color.muted} />
+            <Ionicons name={tab.icon} size={20} color={selected ? color.onAccent : color.muted} />
             <Text
               numberOfLines={1}
               style={[
@@ -1828,6 +1916,7 @@ function NavigationTabs({
 }
 /** The panel that slides up from the bottom, clear of the phone's own buttons. */
 function Sheet({ children }: { children: React.ReactNode }) {
+  const styles = useStyles();
   const { bottom } = useSafeAreaInsets();
   return (
     <View style={styles.sheet}>
@@ -1841,9 +1930,9 @@ function Sheet({ children }: { children: React.ReactNode }) {
   );
 }
 function Screen({ children }: { children: React.ReactNode }) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" />
       <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
@@ -1851,261 +1940,289 @@ function Screen({ children }: { children: React.ReactNode }) {
   );
 }
 
-const accountActionStyles = StyleSheet.create({
-  errorBlock: {
-    backgroundColor: color.softRed,
-    borderWidth: 1,
-    borderColor: "#E6B8AB",
-    padding: 14,
-    marginTop: 16,
-  },
-  retryButton: {
-    minHeight: 44,
-    backgroundColor: color.green,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-    marginTop: 10,
-  },
-  retryText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
-  settingsAction: {
-    minHeight: 64,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: 14,
-    marginTop: 20,
-  },
-  settingsCopy: { flex: 1 },
-  settingsTitle: { color: color.ink, fontSize: 16, fontWeight: "700" },
-  dangerZone: {
-    borderWidth: 1,
-    borderColor: "#E6B8AB",
-    backgroundColor: color.softRed,
-    padding: 16,
-    marginTop: 18,
-  },
-  deleteAction: {
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: color.red,
-    marginTop: 14,
-    paddingHorizontal: 14,
-  },
-  signOutAction: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 18 },
-});
+const useAccountActionStyles = themed((color) =>
+  StyleSheet.create({
+    errorBlock: {
+      backgroundColor: color.dangerTint,
+      borderWidth: 1,
+      borderColor: color.danger,
+      padding: 14,
+      marginTop: 16,
+    },
+    retryButton: {
+      minHeight: 44,
+      backgroundColor: color.accent,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingHorizontal: 14,
+      marginTop: 10,
+    },
+    retryText: { color: color.onAccent, fontSize: 13, fontWeight: "800" },
+    settingsAction: {
+      minHeight: 64,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 14,
+      marginTop: 20,
+    },
+    settingsCopy: { flex: 1 },
+    settingsTitle: { color: color.ink, fontSize: 16, fontWeight: "700" },
+    dangerZone: {
+      borderWidth: 1,
+      borderColor: color.danger,
+      backgroundColor: color.dangerTint,
+      padding: 16,
+      marginTop: 18,
+    },
+    deleteAction: {
+      minHeight: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: color.danger,
+      marginTop: 14,
+      paddingHorizontal: 14,
+    },
+    signOutAction: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 18 },
+  }),
+);
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: color.paper },
-  screen: { flexGrow: 1, padding: 24, paddingBottom: 42 },
-  loading: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    backgroundColor: color.paper,
-  },
-  muted: { color: color.muted, fontSize: 13 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 48,
-  },
-  brand: { flexDirection: "row", alignItems: "center", gap: 9 },
-  brandMark: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: color.green,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  markText: { color: "#FFF", fontFamily: "Georgia", fontSize: 17 },
-  brandName: { color: color.ink, fontSize: 18, fontWeight: "700" },
-  logout: { color: color.green, fontSize: 13, fontWeight: "700" },
-  forgot: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  authMark: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: color.green,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 30,
-    marginBottom: 28,
-  },
-  kicker: {
-    color: color.green,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-    marginBottom: 10,
-  },
-  hero: { color: color.ink, fontFamily: "Georgia", fontSize: 47, lineHeight: 48, marginBottom: 20 },
-  title: {
-    color: color.ink,
-    fontFamily: "Georgia",
-    fontSize: 38,
-    lineHeight: 42,
-    marginBottom: 12,
-  },
-  intro: { color: color.muted, fontSize: 15, lineHeight: 23, maxWidth: 350 },
-  panel: {
-    backgroundColor: color.panel,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: 20,
-    marginTop: 34,
-  },
-  tabs: {
-    flexDirection: "row",
-    gap: 23,
-    borderBottomWidth: 1,
-    borderBottomColor: color.line,
-    marginBottom: 24,
-  },
-  tab: { paddingBottom: 12, flex: 1 },
-  tabSelected: { borderBottomWidth: 2, borderBottomColor: color.green },
-  tabText: { color: color.muted, fontSize: 12, fontWeight: "700", textAlign: "center" },
-  tabTextSelected: { color: color.ink },
-  field: { marginBottom: 16 },
-  label: {
-    color: color.muted,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: "#FFFEF9",
-    borderWidth: 1,
-    borderColor: "#C9C9BD",
-    color: color.ink,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontFamily: "Georgia",
-    fontSize: 16,
-  },
-  action: {
-    backgroundColor: color.green,
-    paddingHorizontal: 16,
-    paddingVertical: 15,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 5,
-  },
-  actionText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
-  showAll: { minHeight: 44, justifyContent: "center" },
-  disabled: { opacity: 0.55 },
-  error: {
-    color: color.red,
-    backgroundColor: color.softRed,
-    borderWidth: 1,
-    borderColor: "#E9C9C0",
-    padding: 10,
-    marginTop: 14,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  heading: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  iconButton: {
-    width: 42,
-    height: 42,
-    borderWidth: 1,
-    borderColor: "#B7C9B0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  balanceCard: { backgroundColor: color.green, padding: 22, marginTop: 28, marginBottom: 12 },
-  cardLabel: { color: color.muted, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
-  balance: { color: "#F4F0E7", fontFamily: "Georgia", fontSize: 38, marginTop: 14 },
-  cardHint: { color: "#A8C78B", fontSize: 11, marginTop: 6 },
-  balanceButton: {
-    alignSelf: "flex-start",
-    minHeight: 44,
-    justifyContent: "center",
-    marginTop: 12,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: "#A8C78B",
-  },
-  safePanel: {
-    backgroundColor: color.panel,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: 22,
-    marginBottom: 12,
-  },
-  safeText: { color: color.ink, fontSize: 14, lineHeight: 21, marginTop: 10 },
-  safeNote: { color: color.muted, fontSize: 13, lineHeight: 19, marginTop: 8 },
-  metrics: { flexDirection: "row", gap: 12 },
-  metric: {
-    flex: 1,
-    backgroundColor: color.panel,
-    borderWidth: 1,
-    borderColor: color.line,
-    padding: 17,
-    minHeight: 116,
-  },
-  metricValue: { color: color.ink, fontFamily: "Georgia", fontSize: 25, marginTop: 14 },
-  metricRule: { height: 3, marginTop: 18, width: "72%", backgroundColor: color.green },
-  metricRuleRed: { backgroundColor: color.red },
-  red: { color: color.red },
-  sectionHeading: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-    marginTop: 32,
-    marginBottom: 14,
-  },
-  sectionTitle: { color: color.ink, fontFamily: "Georgia", fontSize: 23 },
-  dayRow: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 14 },
-  dayDanger: { backgroundColor: "#F8EAE5", borderTopColor: "#E9C9C0", paddingHorizontal: 12 },
-  dayTop: { flexDirection: "row", justifyContent: "space-between", marginBottom: 9 },
-  dayDate: { color: color.ink, fontFamily: "Georgia", fontSize: 19 },
-  dayBalance: { color: color.green, fontFamily: "Georgia", fontSize: 17 },
-  event: { flexDirection: "row", alignItems: "center", paddingTop: 5, gap: 8 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.green },
-  eventName: { color: color.ink, flex: 1, fontSize: 12 },
-  eventAmount: { color: color.green, fontSize: 12, fontWeight: "700" },
-  empty: { color: color.muted, fontSize: 13, paddingVertical: 20 },
-  addButton: {
-    backgroundColor: color.green,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 15,
-    marginTop: 24,
-  },
-  addButtonText: { color: "#FFF", fontSize: 13, fontWeight: "800" },
-  modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "#20251F55" },
-  sheet: {
-    maxHeight: "90%", // Taller panels scroll.
-    overflow: "hidden",
-    backgroundColor: color.paper,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  segmented: { flexDirection: "row", borderWidth: 1, borderColor: "#C9C9BD", marginBottom: 20 },
-  choiceRow: { gap: 8, paddingBottom: 19 },
-  windowFields: { flexDirection: "row", gap: 12 },
-  choice: { borderWidth: 1, borderColor: "#C9C9BD", paddingHorizontal: 12, paddingVertical: 10 },
-  choiceSelected: { backgroundColor: color.green, borderColor: color.green },
-  choiceText: { color: color.muted, fontSize: 11, fontWeight: "700" },
-  choiceTextSelected: { color: "#FFF" },
-});
+const useStyles = themed((color) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: color.page },
+    screen: { flexGrow: 1, padding: 24, paddingBottom: 42 },
+    loading: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 12,
+      backgroundColor: color.page,
+    },
+    muted: { color: color.muted, fontSize: 13 },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 48,
+    },
+    brand: { flexDirection: "row", alignItems: "center", gap: 9 },
+    brandMark: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: color.accent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    markText: { color: color.onAccent, fontFamily: "Georgia", fontSize: 17 },
+    brandName: { color: color.ink, fontSize: 18, fontWeight: "700" },
+    logout: { color: color.accent, fontSize: 13, fontWeight: "700" },
+    forgot: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+    authMark: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      backgroundColor: color.accent,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 30,
+      marginBottom: 28,
+    },
+    kicker: {
+      color: color.accent,
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 1.5,
+      marginBottom: 10,
+    },
+    hero: {
+      color: color.ink,
+      fontFamily: "Georgia",
+      fontSize: 47,
+      lineHeight: 48,
+      marginBottom: 20,
+    },
+    title: {
+      color: color.ink,
+      fontFamily: "Georgia",
+      fontSize: 38,
+      lineHeight: 42,
+      marginBottom: 12,
+    },
+    intro: { color: color.muted, fontSize: 15, lineHeight: 23, maxWidth: 350 },
+    panel: {
+      backgroundColor: color.panel,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 20,
+      marginTop: 34,
+    },
+    tabs: {
+      flexDirection: "row",
+      gap: 23,
+      borderBottomWidth: 1,
+      borderBottomColor: color.line,
+      marginBottom: 24,
+    },
+    tab: { paddingBottom: 12, flex: 1 },
+    tabSelected: { borderBottomWidth: 2, borderBottomColor: color.accent },
+    tabText: { color: color.muted, fontSize: 12, fontWeight: "700", textAlign: "center" },
+    tabTextSelected: { color: color.ink },
+    field: { marginBottom: 16 },
+    label: {
+      color: color.muted,
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 0.7,
+      marginBottom: 8,
+    },
+    input: {
+      backgroundColor: color.panel,
+      borderWidth: 1,
+      borderColor: color.control,
+      color: color.ink,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      fontFamily: "Georgia",
+      fontSize: 16,
+    },
+    action: {
+      backgroundColor: color.accent,
+      paddingHorizontal: 16,
+      paddingVertical: 15,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 5,
+    },
+    actionText: { color: color.onAccent, fontSize: 13, fontWeight: "800" },
+    showAll: { minHeight: 44, justifyContent: "center" },
+    disabled: { opacity: 0.55 },
+    error: {
+      color: color.danger,
+      backgroundColor: color.dangerTint,
+      borderWidth: 1,
+      borderColor: color.danger,
+      padding: 10,
+      marginTop: 14,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    heading: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+    iconButton: {
+      width: 42,
+      height: 42,
+      borderWidth: 1,
+      borderColor: color.control,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    balanceCard: { backgroundColor: color.card, padding: 22, marginTop: 28, marginBottom: 12 },
+    cardLabel: { color: color.muted, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
+    balance: { color: color.onCard, fontFamily: "Georgia", fontSize: 38, marginTop: 14 },
+    cardHint: { color: color.onCard, fontSize: 11, marginTop: 6 },
+    balanceButton: {
+      alignSelf: "flex-start",
+      minHeight: 44,
+      justifyContent: "center",
+      marginTop: 12,
+      paddingHorizontal: 16,
+      borderWidth: 1,
+      borderColor: color.onCard,
+    },
+    safePanel: {
+      backgroundColor: color.panel,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 22,
+      marginBottom: 12,
+    },
+    safeText: { color: color.ink, fontSize: 14, lineHeight: 21, marginTop: 10 },
+    safeNote: { color: color.muted, fontSize: 13, lineHeight: 19, marginTop: 8 },
+    metrics: { flexDirection: "row", gap: 12 },
+    metric: {
+      flex: 1,
+      backgroundColor: color.panel,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 17,
+      minHeight: 116,
+    },
+    metricValue: { color: color.ink, fontFamily: "Georgia", fontSize: 25, marginTop: 14 },
+    metricRule: { height: 3, marginTop: 18, width: "72%", backgroundColor: color.accent },
+    metricRuleRed: { backgroundColor: color.danger },
+    red: { color: color.danger },
+    sectionHeading: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "baseline",
+      marginTop: 32,
+      marginBottom: 14,
+    },
+    sectionTitle: { color: color.ink, fontFamily: "Georgia", fontSize: 23 },
+    dayRow: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 14 },
+    dayDanger: {
+      backgroundColor: color.dangerTint,
+      borderTopColor: color.danger,
+      paddingHorizontal: 12,
+    },
+    dayTop: { flexDirection: "row", justifyContent: "space-between", marginBottom: 9 },
+    dayDate: { color: color.ink, fontFamily: "Georgia", fontSize: 19 },
+    belowZero: { color: color.danger, fontSize: 12, fontWeight: "800", marginTop: 2 },
+    dayBalance: { color: color.accent, fontFamily: "Georgia", fontSize: 17 },
+    event: { flexDirection: "row", alignItems: "center", paddingTop: 5, gap: 8 },
+    dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.accent },
+    eventName: { color: color.ink, flex: 1, fontSize: 12 },
+    eventAmount: { color: color.accent, fontSize: 12, fontWeight: "700" },
+    empty: { color: color.muted, fontSize: 13, paddingVertical: 20 },
+    addButton: {
+      backgroundColor: color.accent,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 15,
+      marginTop: 24,
+    },
+    addButtonText: { color: color.onAccent, fontSize: 13, fontWeight: "800" },
+    modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: color.scrim },
+    sheet: {
+      maxHeight: "90%", // Taller panels scroll.
+      overflow: "hidden",
+      backgroundColor: color.page,
+      borderTopLeftRadius: 18,
+      borderTopRightRadius: 18,
+    },
+    sheetHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 20,
+    },
+    segmented: {
+      flexDirection: "row",
+      borderWidth: 1,
+      borderColor: color.control,
+      marginBottom: 20,
+    },
+    choiceRow: { gap: 8, paddingBottom: 19 },
+    windowFields: { flexDirection: "row", gap: 12 },
+    choice: {
+      borderWidth: 1,
+      borderColor: color.control,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    themes: { marginTop: 20 },
+    themeChoices: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+    themeChoice: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
+    choiceSelected: { backgroundColor: color.accent, borderColor: color.accent },
+    choiceText: { color: color.muted, fontSize: 11, fontWeight: "700" },
+    choiceTextSelected: { color: color.onAccent },
+  }),
+);
