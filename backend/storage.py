@@ -321,6 +321,8 @@ class ScenarioStore:
             item = connection.execute(text("SELECT id FROM items WHERE id = :item_id AND account_id = :account_id AND kind = 'bill'"), {"item_id": item_id, "account_id": account_id}).first()
             if item is None:
                 return None
+            # Moving the same payment again makes it the latest change, so Undo takes back that one first.
+            connection.execute(text("DELETE FROM overrides WHERE account_id = :account_id AND item_id = :item_id AND occurrence_date = :occurrence_date"), {"account_id": account_id, "item_id": item_id, "occurrence_date": occurrence_date.isoformat()})
             result = connection.execute(text("INSERT INTO overrides (account_id, item_id, occurrence_date, new_date) VALUES (:account_id, :item_id, :occurrence_date, :new_date) ON CONFLICT (account_id, item_id, occurrence_date) DO UPDATE SET new_date = excluded.new_date RETURNING id"), {"account_id": account_id, "item_id": item_id, "occurrence_date": occurrence_date.isoformat(), "new_date": new_date.isoformat()})
             return int(result.scalar_one())
 

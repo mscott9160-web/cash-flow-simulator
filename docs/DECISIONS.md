@@ -102,11 +102,11 @@ Added by the owner on 2026-12-16, after reviews by Riley and Casey:
 
 6. **Four accuracy fixes:** ask for both days when pay or a bill comes twice a month; show only the result of the move that is offered; never say "No schedule change needed" while the plan goes below $0; start new website bills as "Fixed date".
 7. **Guided setup:** a new account starts with the person's own balance, pay, bills, and everyday spending, and never shows sample numbers as if they were theirs.
-8. **Clearer first screen:** say what the app does in one plain line, the same on web and phone.
+8. **Clearer first screen:** "See when your balance could run low, up to 90 days ahead.", the same on web and phone.
 
 The remaining security fixes come next, then a private trial with no other new features until it ends.
 
-A balance is entered as it was before that day's bills and income, because the projection counts everything dated on the balance date.
+A balance is entered as it was before that day's bills and income, because the projection counts everything dated on the balance date. The guided setup replaces this rule (approved 2026-12-16): updating a balance asks whether that day's bills and pay have already gone through, and if they have, the projection leaves them out.
 
 ## Open Infrastructure Inputs
 

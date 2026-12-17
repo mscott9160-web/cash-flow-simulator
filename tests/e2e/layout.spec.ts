@@ -30,6 +30,17 @@ test("no tab scrolls sideways at any width", async ({ page }) => {
   }
 });
 
+test("a long name without spaces wraps in the list", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  const name = page.locator(".saved-item strong").first();
+  await name.evaluate((element) => (element.textContent = "W".repeat(30)));
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sideways).toBe(0);
+});
+
 /** Opens with the keyboard, keeps it inside, and gives it back on Escape and on a click outside. */
 async function expectKeyboardDialog(page: Page, opener: Locator, dialog: Locator) {
   await opener.press("Enter");
@@ -68,13 +79,15 @@ test("the shortfall details work from the keyboard", async ({ page }) => {
 test("deleting the recommended bill does not warn about it when the reload fails", async ({
   page,
 }) => {
-  await expect(page.getByRole("button", { name: "Apply recommendation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
   await page.route("**/projection?*", (route) => route.abort());
   await page.getByRole("button", { name: "Bills", exact: true }).click();
   await page.getByRole("button", { name: "Delete Car insurance" }).click();
   await page.getByRole("button", { name: "Delete item" }).click();
   await expect(page.getByText(/Car insurance was deleted, but the new projection/)).toBeVisible();
-  await expect(page.getByText(/could not be matched to a saved bill/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Projection", exact: true }).click();
+  await expect(page.getByText(/This bill is no longer in your plan/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply this change" })).toHaveCount(0);
 });
 
 test("deleting an item works from the keyboard and shows its own failures", async ({ page }) => {

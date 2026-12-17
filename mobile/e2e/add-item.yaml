@@ -30,9 +30,20 @@ appId: com.developerfromspace.cashflow
 - pressKey: Enter
 - runFlow:
     when:
-      visible: FLEXIBLE
+      true: ${KIND == 'Bill'}
     commands:
-      - tapOn: FLEXIBLE
+      - scrollUntilVisible:
+          element:
+            id: can-move-flexible
+          centerElement: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: can-move-flexible
+# At the edge of the screen, a tap would reach Android's Home button instead.
+- scrollUntilVisible:
+    element: ${SAVE}
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn: ${SAVE}
 - extendedWaitUntil:
     notVisible: Add to your plan

@@ -15,7 +15,15 @@ export type ProjectedDay = {
 };
 export type RecurrenceKind = "ONCE" | "WEEKLY" | "BIWEEKLY" | "SEMI_MONTHLY" | "MONTHLY";
 export type AuthResponse = { access_token: string; token_type: string; account_id?: number };
-export type OptimizationMove = { bill_name: string; original_date: string; new_date: string };
+export type OptimizationMove = {
+  item_id: number;
+  bill_name: string;
+  original_date: string;
+  new_date: string;
+  /** The whole plan after this move and the ones before it. */
+  after_min_balance: string;
+  after_negative_days: number;
+};
 export type Optimization = {
   moves: OptimizationMove[];
   before_min_balance: string;
@@ -43,8 +51,8 @@ export type SavedItem = {
   recurrence: {
     kind: RecurrenceKind;
     anchor: string;
-    day_of_month?: number;
-    second_day_of_month?: number;
+    day_of_month?: number | null;
+    second_day_of_month?: number | null;
   };
   flexibility?: "FIXED" | "WINDOW" | "FLEXIBLE";
   window_start?: number;
@@ -253,8 +261,7 @@ export async function addItem(
     kind: "income" | "bill";
     name: string;
     amount: string;
-    anchor: string;
-    recurrence: RecurrenceKind;
+    recurrence: SavedItem["recurrence"];
     flexibility?: BillFlexibility;
     windowStart?: number;
     windowEnd?: number;
@@ -263,7 +270,7 @@ export async function addItem(
   const payload = {
     name: item.name,
     amount: item.amount,
-    recurrence: { kind: item.recurrence, anchor: item.anchor },
+    recurrence: item.recurrence,
     ...(item.kind === "bill"
       ? billPayload({
           flexibility: item.flexibility ?? "FIXED",

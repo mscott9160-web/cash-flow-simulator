@@ -240,3 +240,21 @@ def test_equal_days_saved_earlier_stay_one_payment():
 def test_nothing_is_paid_before_the_first_date():
     assert _days(_rule(5, 20, date(2027, 1, 20)), end=date(2027, 2, 28)) == [(1, 20), (2, 5), (2, 20)]
     assert _days(_rule(5, 20, date(2027, 1, 6)), end=date(2027, 1, 31)) == [(1, 20)]
+
+
+def test_moving_a_payment_again_makes_it_the_latest_change(plan):
+    for name, due in (("Car", "2026-12-24"), ("Gym", "2026-12-21")):
+        web.post(f"{plan}/bills", json={**BILL, "name": name, "recurrence": {"kind": "ONCE", "anchor": due}})
+    car, gym = (bill["id"] for bill in web.get(f"{plan}/bills").json())
+
+    def move(item_id, due, to):
+        return web.post(f"{plan}/overrides", json={"item_id": item_id, "occurrence_date": due, "new_date": to}).json()["id"]
+
+    move(gym, "2026-12-21", "2026-12-23")
+    move(car, "2026-12-24", "2026-12-28")
+    latest = move(gym, "2026-12-21", "2026-12-28")
+    changes = web.get(f"{plan}/overrides").json()
+    assert [(change["bill_name"], change["new_date"]) for change in changes] == [("Car", "2026-12-28"), ("Gym", "2026-12-28")]
+    assert changes[-1]["id"] == latest
+    assert web.delete(f"{plan}/overrides/{latest}").status_code == 204
+    assert [change["bill_name"] for change in web.get(f"{plan}/overrides").json()] == ["Car"]
