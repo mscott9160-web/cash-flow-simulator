@@ -18,6 +18,11 @@ test("high contrast mode and full storage keep the app usable", async ({ page })
     return [getComputedStyle(path).stroke, getComputedStyle(document.body).color];
   });
   expect(line).toBe(text);
+  // The line under the current page's name.
+  const marker = await page
+    .locator(".nav-item.active")
+    .evaluate((tab) => getComputedStyle(tab, "::after").backgroundColor);
+  expect(marker).toBe(text);
 
   // The selected type looks different from the other one.
   await page.getByRole("button", { name: /Add item/ }).click();

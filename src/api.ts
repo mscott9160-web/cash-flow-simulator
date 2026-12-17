@@ -58,7 +58,18 @@ import { endSession, getSession } from "./session";
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 export type AuthResponse = { access_token: string; token_type: string; account_id?: number };
-export type Account = { id: number; starting_balance: string; as_of: string; cushion: string };
+export type Account = {
+  id: number;
+  starting_balance: string;
+  as_of: string;
+  cushion: string;
+  /** Everything dated on the balance date had already gone through, so the projection leaves it out. */
+  day_complete?: boolean;
+};
+export type NewItem = Pick<
+  SavedItem,
+  "kind" | "name" | "amount" | "recurrence" | "flexibility" | "window_start" | "window_end"
+>;
 export type AccountExport = {
   account: Account;
   incomes: SavedItem[];
@@ -82,6 +93,18 @@ function describe(detail: ErrorDetail) {
     .join(". ");
 }
 
+/** The server answered, but did not do what we asked. Any other error means the connection was lost. */
+export class ServerError extends Error {
+  status: number;
+  /** Whether the message came from our own server and is worth showing. */
+  explained: boolean;
+  constructor(message: string, status: number) {
+    super(message || "Request failed");
+    this.status = status;
+    this.explained = Boolean(message);
+  }
+}
+
 async function request(path: string, init: RequestInit = {}) {
   const { token } = getSession();
   const headers = new Headers(init.headers);
@@ -97,14 +120,14 @@ async function request(path: string, init: RequestInit = {}) {
   // A late answer for an earlier sign-in must not end the current one.
   if (response.status === 401 && token && token === getSession().token) endSession();
   if (!response.ok) {
-    let message = "Request failed";
+    let message = "";
     try {
       const body = (await response.json()) as { detail?: ErrorDetail };
-      if (body.detail) message = describe(body.detail) || message;
+      if (body.detail) message = describe(body.detail);
     } catch {
-      message = "Request failed";
+      // Not an answer from our own server.
     }
-    throw new Error(message);
+    throw new ServerError(message, response.status);
   }
   return response;
 }
@@ -170,15 +193,25 @@ export async function startDemo(asOf: string) {
 export async function createAccount(startingBalance: string, asOf: string) {
   const response = await request("/api/v1/accounts", {
     method: "POST",
-    body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf }),
+    // Setup asks only for what comes next, so anything dated today still has to be counted.
+    body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf, day_complete: false }),
   });
   return (await response.json()) as { id: number };
 }
 
-export async function updateAccount(accountId: number, startingBalance: string, asOf: string) {
+export async function updateAccount(
+  accountId: number,
+  startingBalance: string,
+  asOf: string,
+  dayComplete: boolean,
+) {
   await request(`/api/v1/accounts/${accountId}`, {
     method: "PUT",
-    body: JSON.stringify({ starting_balance: startingBalance, as_of: asOf }),
+    body: JSON.stringify({
+      starting_balance: startingBalance,
+      as_of: asOf,
+      day_complete: dayComplete,
+    }),
   });
 }
 
@@ -263,17 +296,12 @@ export async function setItemEnabled(accountId: number, item: SavedItem, enabled
   );
 }
 
-export async function addIncome(
-  accountId: number,
-  name: string,
-  amount: string,
-  recurrence: Recurrence,
-) {
-  await request(`/api/v1/accounts/${accountId}/incomes`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, amount, recurrence }),
-  });
+export async function addItem(accountId: number, { kind, ...item }: NewItem) {
+  const response = await request(
+    `/api/v1/accounts/${accountId}/${kind === "income" ? "incomes" : "bills"}`,
+    { method: "POST", body: JSON.stringify(item) },
+  );
+  return ((await response.json()) as { id: number }).id;
 }
 
 export async function updateIncome(
@@ -288,29 +316,6 @@ export async function updateIncome(
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, amount, enabled, recurrence }),
-  });
-}
-
-export async function addBill(
-  accountId: number,
-  name: string,
-  amount: string,
-  recurrence: Recurrence,
-  flexibility: Flexibility,
-  windowStart?: number,
-  windowEnd?: number,
-) {
-  await request(`/api/v1/accounts/${accountId}/bills`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name,
-      amount,
-      flexibility,
-      window_start: windowStart,
-      window_end: windowEnd,
-      recurrence,
-    }),
   });
 }
 
