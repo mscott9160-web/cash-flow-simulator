@@ -16,10 +16,11 @@ export function shareSample() {
   // Straight to the API, because opening the plan again counts toward the server's limit on calculations.
   test.afterAll(async ({ request }) => {
     const token = new Map(session).get("cashflow-access-token");
-    const deleted = await request.delete(
-      `http://127.0.0.1:${process.env.E2E_BACKEND_PORT ?? "8000"}/api/v1/users/me`,
-      { headers: { Authorization: `Bearer ${token}` } },
-    );
+    const api =
+      process.env.STAGING_API_URL ?? `http://127.0.0.1:${process.env.E2E_BACKEND_PORT ?? "8000"}`;
+    const deleted = await request.delete(new URL("/api/v1/users/me", api).href, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
     expect(deleted.status()).toBe(204);
   });
 
