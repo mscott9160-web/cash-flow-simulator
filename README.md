@@ -4,7 +4,7 @@ Daily cash-flow projection for people who have enough money across the month but
 
 [![CI](https://github.com/mscott9160-web/cash-flow-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/mscott9160-web/cash-flow-simulator/actions/workflows/ci.yml) [![Development](https://img.shields.io/badge/development-test--com%2Fdevelopment-38654C)](https://github.com/mscott9160-web/cash-flow-simulator/tree/test-com/development) [![Stable](https://img.shields.io/badge/stable-master-20251F)](https://github.com/mscott9160-web/cash-flow-simulator/tree/master)
 
-**Progress:** [View the portfolio progress board](docs/PROGRESS.md) · [Read the release decisions](docs/DECISIONS.md)
+**Progress:** [View the portfolio progress board](docs/PROGRESS.md) · [Read the release decisions](docs/DECISIONS.md) · [Read the issue log](docs/ISSUE-LOG.md)
 
 > Given what you make and what you owe, show which days go negative and what single scheduling change could improve them.
 
@@ -125,7 +125,7 @@ npx expo-doctor
 npm run export
 ```
 
-The current checkpoint has 70 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
+The current checkpoint has 245 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
 
 Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` for a public `/health` check. Each run registers and logs in with a unique synthetic `example.com` account, then uses fictional bill and income values. Never enter real credentials or financial data. The current Render staging URLs are `https://cash-flow-simulator-staging-web.onrender.com` (web) and `https://cash-flow-simulator-staging-api.onrender.com` (API).
 
