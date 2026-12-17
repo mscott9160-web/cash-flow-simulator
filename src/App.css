@@ -981,6 +981,7 @@ dialog.modal-backdrop::backdrop {
 }
 .saved-items {
   margin-top: 20px;
+  overflow-wrap: anywhere;
 }
 .saved-item {
   min-height: 61px;

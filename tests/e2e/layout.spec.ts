@@ -30,6 +30,17 @@ test("no tab scrolls sideways at any width", async ({ page }) => {
   }
 });
 
+test("a long name without spaces wraps in the list", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  const name = page.locator(".saved-item strong").first();
+  await name.evaluate((element) => (element.textContent = "W".repeat(30)));
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sideways).toBe(0);
+});
+
 /** Opens with the keyboard, keeps it inside, and gives it back on Escape and on a click outside. */
 async function expectKeyboardDialog(page: Page, opener: Locator, dialog: Locator) {
   await opener.press("Enter");
