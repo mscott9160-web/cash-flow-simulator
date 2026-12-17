@@ -58,6 +58,8 @@ class RecurrenceRequest(BaseModel):
 class AccountRequest(BaseModel):
     starting_balance: Money
     as_of: PlanDate
+    # Older apps do not send this. Their balances are from before that day's bills and income.
+    day_complete: bool = False
 
 
 class CushionRequest(BaseModel):
@@ -164,6 +166,7 @@ class AccountResponse(BaseModel):
     starting_balance: str
     as_of: date
     cushion: str
+    day_complete: bool
 
 
 class AccountExportItemResponse(BaseModel):
@@ -601,14 +604,14 @@ def create_account(request: AccountRequest, user_id: int = Depends(current_user_
         raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
     if store.count_accounts(user_id) >= MAX_ACCOUNTS:
         raise HTTPException(status_code=409, detail=f"You can have up to {MAX_ACCOUNTS} plans")
-    account_id = store.create_account(Account(request.starting_balance, request.as_of), user_id)
+    account_id = store.create_account(Account(request.starting_balance, request.as_of, day_complete=request.day_complete), user_id)
     return {"id": account_id}
 
 
 @app.put("/api/v1/accounts/{account_id}")
 def update_account(account_id: Id, request: AccountRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     """Starts the projection again from a new balance and date. The cushion, incomes, bills, and moved bills stay."""
-    if not store.update_account(account_id, user_id, Account(request.starting_balance, request.as_of)):
+    if not store.update_account(account_id, user_id, Account(request.starting_balance, request.as_of, day_complete=request.day_complete)):
         raise HTTPException(status_code=404, detail="Account not found")
     return {"id": account_id}
 
@@ -658,7 +661,7 @@ def _item_response(record: ItemRecord) -> dict:
 
 
 def _account_response(account_id: int, account: Account) -> dict:
-    return {"id": account_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of, "cushion": str(account.cushion)}
+    return {"id": account_id, "starting_balance": str(account.starting_balance), "as_of": account.as_of, "cushion": str(account.cushion), "day_complete": account.day_complete}
 
 
 @app.get("/api/v1/accounts/{account_id}", response_model=AccountResponse)

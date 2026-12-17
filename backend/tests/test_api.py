@@ -340,7 +340,7 @@ def test_account_export_returns_account_items_and_overrides_shape(tmp_path, monk
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["account"] == {"id": account_id, "starting_balance": "250.00", "as_of": "2025-06-01", "cushion": "0"}
+    assert payload["account"] == {"id": account_id, "starting_balance": "250.00", "as_of": "2025-06-01", "cushion": "0", "day_complete": False}
     assert len(payload["incomes"]) == 1
     assert payload["incomes"][0]["item_id"] == income_id
     assert payload["incomes"][0]["enabled"] is False

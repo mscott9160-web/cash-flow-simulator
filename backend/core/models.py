@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from enum import Enum
 
@@ -36,6 +36,12 @@ class Account:
     starting_balance: Decimal
     as_of: date
     cushion: Decimal = Decimal("0")  # The least the person wants left. Projections ignore it.
+    day_complete: bool = False  # The balance already includes everything paid on its date.
+
+    @property
+    def first_day(self) -> date:
+        """The first day whose bills and income still change the balance."""
+        return self.as_of + timedelta(days=self.day_complete)
 
 
 @dataclass(frozen=True)

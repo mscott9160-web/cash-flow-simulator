@@ -44,7 +44,7 @@ def _set(plan, headers, cushion):
 def test_a_cushion_starts_at_zero_and_is_kept_for_each_plan(owner, plan):
     other = f"/api/v1/accounts/{web.post('/api/v1/accounts', headers=owner, json=BALANCE).json()['id']}"
     account_id = int(plan.rsplit("/", 1)[1])
-    assert web.get(plan, headers=owner).json() == {"id": account_id, "starting_balance": "100.00", "as_of": "2025-06-13", "cushion": "0"}
+    assert web.get(plan, headers=owner).json() == {"id": account_id, "starting_balance": "100.00", "as_of": "2025-06-13", "cushion": "0", "day_complete": False}
     assert (_set(plan, owner, "120.50").status_code, _set(plan, owner, "120.50").json()) == (200, {"id": account_id})
     assert web.get(plan, headers=owner).json()["cushion"] == "120.50"
     assert web.get(other, headers=owner).json()["cushion"] == "0"
@@ -53,7 +53,7 @@ def test_a_cushion_starts_at_zero_and_is_kept_for_each_plan(owner, plan):
 def test_a_new_balance_keeps_the_cushion(owner, plan):
     _set(plan, owner, "100.00")
     assert web.put(plan, headers=owner, json=BALANCE).status_code == 200
-    assert web.get(plan, headers=owner).json() == {"id": int(plan.rsplit("/", 1)[1]), **BALANCE, "cushion": "100.00"}
+    assert web.get(plan, headers=owner).json() == {"id": int(plan.rsplit("/", 1)[1]), **BALANCE, "cushion": "100.00", "day_complete": False}
 
 
 def test_a_cushion_does_not_change_the_projection(owner, plan):
