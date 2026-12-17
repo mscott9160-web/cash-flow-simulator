@@ -158,7 +158,7 @@ def test_shared_limits_warn_in_words_an_alert_can_match(plan, tmp_path, monkeypa
         assert _limit_warnings(caplog) == [f"service limit reached: {expected}"]
 
 
-def test_two_busy_networks_leave_room_for_a_third(plan, monkeypatch):
+def test_calculations_are_shared_between_networks(plan, monkeypatch):
     monkeypatch.setattr(api, "settings", api.Settings(client_ip_header="X-Client-IP"))
     queue = api.calculations
     release = Event()
