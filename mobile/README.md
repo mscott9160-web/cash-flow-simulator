@@ -10,6 +10,7 @@ Expo React Native client for the Cashflow Simulator API.
 - Daily projection dashboard
 - Negative-day summary
 - Safe to spend today, with a cushion you choose
+- Try a purchase against the plan before making it. Nothing is saved
 - Light, Dark, Ocean, and Dusk themes, or match the device. The choice is saved on the phone
 - Optimizer recommendation with hypothetical Apply/Undo
 - Demo onboarding is intentionally scoped to web for this release; mobile keeps the authenticated login/register flow and does not create synthetic accounts.
