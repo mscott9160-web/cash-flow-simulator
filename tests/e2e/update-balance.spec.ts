@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { signUp, startPlan } from "./start";
 
 /** A date in the browser's own time zone, the way the app writes it. */
 function localDate(page: Page, daysFromToday: number) {
@@ -10,30 +11,27 @@ function localDate(page: Page, daysFromToday: number) {
 }
 
 test("a balance can be updated later without losing the plan", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("tab", { name: "Create account" }).click();
-  await page.getByLabel("Email address").fill(`balance-${crypto.randomUUID()}@example.com`);
-  await page.getByLabel("Password").fill("correct-horse-battery-staple");
-  await page.getByRole("button", { name: /Create my workspace/ }).click();
+  await signUp(page, `balance-${crypto.randomUUID()}@example.com`);
+  await startPlan(page, "500", undefined, {
+    name: "Rent",
+    amount: "300",
+    often: "WEEKLY",
+    date: await localDate(page, 5),
+  });
 
-  // A new plan starts on the balance date, not on the first bill's date.
-  await page.getByRole("button", { name: /Add item/ }).click();
-  const form = page.locator("form.item-form");
-  await expect(form.getByLabel("Balance date")).toHaveValue(await localDate(page, 0));
-  await form.getByLabel("Starting balance").fill("500");
-  await form.getByLabel("Balance date").fill(await localDate(page, -20));
-  await form.getByLabel("Name").fill("Rent");
-  await form.getByLabel("Amount").fill("300");
-  await form.getByLabel("Recurrence").selectOption("WEEKLY");
-  await form.getByLabel("First date").fill(await localDate(page, 5));
-  // When the first item is saved but its plan cannot be loaded, the page says so.
+  // When the balance is saved but its plan cannot be loaded, the page says so.
   let loads = 0;
   await page.route("**/overrides", (route) => {
     loads += 1;
     return route.abort();
   });
-  await form.getByRole("button", { name: "Save and project" }).click();
-  const saved = page.getByText(/Your item was saved, but the new projection/);
+  await page.getByRole("button", { name: "Update balance" }).click();
+  const dialog = page.getByRole("dialog", { name: "Update balance" });
+  await dialog.getByLabel("Current balance").fill("500");
+  await dialog.getByLabel("Balance date").fill(await localDate(page, -20));
+  await dialog.getByLabel("Yes, or nothing was due").check();
+  await dialog.getByRole("button", { name: "Save balance" }).click();
+  const saved = page.getByText(/Your balance was saved, but the new projection/);
   await expect(saved).toBeVisible();
   await page.waitForTimeout(500); // A second load would replace the message.
   await expect(saved).toBeVisible();
@@ -54,7 +52,6 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
 
   // Closing the form changes nothing.
   await card.getByRole("button", { name: "Update balance" }).click();
-  const dialog = page.getByRole("dialog", { name: "Update balance" });
   await dialog.getByLabel("Current balance").fill("1");
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(card).toContainText("$500");
@@ -88,6 +85,7 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
   });
   await open.click();
   await dialog.getByLabel("Current balance").fill("1");
+  await dialog.getByLabel("No, or only some").check();
   await dialog.getByRole("button", { name: "Save balance" }).click();
   for (let press = 0; press < 4; press += 1) await page.keyboard.press("Escape");
   await expect(dialog.getByRole("alert")).toContainText("Synthetic failure");
@@ -99,6 +97,7 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
   // A refused balance is explained in the form only.
   await open.click();
   await dialog.getByLabel("Current balance").fill("999999999999999");
+  await dialog.getByLabel("No, or only some").check();
   await dialog.getByRole("button", { name: "Save balance" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Starting balance");
   await page.keyboard.press("Escape");
@@ -108,6 +107,7 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
   await expect(dialog.getByLabel("Current balance")).toHaveValue("");
   await expect(dialog.getByLabel("Balance date")).toHaveValue(await localDate(page, 0));
   await dialog.getByLabel("Current balance").fill("-25.50");
+  await dialog.getByLabel("No, or only some").check();
   await dialog.getByRole("button", { name: "Save balance" }).click();
   await expect(dialog).toBeHidden();
   await expect(card).toContainText("-$25.50");

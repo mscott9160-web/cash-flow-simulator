@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { palettes as phone } from "../../mobile/theme";
 import { item, mockPlan } from "./mockPlan";
+import { fill, heading, mockSetup, press, RENT } from "./mockSetup";
 import { plan, rent, TODAY } from "./plans";
 import { shareSample } from "./sample";
 
@@ -178,6 +179,39 @@ test("a suggestion, unchosen days, and form errors are readable in every theme",
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByRole("alert")).toBeVisible();
     expect.soft(await faintText(page), `${theme}, the form`).toEqual([]);
+  }
+});
+
+test("setup is readable in every theme", async ({ page }) => {
+  for (const theme of Object.keys(palettes)) {
+    await page.addInitScript((saved) => localStorage.setItem("cashflow-theme", saved), theme);
+    await page.unrouteAll();
+    await mockSetup(page);
+    const expectReadable = async (about: string) =>
+      expect.soft(await faintText(page), `${theme}, ${about}`).toEqual([]);
+    await press(page, "Save and continue");
+    await expectReadable("step 1");
+    await fill(page, { Balance: "620" });
+    await press(page, "Save and continue");
+    await fill(page, { "How often": "Twice a month" });
+    await press(page, "Save and add another");
+    await expectReadable("step 2");
+    await press(page, "Skip for now");
+    await fill(page, RENT);
+    await press(page, "Save and add another");
+    await expect(page.getByText(/^Added:/)).toBeVisible();
+    await expectReadable("step 3");
+    await press(page, "Continue");
+    await expect(heading(page, 4)).toBeVisible();
+    await expectReadable("step 4");
+    await press(page, "Skip for now");
+    await expect(page.getByText("Finish setting up")).toBeVisible();
+    await expectReadable("the card");
+    await press(page, "Update balance");
+    await page.getByLabel("Current balance").fill("5");
+    await press(page, "Save balance");
+    await page.getByLabel("No, or only some").check();
+    await expectReadable("the balance question");
   }
 });
 

@@ -1,20 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { PASSWORD as oldPassword, signUp as register, startPlan } from "./start";
 
-const oldPassword = "correct-horse-battery-staple";
 const newPassword = "a-different-synthetic-password";
 
 const newEmail = () => `reset-${crypto.randomUUID()}@example.com`;
 const projection = (page: Page) => page.getByRole("heading", { name: "Projection", exact: true });
-
-async function register(page: Page, email: string) {
-  await page.goto("/");
-  await page.getByRole("tab", { name: "Create account" }).click();
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(oldPassword);
-  await page.getByRole("button", { name: /Create my workspace/ }).click();
-  await expect(projection(page)).toBeVisible();
-}
 
 async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("Email address").fill(email);
@@ -22,14 +13,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
 }
 
-async function addBill(page: Page) {
-  await page.getByRole("button", { name: /Add item/ }).click();
-  const form = page.locator("form.item-form");
-  await form.getByLabel("Starting balance").fill("50");
-  await form.getByLabel("Name").fill("Private bill");
-  await form.getByLabel("Amount").fill("100");
-  await form.getByRole("button", { name: /Save/ }).click();
-}
+const bill = { name: "Private bill", amount: "100", date: "2030-01-01" };
 
 async function requestLink(page: Page, email: string) {
   await page.goto("/");
@@ -80,7 +64,8 @@ test("a forgotten password can be reset once, and it signs out other devices", a
   await expect(projection(visitor)).toBeVisible();
 
   // The other device returns to the sign-in screen the next time it contacts the server.
-  await addBill(page);
+  await page.getByLabel("Balance").fill("50");
+  await page.getByRole("button", { name: "Save and continue" }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });
 
@@ -95,7 +80,8 @@ test("resetting on a shared browser never shows the previous person's plan", asy
   const link = await requestLink(visitor, email);
 
   await register(page, newEmail());
-  await addBill(page);
+  await startPlan(page, "50", undefined, bill);
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
   await expect(page.getByText("Private bill").first()).toBeVisible();
   await page.goto(link);
   await chooseNewPassword(page);

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { shareSample } from "./sample";
+import { signUp, startPlan } from "./start";
 
 const ESTIMATE = "An estimate from your plan, not financial advice.";
 const projection = (url: URL) => url.pathname.endsWith("/projection");
@@ -34,11 +35,9 @@ async function addItem(
   name: string,
   amount: string,
   date: string,
-  balance?: string,
 ) {
   await page.getByRole("button", { name: /Add item/ }).click();
   const form = page.locator("form.item-form");
-  if (balance) await form.getByLabel("Starting balance").fill(balance);
   await form.getByRole("button", { name: kind, exact: true }).click();
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Amount").fill(amount);
@@ -53,6 +52,7 @@ async function updateBalance(page: Page, balance: string, date: string) {
   const dialog = page.getByRole("dialog", { name: "Update balance" });
   await dialog.getByLabel("Current balance").fill(balance);
   await dialog.getByLabel("Balance date").fill(date);
+  await dialog.getByLabel("No, or only some").check();
   await dialog.getByRole("button", { name: "Save balance" }).click();
   await expect(dialog).toBeHidden();
 }
@@ -70,16 +70,9 @@ async function saveCushion(page: Page, cushion: string) {
 test("safe to spend explains every state", async ({ page }) => {
   test.slow();
   await page.clock.setFixedTime(new Date(2026, 11, 16, 12));
-  await page.goto("/");
-  await page.getByRole("tab", { name: "Create account" }).click();
-  await page.getByLabel("Email address").fill(`safe-${crypto.randomUUID()}@example.com`);
-  await page.getByLabel("Password").fill("correct-horse-battery-staple");
-  await page.getByRole("button", { name: /Create my workspace/ }).click();
-  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
-  // The sample numbers shown before there is a plan are not the person's own.
+  await signUp(page, `safe-${crypto.randomUUID()}@example.com`);
   await expect(card(page)).toHaveCount(0);
-
-  await addItem(page, "Income", "Pay", "900", "2027-01-04", "1000");
+  await startPlan(page, "1000", { name: "Pay", amount: "900", date: "2027-01-04" });
   await expectCard(page, ["Add your bills to see this."], "Set a cushion");
   await updateBalance(page, "1000", "2026-09-17");
   await expectCard(page, ["Update your balance to see this."], "Set a cushion");
