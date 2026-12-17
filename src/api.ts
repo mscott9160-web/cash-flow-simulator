@@ -190,6 +190,14 @@ export async function startDemo(asOf: string) {
   return (await response.json()) as AuthResponse;
 }
 
+/** The plan this person has, or null. The browser can miss one when the reply that created it was lost. */
+export async function getPlanId() {
+  const response = await request("/api/v1/users/me");
+  const { account_id } = (await response.json()) as { account_id?: number | null };
+  if (account_id === undefined) throw new Error("The server did not say whether there is a plan");
+  return account_id;
+}
+
 export async function createAccount(startingBalance: string, asOf: string) {
   const response = await request("/api/v1/accounts", {
     method: "POST",

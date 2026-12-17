@@ -10,6 +10,9 @@ import {
   type SavedItem,
 } from "./api";
 
+export const CANNOT_CHECK =
+  "Could not check for a saved plan. Check your connection and try again.";
+
 export function saveFailure(error: unknown) {
   return error instanceof ServerError && error.explained
     ? error.message

@@ -15,6 +15,8 @@ import {
   type AuthOptions,
   getItems,
   getOptimization,
+  getPlanId,
+  ServerError,
   getOverrides,
   getProjection,
   login,
@@ -29,14 +31,15 @@ import {
   updateIncome,
 } from "./api";
 import type { Flexibility, NewItem, RecurrenceKind } from "./api";
-import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
+import type { Account, Optimization, Override, ProjectedDay, SavedItem } from "./api";
 import { relativeDate, shortDate } from "./dates";
 import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
 import { AmountInput, DayFields, RecurrenceOptions } from "./fields";
 import { chartBalance, money, plainAmount } from "./money";
 import { safeToSpend } from "./safeToSpend";
-import { saveFailure, saveNewItem } from "./saveOnce";
+import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
+import { onePress } from "./secondPress";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import { Setup } from "./Setup";
 import { hideSetup, isSetupHidden } from "./setupHidden";
@@ -672,12 +675,7 @@ function BalanceForm({
         </div>
         <label>
           Current balance
-          <AmountInput
-            value={balance}
-            onChange={setBalance}
-            problem={BALANCE_PROBLEM}
-            placeholder="1000.00"
-          />
+          <AmountInput value={balance} onChange={setBalance} problem={BALANCE_PROBLEM} />
         </label>
         <label>
           Balance date
@@ -1192,6 +1190,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const latestLoad = useRef(0);
   // Without a plan, setup comes first. "Continue" on the card opens the steps that are missing.
   const [settingUp, setSettingUp] = useState(() => !getSession().accountId);
+  const [hasNoPlan, setHasNoPlan] = useState(false); // Only once the server says so.
   const [setupHidden, setSetupHidden] = useState(false);
   const tries = useRef<NewItem[]>([]); // New items that may have been saved although the reply was lost.
   const [showAllDays, setShowAllDays] = useState(false);
@@ -1219,6 +1218,10 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const focusAfterLoad = useRef<Element>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const suggestionHeading = useRef<HTMLHeadingElement>(null);
+  const [undoNote, setUndoNote] = useState("");
+  const undoNotice = useRef<HTMLParagraphElement>(null);
+  // The plan on the screen is from before the last change, so its suggestion may no longer be right.
+  const [isPlanOld, setIsPlanOld] = useState(false);
   const [announceSuggestion, setAnnounceSuggestion] = useState(false);
 
   // Edit and Pause are disabled during a load, which takes the keyboard away from them.
@@ -1250,10 +1253,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
 
-  /** Returns false when a newer load replaced this one, so an old answer never overwrites new data. */
+  /** Returns null when a newer load replaced this one, so an old answer never overwrites new data. */
   const refreshAccount = useCallback(async (id: number) => {
     const load = ++latestLoad.current;
     setLoading(true);
+    setUndoNote("");
     try {
       const [account, projection, incomes, bills, savedOptimization, savedOverrides] =
         await Promise.all([
@@ -1264,20 +1268,48 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           getOptimization(id),
           getOverrides(id),
         ]);
-      if (load !== latestLoad.current) return false;
+      if (load !== latestLoad.current) return null;
       setSavedCushion(account.cushion);
       setDays(projection);
       setItems([...incomes, ...bills]);
       setOptimization(savedOptimization);
       setOverrides(savedOverrides);
-      return true;
+      setIsPlanOld(false);
+      return { account, projection };
     } catch (loadError) {
-      if (load !== latestLoad.current) return false;
+      if (load !== latestLoad.current) return null;
+      setIsPlanOld(true);
       throw loadError;
     } finally {
       if (load === latestLoad.current) setLoading(false);
     }
   }, []);
+
+  function openPlan(id: number) {
+    rememberAccount(id);
+    setAccountId(id);
+    setSettingUp(false);
+  }
+
+  /** Setup opens only for someone the server has no plan for. A second plan would hide the first. */
+  const findPlan = useCallback(async () => {
+    setLoading(true);
+    try {
+      const id = await getPlanId();
+      setError("");
+      if (id) openPlan(id);
+      else setHasNoPlan(true);
+    } catch {
+      setError(CANNOT_CHECK);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // The check owns loading state, like the refresh below.
+    if (token && !accountId && !hasNoPlan) void findPlan();
+  }, [token, accountId, hasNoPlan, findPlan]);
 
   useEffect(() => {
     if (!accountId || settingUp) return; // Setup loads the plan once, after its last step.
@@ -1327,24 +1359,58 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       items.some((item) => item.kind === "bill" && item.item_id === override.item_id),
   );
 
+  /** Whether the balance already includes a bill that went back to its own date. */
+  function isCovered(
+    { item_id, bill_name, occurrence_date }: Override,
+    { account, projection }: { account: Account; projection: ProjectedDay[] },
+  ) {
+    const isActive = items.some((item) => item.item_id === item_id && item.enabled);
+    const isCounted = projection.some((day) =>
+      day.events.some(
+        (event) =>
+          event.kind === "bill" &&
+          event.name === bill_name &&
+          event.source_date === occurrence_date,
+      ),
+    );
+    return isActive && occurrence_date <= account.as_of && !isCounted;
+  }
+
   /** Applies or undoes a move, then says what the suggestion is now. */
-  async function changeSchedule(button: HTMLElement, change: () => Promise<unknown>, done: string) {
+  async function changeSchedule(
+    button: HTMLElement,
+    change: () => Promise<unknown>,
+    done: string,
+    undone?: Override,
+  ) {
     if (!accountId) return;
     setAnnounceSuggestion(false);
     setLoading(true);
     setError("");
     let changed = false;
+    let note = "";
     try {
       await change();
-      await refreshAccount(accountId);
+      const plan = await refreshAccount(accountId);
+      if (undone && plan && isCovered(undone, plan)) {
+        const day = shortDate(undone.occurrence_date);
+        note = `${undone.bill_name} is back on ${day}. Your balance already includes that day, so it is not counted again.`;
+      }
       changed = true;
     } catch (changeError) {
       setError(changeError instanceof Error ? changeError.message : "Could not change your plan.");
+      // The suggestion may be out of date, so look for a new one. The message stays.
+      await refreshAccount(accountId).catch(() => undefined);
     }
     flushSync(() => {
+      setUndoNote(note);
       if (changed) setNotice(done);
       setLoading(false);
     });
+    if (note) {
+      undoNotice.current?.focus(); // Brings it into view and reads it out.
+      return setAnnounceSuggestion(true);
+    }
     // Moving to the heading reads it out. Otherwise it is announced from where the person is.
     const heading = button.isConnected ? null : suggestionHeading.current;
     if (document.activeElement === document.body)
@@ -1357,7 +1423,17 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     if (!accountId || !move) return;
     void changeSchedule(
       event.currentTarget,
-      () => createOverride(accountId, move.item_id, move.original_date, move.new_date),
+      () =>
+        createOverride(accountId, move.item_id, move.original_date, move.new_date).catch(
+          (error) => {
+            // Names the move, because a different suggestion may load while this message stays.
+            throw new Error(
+              error instanceof ServerError
+                ? `Could not move ${move.bill_name} to ${shortDate(move.new_date)}. ${error.message}`
+                : "Could not apply this change. Check your connection and try again.",
+            );
+          },
+        ),
       "Change applied to your plan",
     );
   }
@@ -1368,6 +1444,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       event.currentTarget,
       () => deleteOverride(accountId, appliedOverride.id),
       "Change undone",
+      appliedOverride,
     );
   }
 
@@ -1494,7 +1571,37 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
 
   async function handleUpdateBalance(balance: string, date: string, dayComplete: boolean) {
     if (!accountId) return;
-    await updateAccount(accountId, balance, date, dayComplete); // The form shows a failure here.
+    /** Loads the plan again behind the form, because the old suggestion may no longer be right. */
+    const reload = () => {
+      setIsPlanOld(true);
+      void refreshAccount(accountId).catch(() =>
+        setError("The saved projection could not be loaded."),
+      );
+    };
+    try {
+      await updateAccount(accountId, balance, date, dayComplete);
+    } catch (saveError) {
+      // A lost reply can mean that it was saved.
+      if (!(saveError instanceof ServerError) || saveError.status >= 500) reload();
+      throw saveError; // The form shows it.
+    }
+    setIsPlanOld(true);
+    let saved: Account;
+    try {
+      saved = await getAccount(accountId); // The reply to the change has only an id.
+    } catch {
+      setShowBalance(false);
+      setError("Your balance was saved, but the new projection could not be loaded.");
+      return;
+    }
+    if (saved.day_complete !== dayComplete) {
+      // An older server ignores the answer. Its numbers would be wrong without any sign of it.
+      reload();
+      throw new ServerError(
+        "Your answer about that day was not saved. Try again in a few minutes.",
+        200,
+      );
+    }
     setShowBalance(false);
     await refreshAfterSaving(accountId, "Your balance was saved", "Balance updated");
   }
@@ -1514,6 +1621,12 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     } catch {
       setError(`${done}, but the new projection could not be loaded.`);
     }
+  }
+
+  /** Shows a new item before the plan is loaded, also when loading it fails. */
+  function keepItem(item_id: number, item: NewItem) {
+    const saved: SavedItem = { variance_pct: "0", enabled: true, ...item, item_id };
+    setItems((current) => [...current.filter((other) => other.item_id !== item_id), saved]);
   }
 
   function closeItemForm() {
@@ -1596,8 +1709,10 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             window_end: windowEnd,
           }),
         };
-        // An earlier item that was saved after all shows up when the plan is loaded.
-        await saveNewItem(tries, accountId, knownIds, item, () => undefined);
+        const id = await saveNewItem(tries, accountId, knownIds, item, (found) =>
+          keepItem(found.item_id, found),
+        );
+        keepItem(id, item);
       }
       flushSync(closeItemForm);
       focusAfterLoad.current = document.activeElement;
@@ -1624,11 +1739,18 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     accountId !== null &&
     !isSetupHidden(accountId);
 
+  const isSetupOpen = settingUp && (accountId !== null || hasNoPlan);
+  // After "Continue" on the card there is a plan, so Income and Bills show what is saved.
+  const inSetup =
+    isSetupOpen &&
+    (activeView === "Projection" ||
+      (!optimization && (activeView === "Income" || activeView === "Bills")));
+
   let subheading = "";
   if (activeView === "Assumptions")
     subheading =
       "A clear reference for how the simulator treats timing, money, and recommendations.";
-  else if (!settingUp && optimization)
+  else if (!inSetup && optimization)
     subheading =
       activeView === "Projection" || !days.length
         ? answerText(days, relativeDate(0), { incomes, bills }, shortDate, money)
@@ -1660,7 +1782,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         </button>
       )}
       {suggestion?.bill && (
-        <button className="primary-button" onClick={handleApplyRecommendation} disabled={loading}>
+        <button
+          className="primary-button"
+          onClick={handleApplyRecommendation}
+          disabled={loading || isPlanOld}
+        >
           Apply this change <span>→</span>
         </button>
       )}
@@ -1718,7 +1844,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </h1>
             {subheading && <p className="subheading">{subheading}</p>}
           </div>
-          {activeView !== "Assumptions" && !settingUp && (
+          {activeView !== "Assumptions" && !inSetup && (optimization || !settingUp) && (
             <div className="heading-actions">
               {scheduleButtons}
               <button
@@ -1739,10 +1865,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             <button
               className="retry-button"
               onClick={() =>
-                accountId &&
-                refreshAccount(accountId)
-                  .then((current) => current && setError(""))
-                  .catch(() => undefined)
+                accountId
+                  ? refreshAccount(accountId)
+                      .then((current) => current && setError(""))
+                      .catch(() => undefined)
+                  : findPlan()
               }
               disabled={loading}
             >
@@ -1769,12 +1896,17 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             schedule a real payment.
           </div>
         )}
+        {undoNote && (
+          <p className="notice undo-note" ref={undoNotice} tabIndex={-1}>
+            {undoNote}
+          </p>
+        )}
         <p className="sr-only" role="status">
           {announceSuggestion && suggestion?.heading}
         </p>
-        {settingUp && (
+        {isSetupOpen && (
           // Stays while another page is open, so nothing typed is lost.
-          <div hidden={activeView === "Settings" || activeView === "Assumptions"}>
+          <div hidden={!inSetup}>
             <Setup
               accountId={accountId}
               items={items}
@@ -1783,6 +1915,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                 rememberAccount(id);
                 setAccountId(id);
               }}
+              onPlanFound={(id) => {
+                flushSync(() => openPlan(id));
+                title.current?.focus();
+              }}
+              onItem={keepItem}
               onDone={finishSetup}
             />
           </div>
@@ -1797,7 +1934,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           />
         ) : activeView === "Assumptions" ? (
           <AssumptionsPanel />
-        ) : settingUp ? null : !optimization || !suggestion ? (
+        ) : inSetup ? null : !optimization || !suggestion ? (
           !error && (
             <p className="empty-state" role="status">
               Loading your plan…
@@ -1808,7 +1945,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             {activeView === "Projection" && (
               <>
                 {showMissing && (
-                  <section className="setup-card panel" aria-labelledby="finish-title">
+                  <section
+                    className="setup-card panel"
+                    aria-labelledby="finish-title"
+                    {...onePress}
+                  >
                     <h2 id="finish-title">Finish setting up</h2>
                     <ul>
                       {missing.map((part) => (

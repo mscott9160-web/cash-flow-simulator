@@ -2,11 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { EVERYDAY_SPENDING, type SetupPart } from "./answer";
-import { createAccount, type NewItem, type RecurrenceKind, type SavedItem } from "./api";
+import {
+  createAccount,
+  getPlanId,
+  ServerError,
+  type NewItem,
+  type RecurrenceKind,
+  type SavedItem,
+} from "./api";
 import { relativeDate } from "./dates";
 import { AmountInput, DayFields, RecurrenceOptions } from "./fields";
 import { isAmount, money, plainAmount } from "./money";
-import { saveFailure, saveNewItem } from "./saveOnce";
+import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
+import { onePress } from "./secondPress";
 import { daysProblem, daysToSave } from "./twiceAMonth";
 
 const words = {
@@ -58,12 +66,16 @@ export function Setup({
   items,
   missing,
   onAccount,
+  onPlanFound,
+  onItem,
   onDone,
 }: {
   accountId: number | null;
   items: SavedItem[];
   missing: SetupPart[];
   onAccount: (id: number) => void;
+  onPlanFound: (id: number) => void;
+  onItem: (id: number, item: NewItem) => void;
   onDone: () => void;
 }) {
   // Chosen once, so a step does not go away as soon as its first item is saved.
@@ -152,15 +164,23 @@ export function Setup({
     };
     setSaving(then);
     try {
-      if (!accountId) onAccount((await createAccount(amount, relativeDate(0))).id);
-      else {
+      if (!accountId) {
+        // An earlier try, or another device, may have made the plan. A second one would hide it.
+        const planId = await getPlanId().catch(() => {
+          throw new ServerError(CANNOT_CHECK, 0);
+        });
+        if (planId) return onPlanFound(planId);
+        onAccount((await createAccount(amount, relativeDate(0))).id);
+      } else {
         const keep = (id: number, name: string, amount: string) => {
           knownIds.current = [...knownIds.current, id];
           setAdded((all) => [...all, { id, name, amount }]);
         };
-        const id = await saveNewItem(tries, accountId, knownIds.current, item, (found) =>
-          keep(found.item_id, found.name, found.amount),
-        );
+        const id = await saveNewItem(tries, accountId, knownIds.current, item, (found) => {
+          keep(found.item_id, found.name, found.amount);
+          onItem(found.item_id, found);
+        });
+        onItem(id, item);
         if (then === "another") {
           flushSync(() => {
             keep(id, name, amount);
@@ -208,7 +228,13 @@ export function Setup({
     );
 
   return (
-    <form className="item-form setup-form" onSubmit={handleSubmit} noValidate ref={formElement}>
+    <form
+      className="item-form setup-form"
+      onSubmit={handleSubmit}
+      {...onePress}
+      noValidate
+      ref={formElement}
+    >
       <h2 ref={heading} tabIndex={-1}>
         <span className="eyebrow">Step {step} of 4</span> {words[step].heading}
       </h2>

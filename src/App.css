@@ -965,6 +965,7 @@ dialog.modal-backdrop::backdrop {
   max-height: none;
   box-shadow: none;
 }
+.undo-note:focus,
 .setup-form h2:focus {
   outline: none;
 }
