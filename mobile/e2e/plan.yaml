@@ -6,27 +6,33 @@ env:
   PASSWORD: correct-horse-battery-staple
 ---
 - runFlow: sign-up.yaml
-- extendedWaitUntil:
-    visible: As of Jun 1[.] Update it to keep this accurate[.]
-    timeout: 60000
 - assertVisible: "[$]50[.]00"
-- assertVisible: Update your balance to see this[.] # The 90 days from June 1 are over.
+- runFlow: go-to-top.yaml
+- assertVisible: Update your balance to see what is ahead[.] # The 90 days from June 1 are over.
+
+# "Finish setting up" can be hidden.
+- scrollUntilVisible:
+    element:
+      id: hide-setup
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: hide-setup
+- extendedWaitUntil:
+    notVisible: Finish setting up
+    timeout: 60000
 
 # Suggestions only use days from today on, so the plan starts again from today.
-- runScript: dates.js
-- tapOn:
-    id: update-balance
-- tapOn:
-    id: field-current-balance
-- inputText: "50"
-- pressKey: Enter
-- tapOn: Save balance
+- runFlow:
+    file: update-balance.yaml
+    env:
+      BALANCE: "50"
+      GONE: "yes"
 - extendedWaitUntil:
     visible: As of [A-Z][a-z]+ [0-9]+
     timeout: 60000
-- waitForAnimationToEnd
 
-# A bill that comes due before payday leaves a shortfall.
+# A bill that comes due before the paycheck from setup leaves a shortfall.
 - runFlow:
     file: add-item.yaml
     env:
@@ -35,18 +41,12 @@ env:
       AMOUNT: "100"
       DATE: ${output.billDate}
       SAVE: Save bill
-- runFlow:
-    file: add-item.yaml
-    env:
-      KIND: Income
-      NAME: Paycheck
-      AMOUNT: "500"
-      DATE: ${output.payDate}
-      SAVE: Save income
 - runFlow: go-to-top.yaml
 - extendedWaitUntil:
-    visible: At its lowest, on ${output.billDay}, your plan is [$]50 below [$]0, before any extra spending[.]
+    visible: Your balance could go below [$]0 on ${output.billDay}[.] Its lowest point is -[$]50, on ${output.billDay}[.]
     timeout: 60000
+- scrollUntilVisible:
+    element: At its lowest, on ${output.billDay}, your plan is [$]50 below [$]0, before any extra spending[.]
 - scrollUntilVisible:
     element: Move Card payment from ${output.billDay} to ${output.payDay}
 - scrollUntilVisible:
@@ -60,7 +60,7 @@ env:
 - tapOn: Apply this change
 - runFlow: go-to-top.yaml
 - extendedWaitUntil:
-    visible: If you spent this today, .*
+    visible: Your balance stays at or above [$]0 through .*
     timeout: 60000
 - scrollUntilVisible:
     element: No days below [$]0
@@ -71,7 +71,7 @@ env:
 - tapOn: Undo
 - runFlow: go-to-top.yaml
 - extendedWaitUntil:
-    visible: At its lowest, on .*
+    visible: Your balance could go below [$]0 on .*
     timeout: 60000
 
 # Pausing the bill also removes the shortfall, and resuming it brings the shortfall back.
@@ -102,41 +102,76 @@ env:
 - tapOn: Apply this change
 - runFlow: go-to-top.yaml
 - extendedWaitUntil:
-    visible: If you spent this today, .*
+    visible: Your balance stays at or above [$]0 through .*
     timeout: 60000
 
 # The balance can be updated, including an overdrawn one, and unclear amounts are refused.
 - runFlow: go-to-top.yaml
 - tapOn:
     id: update-balance
+- extendedWaitUntil:
+    visible:
+      id: field-current-balance
+    timeout: 60000
+- waitForAnimationToEnd
 - tapOn:
     id: field-current-balance
 - inputText: "1200,50"
 - pressKey: Enter
+- scrollUntilVisible:
+    element: Save balance
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn: Save balance
 - extendedWaitUntil:
     visible: Enter a balance, such as 1200[.]50[.]
     timeout: 60000
 - takeScreenshot: ${maestro.platform}-refused-balance
+- scrollUntilVisible:
+    element:
+      id: field-current-balance
+    direction: UP
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: field-current-balance
 - eraseText: 15
 - inputText: "-20.50"
 - pressKey: Enter
+- scrollUntilVisible:
+    element: Save balance
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn: Save balance
+# Whether today's bills have gone through is always asked.
+- extendedWaitUntil:
+    visible: Choose yes or no[.]
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-balance-question
+- tapOn:
+    id: gone-through-yes
+- scrollUntilVisible:
+    element: Save balance
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn: Save balance
+- extendedWaitUntil:
+    notVisible:
+      id: field-current-balance
+    timeout: 60000
+- runFlow: go-to-top.yaml
 - extendedWaitUntil:
     visible: "-[$]20[.]50"
     timeout: 60000
-- waitForAnimationToEnd
 - assertVisible: As of [A-Z][a-z]+ [0-9]+ # The reminder to update it is gone.
-- assertVisible: At its lowest, on .*, your plan is [$]20[.]50 below [$]0, before any extra spending[.]
-- tapOn:
-    id: update-balance
-- tapOn:
-    id: field-current-balance
-- inputText: "$1,200.50"
-- pressKey: Enter
-- tapOn: Save balance
+- scrollUntilVisible:
+    element: At its lowest, on .*, your plan is [$]20[.]50 below [$]0, before any extra spending[.]
+- runFlow:
+    file: update-balance.yaml
+    env:
+      BALANCE: "$1,200.50"
+      GONE: "yes"
 - extendedWaitUntil:
     visible: "[$]1,200[.]50"
     timeout: 60000
@@ -165,7 +200,8 @@ env:
 - extendedWaitUntil:
     visible: "[$]1,100[.]50"
     timeout: 60000
-- assertVisible: If you spent this today, .* at or above your [$]100 cushion through .*
+- scrollUntilVisible:
+    element: If you spent this today, .* at or above your [$]100 cushion through .*
 - takeScreenshot: ${maestro.platform}-safe-to-spend
 
 # Trying a purchase shows its effect and leaves the plan alone.

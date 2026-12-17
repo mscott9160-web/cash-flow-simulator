@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef, type Ref } fro
 
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { answerText, missingParts } from "./answer";
 import {
   addItem,
-  createAccount,
   updateAccount,
   createOverride,
   deleteAccount,
@@ -22,6 +22,8 @@ import {
   getOptimization,
   getOverrides,
   getProjection,
+  hideSetup,
+  isSetupHidden,
   restoreSession,
   setCushion,
   setItemEnabled,
@@ -38,6 +40,7 @@ import {
   type SavedItem,
 } from "./api";
 import { safeToSpend } from "./safeToSpend";
+import { Setup } from "./Setup";
 import {
   BILL_GONE,
   firstDayBelowZero,
@@ -184,6 +187,7 @@ function CashflowApp() {
   const [incomes, setIncomes] = useState<SavedItem[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [cushion, setSavedCushion] = useState<string | null>(null); // null until the plan loads
+  const [finishing, setFinishing] = useState(false); // Adding the parts that setup skipped.
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -241,6 +245,8 @@ function CashflowApp() {
     latestRefresh.current += 1; // Ignores a refresh that is still running.
     setLoading(false);
     setSession(null);
+    setError("");
+    setFinishing(false);
     setProjection([]);
     setOptimization(null);
     setOverrides([]);
@@ -250,18 +256,29 @@ function CashflowApp() {
   }
   if (loading && !session) return <Loading />;
   if (!session) return <AuthScreen onAuthenticated={() => restoreSession().then(setSession)} />;
-  if (!session.accountId)
+  if (!session.accountId || finishing)
     return (
-      <AccountSetup
+      <Setup
         token={session.token}
-        onCreated={(id) =>
-          setSession((current) =>
-            current?.token === session.token ? { ...current, accountId: id } : current,
-          )
-        }
+        accountId={session.accountId}
+        incomes={incomes}
+        bills={bills}
+        onDone={(id) => {
+          setFinishing(false);
+          if (session.accountId) {
+            setSavedCushion(null); // The plan that was loaded is out of date.
+            refresh();
+          } else
+            setSession((current) =>
+              current?.token === session.token ? { ...current, accountId: id } : current,
+            );
+        }}
         onLogout={logout}
+        onDelete={() => confirmDeleteAccount(session.token, logout)}
       />
     );
+  // Until the plan loads, there are no numbers to show.
+  if (cushion === null && !error) return <Loading />;
   return (
     <TabbedDashboard
       token={session.token}
@@ -281,6 +298,7 @@ function CashflowApp() {
         else setBills((all) => all.filter(({ item_id }) => item_id !== deleted.item_id));
         refresh();
       }}
+      onFinishSetup={() => setFinishing(true)}
       onLogout={logout}
     />
   );
@@ -365,8 +383,8 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
         <Text style={styles.markText}>$</Text>
       </View>
       <Text style={styles.kicker}>CASHFLOW SIMULATOR</Text>
-      <Text style={styles.hero}>Know your next safe day.</Text>
-      <Text style={styles.intro}>A calm, clear view of what your balance is about to do.</Text>
+      <Text style={styles.hero}>See when your balance could run low, up to 90 days ahead.</Text>
+      <Text style={styles.intro}>Add your balance, pay, and bills. No bank login needed.</Text>
       <View style={styles.panel}>
         <View style={styles.tabs}>
           <Tab label="Log in" selected={mode === "login"} onPress={() => setMode("login")} />
@@ -421,93 +439,6 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   );
 }
 
-function AccountSetup({
-  token,
-  onCreated,
-  onLogout,
-}: {
-  token: string;
-  onCreated: (id: number) => void;
-  onLogout: () => void;
-}) {
-  const styles = useStyles();
-  const itemStyles = useItemStyles();
-  const accountActionStyles = useAccountActionStyles();
-  const [balance, setBalance] = useState("0");
-  const [asOf, setAsOf] = useState(today());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function submit() {
-    const date = asOf.trim();
-    const problem = balanceProblem(balance, date);
-    setError(problem);
-    if (problem) return;
-    setBusy(true);
-    try {
-      onCreated(await createAccount(token, plainAmount(balance), date));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create account");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Screen hasFields>
-      <Header onLogout={onLogout} />
-      <Text style={styles.kicker}>FIRST STEP</Text>
-      <Text style={styles.title}>Start with today.</Text>
-      <Text style={styles.intro}>Your starting balance anchors every day in the projection.</Text>
-      <View style={styles.panel}>
-        <BalanceFields balance={balance} onBalance={setBalance} asOf={asOf} onAsOf={setAsOf} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Action
-          title={busy ? "Saving..." : "Save starting point"}
-          onPress={submit}
-          disabled={busy || !balance || !asOf}
-        />
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => confirmDeleteAccount(token, onLogout)}
-        disabled={busy}
-        style={accountActionStyles.deleteAction}
-      >
-        <Text style={itemStyles.deleteText}>Delete account</Text>
-      </Pressable>
-    </Screen>
-  );
-}
-
-function BalanceFields({
-  balance,
-  onBalance,
-  asOf,
-  onAsOf,
-}: {
-  balance: string;
-  onBalance: (value: string) => void;
-  asOf: string;
-  onAsOf: (value: string) => void;
-}) {
-  const styles = useStyles();
-  return (
-    <>
-      <Field
-        label="Current balance"
-        value={balance}
-        onChangeText={onBalance}
-        // The decimal pad has no minus sign, which an overdrawn balance needs.
-        keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
-        placeholder="1000.00"
-      />
-      <Field label="Balance as of" value={asOf} onChangeText={onAsOf} placeholder="YYYY-MM-DD" />
-      <Text style={styles.muted}>
-        Use your balance from before that day's bills and income. The projection still counts them.
-      </Text>
-    </>
-  );
-}
-
 function BalanceModal({
   token,
   accountId,
@@ -523,17 +454,26 @@ function BalanceModal({
   const styles = useStyles();
   const [balance, setBalance] = useState("");
   const [asOf, setAsOf] = useState(today);
+  const [dayComplete, setDayComplete] = useState<boolean | null>(null);
+  const sheet = useRef<ComponentRef<typeof ScrollView>>(null);
   const [busy, setBusy] = useState(false);
   const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
   const [error, setError] = useState("");
+  const asOfDate = asOf.trim();
+  const question = `Have all bills and pay for ${balanceDateProblem(asOfDate) ? "that day" : dateLabel(asOfDate)} already gone through?`;
   async function submit() {
-    const date = asOf.trim();
-    const problem = balanceProblem(balance, date);
-    setError(problem);
-    if (problem) return;
+    Keyboard.dismiss();
+    const problem = balanceProblem(balance, asOfDate);
+    if (problem || dayComplete === null) {
+      const text = problem || "Choose yes or no.";
+      setError(text);
+      AccessibilityInfo.announceForAccessibility(text);
+      return;
+    }
+    setError("");
     setBusy(true);
     try {
-      await updateAccount(token, accountId, plainAmount(balance), date);
+      await updateAccount(token, accountId, plainAmount(balance), asOfDate, dayComplete);
       onSaved();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not update your balance.");
@@ -543,23 +483,75 @@ function BalanceModal({
   return (
     <Modal visible animationType="slide" transparent onRequestClose={close}>
       <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
-        <Sheet>
+        <Sheet scrollRef={sheet}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Update balance</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close}>
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
-          <BalanceFields balance={balance} onBalance={setBalance} asOf={asOf} onAsOf={setAsOf} />
-          <Text style={[styles.muted, { marginTop: 8 }]}>
+          <Field
+            label="Current balance"
+            value={balance}
+            onChangeText={setBalance}
+            // The decimal pad has no minus sign, which an overdrawn balance needs.
+            keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
+            placeholder="1000.00"
+          />
+          <Field
+            label="Balance as of"
+            value={asOf}
+            onChangeText={(value) => {
+              setAsOf(value);
+              setDayComplete(null); // The answer was about another day.
+            }}
+            placeholder="YYYY-MM-DD"
+          />
+          <Text style={styles.question}>{question}</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={question}>
+            <RadioRow
+              label="Yes, or nothing was due"
+              testID="gone-through-yes"
+              selected={dayComplete === true}
+              onPress={() => {
+                setDayComplete(true);
+                setError("");
+              }}
+            />
+            <RadioRow
+              label="No, or only some"
+              testID="gone-through-no"
+              selected={dayComplete === false}
+              onPress={() => {
+                setDayComplete(false);
+                setError("");
+              }}
+            />
+          </View>
+          {dayComplete === false ? (
+            <Text accessibilityLiveRegion="polite" style={[styles.safeText, { marginBottom: 4 }]}>
+              Enter your balance from before any of them. We will count them for you.
+            </Text>
+          ) : null}
+          <Text style={[styles.muted, { marginTop: 8, marginBottom: 14 }]}>
             Your income, bills, and moved dates stay as they are.
           </Text>
+          {error ? (
+            <Text
+              key={error}
+              onLayout={({ nativeEvent }) =>
+                sheet.current?.scrollTo({ y: nativeEvent.layout.y - 200, animated: true })
+              }
+              style={[styles.error, { marginTop: 0, marginBottom: 12 }]}
+            >
+              {error}
+            </Text>
+          ) : null}
           <Action
             title={busy ? "Saving..." : "Save balance"}
             onPress={submit}
             disabled={busy || !balance.trim() || !asOf}
           />
-          {error ? <Text style={styles.error}>{error}</Text> : null}
         </Sheet>
       </KeyboardAvoidingView>
     </Modal>
@@ -935,6 +927,7 @@ function TabbedDashboard({
   error,
   onRefresh,
   onDeleted,
+  onFinishSetup,
   onLogout,
 }: {
   token: string;
@@ -948,6 +941,7 @@ function TabbedDashboard({
   error: string;
   onRefresh: () => void;
   onDeleted: (item: SavedItem) => void;
+  onFinishSetup: () => void;
   onLogout: () => void;
 }) {
   const { color } = useTheme();
@@ -1031,7 +1025,7 @@ function TabbedDashboard({
           </Pressable>
         </View>
       ) : null}
-      {activeTab === "projection" && (
+      {activeTab === "projection" && cushion !== null && (
         <ProjectionTab
           summary={summary}
           upcoming={upcoming}
@@ -1045,13 +1039,14 @@ function TabbedDashboard({
           onRefresh={onRefresh}
           onAdd={openAdd}
           onEdit={setModalItem}
+          onFinishSetup={onFinishSetup}
           onReview={(tab) => {
             setActiveTab(tab);
             screen.current?.scrollTo({ y: 0, animated: false });
           }}
         />
       )}
-      {(activeTab === "income" || activeTab === "bills") && (
+      {(activeTab === "income" || activeTab === "bills") && cushion !== null && (
         <ItemsTab
           kind={activeTab === "income" ? "income" : "bill"}
           items={selectedItems}
@@ -1212,6 +1207,7 @@ function ProjectionTab({
   onRefresh,
   onAdd,
   onEdit,
+  onFinishSetup,
   onReview,
 }: {
   summary: { current: string; lowest: number; negatives: number };
@@ -1222,10 +1218,11 @@ function ProjectionTab({
   accountId: number;
   incomes: SavedItem[];
   bills: Bill[];
-  cushion: string | null;
+  cushion: string;
   onRefresh: () => void;
   onAdd: () => void;
   onEdit: (item: SavedItem) => void;
+  onFinishSetup: () => void;
   onReview: (tab: "income" | "bills") => void;
 }) {
   const { color } = useTheme();
@@ -1240,6 +1237,9 @@ function ProjectionTab({
     onRefresh();
   };
   const date = useToday();
+  const answer = useRef<ComponentRef<typeof Text>>(null);
+  const [setupHidden, setSetupHidden] = useState(() => isSetupHidden(accountId));
+  const missing = missingParts(incomes, bills);
   const planStart = upcoming[0]?.date ?? "";
   const negativeDays = upcoming.filter((day) => Number(day.closing_balance) < 0);
   const prioritizedDays = [
@@ -1253,6 +1253,47 @@ function ProjectionTab({
   const days = showAll ? upcoming : prioritizedDays.slice(0, 5);
   return (
     <>
+      <Text ref={answer} style={styles.answerText}>
+        {answerText(upcoming, date, { incomes, bills }, dateLabel, shortMoney)}
+      </Text>
+      {missing.length && !setupHidden ? (
+        <View style={[styles.safePanel, { marginTop: 18, marginBottom: 0 }]}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Finish setting up
+          </Text>
+          <Text style={styles.safeText}>Still to add:</Text>
+          {missing.map((part) => (
+            <Text key={part} style={[styles.safeText, { marginTop: 4, fontWeight: "700" }]}>
+              {part}
+            </Text>
+          ))}
+          <View style={styles.safeActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Continue setting up"
+              testID="finish-setup"
+              onPress={onFinishSetup}
+              style={[styles.balanceButton, { borderColor: color.accent }]}
+            >
+              <Text style={[styles.actionText, { color: color.accent }]}>Continue</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              testID="hide-setup"
+              onPress={() => {
+                hideSetup(accountId);
+                setSetupHidden(true);
+                // The button is about to disappear, so give a screen reader the sentence above.
+                if (answer.current)
+                  AccessibilityInfo.sendAccessibilityEvent(answer.current, "focus");
+              }}
+              style={[styles.balanceButton, { borderColor: color.control }]}
+            >
+              <Text style={[styles.actionText, { color: color.muted }]}>Hide this</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       <View style={styles.balanceCard}>
         <Text style={[styles.cardLabel, { color: color.onCard }]}>CURRENT BALANCE</Text>
         <Text style={styles.balance}>{money(summary.current)}</Text>
@@ -1300,17 +1341,15 @@ function ProjectionTab({
             </Pressable>
           </View>
         ))}
-      {cushion !== null ? (
-        <SafeToSpendPanel
-          token={token}
-          accountId={accountId}
-          projection={upcoming}
-          hasBills={bills.length > 0}
-          cushion={cushion}
-          date={date}
-          onRefresh={onRefresh}
-        />
-      ) : null}
+      <SafeToSpendPanel
+        token={token}
+        accountId={accountId}
+        projection={upcoming}
+        hasBills={bills.length > 0}
+        cushion={cushion}
+        date={date}
+        onRefresh={onRefresh}
+      />
       <View style={styles.metrics}>
         <Metric
           label="LOWEST BALANCE"
@@ -1323,7 +1362,7 @@ function ProjectionTab({
           red={summary.negatives > 0}
         />
       </View>
-      {optimization && cushion !== null ? (
+      {optimization ? (
         <SuggestionPanel
           token={token}
           accountId={accountId}
@@ -1456,10 +1495,10 @@ function AssumptionsTab() {
       <Text style={[styles.intro, { marginTop: 12 }]}>USD and 90-day horizon</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
         Projections use US dollars and cents, and cover 90 days from your balance date. Bills and
-        income dated that day are counted. US federal holidays and weekends are non-business days.
-        Safe to spend looks from today to the end of the projection, and counts today's bills and
-        income. What if I buy this? counts a purchase on the day you pick, even on a weekend, and
-        never changes your plan.
+        income dated that day are counted, unless you say they have already gone through. US federal
+        holidays and weekends are non-business days. Safe to spend looks from today to the end of
+        the projection, and counts today's bills and income. What if I buy this? counts a purchase
+        on the day you pick, even on a weekend, and never changes your plan.
       </Text>
       <Text style={[styles.intro, { marginTop: 24 }]}>Posting and scheduling rules</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>

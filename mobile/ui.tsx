@@ -105,6 +105,7 @@ export function Header({
         onPress={onSettings ?? onLogout}
         accessibilityRole="button"
         accessibilityLabel={onSettings ? "Settings" : "Sign out"}
+        style={styles.headerButton}
       >
         {onSettings ? (
           <Ionicons name="settings-outline" size={22} color={color.accent} />
@@ -116,7 +117,14 @@ export function Header({
   );
 }
 
-export function Field({ label, ...props }: { label: string } & ComponentProps<typeof TextInput>) {
+export function Field({
+  label,
+  inputRef,
+  ...props
+}: {
+  label: string;
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
+} & ComponentProps<typeof TextInput>) {
   const { color, isDark } = useTheme();
   const styles = useStyles();
   return (
@@ -124,6 +132,7 @@ export function Field({ label, ...props }: { label: string } & ComponentProps<ty
       <Text style={styles.label}>{label}</Text>
       <TextInput
         {...props}
+        ref={inputRef}
         accessibilityLabel={label}
         testID={`field-${label.toLowerCase().replaceAll(" ", "-")}`}
         placeholderTextColor={color.muted}
@@ -358,11 +367,15 @@ export const useStyles = themed((color) =>
       backgroundColor: color.page,
     },
     muted: { color: color.muted, fontSize: 13 },
+    headerButton: { minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "flex-end" },
     header: {
       flexDirection: "row",
+      flexWrap: "wrap",
+      columnGap: 16,
       alignItems: "center",
       justifyContent: "space-between",
-      marginBottom: 48,
+      marginTop: -7,
+      marginBottom: 41,
     },
     brand: { flexDirection: "row", alignItems: "center", gap: 9 },
     brandMark: {
@@ -397,8 +410,8 @@ export const useStyles = themed((color) =>
     hero: {
       color: color.ink,
       fontFamily: "Georgia",
-      fontSize: 47,
-      lineHeight: 48,
+      fontSize: 33,
+      lineHeight: 38,
       marginBottom: 20,
     },
     title: {
@@ -408,6 +421,22 @@ export const useStyles = themed((color) =>
       lineHeight: 42,
       marginBottom: 12,
     },
+    setupTitle: { fontSize: 29, lineHeight: 34 },
+    added: { marginBottom: 18, gap: 4 },
+    addedItem: { color: color.ink, fontSize: 14, fontWeight: "700" },
+    secondButton: {
+      minHeight: 48,
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: color.accent,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      marginVertical: 8,
+    },
+    secondButtonText: { color: color.accent, fontSize: 13, fontWeight: "800" },
+    deleteAccount: { minHeight: 44, justifyContent: "center", marginTop: 16 },
+    deleteAccountText: { color: color.danger, fontSize: 12, fontWeight: "800" },
+    answerText: { color: color.ink, fontSize: 17, lineHeight: 25, marginTop: 4 },
     intro: { color: color.muted, fontSize: 15, lineHeight: 23, maxWidth: 350 },
     panel: {
       backgroundColor: color.panel,
@@ -469,8 +498,8 @@ export const useStyles = themed((color) =>
     },
     heading: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
     iconButton: {
-      width: 42,
-      height: 42,
+      width: 44,
+      height: 44,
       borderWidth: 1,
       borderColor: color.control,
       alignItems: "center",
