@@ -12,6 +12,20 @@ env:
 - assertVisible: "[$]50[.]00"
 - assertVisible: Update your balance to see this[.] # The 90 days from June 1 are over.
 
+# Suggestions only use days from today on, so the plan starts again from today.
+- runScript: dates.js
+- tapOn:
+    id: update-balance
+- tapOn:
+    id: field-current-balance
+- inputText: "50"
+- pressKey: Enter
+- tapOn: Save balance
+- extendedWaitUntil:
+    visible: As of [A-Z][a-z]+ [0-9]+
+    timeout: 60000
+- waitForAnimationToEnd
+
 # A bill that comes due before payday leaves a shortfall.
 - runFlow:
     file: add-item.yaml
@@ -19,7 +33,7 @@ env:
       KIND: Bill
       NAME: Card payment
       AMOUNT: "100"
-      DATE: "2026-06-03"
+      DATE: ${output.billDate}
       SAVE: Save bill
 - runFlow:
     file: add-item.yaml
@@ -27,39 +41,45 @@ env:
       KIND: Income
       NAME: Paycheck
       AMOUNT: "500"
-      DATE: "2026-06-10"
+      DATE: ${output.payDate}
       SAVE: Save income
 - runFlow: go-to-top.yaml
+- extendedWaitUntil:
+    visible: At its lowest, on ${output.billDay}, your plan is [$]50 below [$]0, before any extra spending[.]
+    timeout: 60000
+- scrollUntilVisible:
+    element: Move Card payment from ${output.billDay} to ${output.payDay}
 - scrollUntilVisible:
     element: 7 negative days
 - takeScreenshot: ${maestro.platform}-shortfall
 
 # The suggestion fixes it, undo brings it back, and it can be applied again.
 # The day count is just below these buttons. Scrolling to it keeps them clear of the screen's edge.
+# The suggestion changes height, so wait at the top of the page for the new result.
 - waitForAnimationToEnd
 - tapOn: Apply hypothetical
+- runFlow: go-to-top.yaml
 - extendedWaitUntil:
-    visible: Jun 3 to Jun 10
+    visible: If you spent this today, .*
     timeout: 60000
 - scrollUntilVisible:
-    element: No negative days
-- runFlow: go-to-top.yaml
+    element: No days below [$]0
 - scrollUntilVisible:
     element: No negative days
 - waitForAnimationToEnd
+- assertVisible: ${output.billDay} to ${output.payDay}
 - tapOn: Undo
+- runFlow: go-to-top.yaml
 - extendedWaitUntil:
-    visible: Move Card payment
+    visible: At its lowest, on .*
     timeout: 60000
-- scrollUntilVisible:
-    element: 7 negative days
 
 # Pausing the bill also removes the shortfall, and resuming it brings the shortfall back.
-- runFlow: go-to-top.yaml
 - tapOn: Bills tab
 - extendedWaitUntil:
     visible: Pause Card payment
     timeout: 60000
+- assertVisible: Can move within the month
 - tapOn: Pause Card payment
 - extendedWaitUntil:
     visible: Resume Card payment
@@ -80,8 +100,9 @@ env:
     element: 7 negative days
 - waitForAnimationToEnd
 - tapOn: Apply hypothetical
+- runFlow: go-to-top.yaml
 - extendedWaitUntil:
-    visible: Jun 3 to Jun 10
+    visible: If you spent this today, .*
     timeout: 60000
 
 # The balance can be updated, including an overdrawn one, and unclear amounts are refused.
@@ -213,6 +234,48 @@ env:
 - tapOn: Income tab
 - extendedWaitUntil:
     visible: Paycheck
+    timeout: 60000
+
+# Something that happens twice a month needs both days.
+- tapOn: Add income
+- extendedWaitUntil:
+    visible: Add to your plan
+    timeout: 60000
+- tapOn:
+    id: field-name
+- inputText: Side job
+- pressKey: Enter
+- tapOn:
+    id: field-amount
+- inputText: "300"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: Twice a month
+- waitForAnimationToEnd
+- tapOn: Twice a month
+- scrollUntilVisible:
+    element: Save income
+- waitForAnimationToEnd
+- tapOn: Save income
+- extendedWaitUntil:
+    visible: Choose both days[.]
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: first-day
+- tapOn:
+    id: first-day-5
+- tapOn:
+    id: second-day
+- takeScreenshot: ${maestro.platform}-choose-day
+- tapOn:
+    id: second-day-1
+- scrollUntilVisible:
+    element: Save income
+- waitForAnimationToEnd
+- tapOn: Save income
+- extendedWaitUntil:
+    visible: .*Twice a month, 1st and 5th
     timeout: 60000
 - tapOn: Settings
 - extendedWaitUntil:
