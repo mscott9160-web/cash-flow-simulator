@@ -167,6 +167,32 @@ test("safe to spend explains every state", async ({ page }) => {
     "Set a cushion",
   );
 
+  // Twice a month, with the days the server works out. Pay moves back from a weekend or holiday, and bills forward.
+  for (const [kind, name, first, second, dates] of [
+    ["Income", "Job", "5", "20", "18 Dec, 5 Jan, 20 Jan, 5 Feb, 19 Feb, 5 Mar"],
+    ["Income", "Shop", "15", "31", "31 Dec, 15 Jan, 29 Jan, 12 Feb, 26 Feb, 15 Mar"],
+    ["Bill", "Loan", "15", "31", "31 Dec, 15 Jan, 1 Feb, 16 Feb, 1 Mar, 15 Mar"],
+  ] as const) {
+    await page.getByRole("button", { name: /Add item/ }).click();
+    const form = page.locator("form.item-form");
+    await form.getByRole("button", { name: kind, exact: true }).click();
+    await form.getByLabel("Name").fill(name);
+    await form.getByLabel("Amount").fill("10");
+    await form.getByLabel("Recurrence").selectOption("SEMI_MONTHLY");
+    await form.getByLabel("First day").selectOption(first);
+    await form.getByLabel("Second day").selectOption(second);
+    await form.getByRole("button", { name: "Save and project" }).click();
+    await expect(form).toBeHidden();
+    const more = page.getByRole("button", { name: /View all days/ });
+    if (await more.isVisible()) await more.click();
+    const posted = page
+      .locator(".day-row")
+      .filter({ has: page.locator(".event", { hasText: name }) });
+    await expect(posted).toHaveCount(6);
+    const shown = await posted.locator(".date-block").allInnerTexts();
+    expect(shown.map((date) => date.replace(/\s+/g, " ").replace(/^0/, "")).join(", ")).toBe(dates);
+  }
+
   await page.getByRole("button", { name: "Assumptions", exact: true }).click();
   await expect(
     page.getByText(

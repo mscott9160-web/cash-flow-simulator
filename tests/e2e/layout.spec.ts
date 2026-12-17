@@ -74,7 +74,9 @@ test("deleting the recommended bill does not warn about it when the reload fails
   await page.getByRole("button", { name: "Delete Car insurance" }).click();
   await page.getByRole("button", { name: "Delete item" }).click();
   await expect(page.getByText(/Car insurance was deleted, but the new projection/)).toBeVisible();
-  await expect(page.getByText(/could not be matched to a saved bill/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Projection", exact: true }).click();
+  await expect(page.getByText(/This bill is no longer in your plan/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply recommendation" })).toHaveCount(0);
 });
 
 test("deleting an item works from the keyboard and shows its own failures", async ({ page }) => {

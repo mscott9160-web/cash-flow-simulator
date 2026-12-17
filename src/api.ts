@@ -11,14 +11,18 @@ export type ProjectedDay = {
   events: Event[];
   closing_balance: string;
 };
-export type OptimizationMove = { bill_name: string; original_date: string; new_date: string };
+export type OptimizationMove = {
+  item_id: number;
+  bill_name: string;
+  original_date: string;
+  new_date: string;
+  after_min_balance: string;
+  after_negative_days: number;
+};
 export type Optimization = {
   moves: OptimizationMove[];
   before_min_balance: string;
-  after_min_balance: string;
   before_negative_days: number;
-  after_negative_days: number;
-  recommendation: string;
 };
 export type Override = {
   id: number;
@@ -29,6 +33,13 @@ export type Override = {
   created_at: string;
 };
 export type RecurrenceKind = "ONCE" | "WEEKLY" | "BIWEEKLY" | "SEMI_MONTHLY" | "MONTHLY";
+export type Recurrence = {
+  kind: RecurrenceKind;
+  anchor: string;
+  day_of_month: number | null;
+  second_day_of_month: number | null;
+};
+export type Flexibility = "FIXED" | "WINDOW" | "FLEXIBLE";
 export type SavedItem = {
   item_id: number;
   kind: "income" | "bill";
@@ -36,8 +47,8 @@ export type SavedItem = {
   amount: string;
   variance_pct: string;
   enabled: boolean;
-  recurrence: { kind: RecurrenceKind; anchor: string };
-  flexibility?: "FIXED" | "WINDOW" | "FLEXIBLE";
+  recurrence: Recurrence;
+  flexibility?: Flexibility;
   window_start?: number;
   window_end?: number;
 };
@@ -256,13 +267,12 @@ export async function addIncome(
   accountId: number,
   name: string,
   amount: string,
-  anchor: string,
-  recurrence: RecurrenceKind,
+  recurrence: Recurrence,
 ) {
   await request(`/api/v1/accounts/${accountId}/incomes`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, amount, recurrence: { kind: recurrence, anchor } }),
+    body: JSON.stringify({ name, amount, recurrence }),
   });
 }
 
@@ -271,14 +281,13 @@ export async function updateIncome(
   itemId: number,
   name: string,
   amount: string,
-  anchor: string,
-  recurrence: RecurrenceKind,
+  recurrence: Recurrence,
   enabled: boolean,
 ) {
   await request(`/api/v1/accounts/${accountId}/incomes/${itemId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, amount, enabled, recurrence: { kind: recurrence, anchor } }),
+    body: JSON.stringify({ name, amount, enabled, recurrence }),
   });
 }
 
@@ -286,9 +295,8 @@ export async function addBill(
   accountId: number,
   name: string,
   amount: string,
-  anchor: string,
-  recurrence: RecurrenceKind,
-  flexibility: "FIXED" | "WINDOW" | "FLEXIBLE",
+  recurrence: Recurrence,
+  flexibility: Flexibility,
   windowStart?: number,
   windowEnd?: number,
 ) {
@@ -301,7 +309,7 @@ export async function addBill(
       flexibility,
       window_start: windowStart,
       window_end: windowEnd,
-      recurrence: { kind: recurrence, anchor },
+      recurrence,
     }),
   });
 }
@@ -311,9 +319,8 @@ export async function updateBill(
   itemId: number,
   name: string,
   amount: string,
-  anchor: string,
-  recurrence: RecurrenceKind,
-  flexibility: "FIXED" | "WINDOW" | "FLEXIBLE",
+  recurrence: Recurrence,
+  flexibility: Flexibility,
   windowStart: number | undefined,
   windowEnd: number | undefined,
   enabled: boolean,
@@ -328,7 +335,7 @@ export async function updateBill(
       flexibility,
       window_start: windowStart,
       window_end: windowEnd,
-      recurrence: { kind: recurrence, anchor },
+      recurrence,
     }),
   });
 }

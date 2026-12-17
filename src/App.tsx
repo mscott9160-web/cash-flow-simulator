@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent, MouseEvent, ReactNode, RefObject } from "react";
 import { flushSync } from "react-dom";
 import {
   addBill,
@@ -30,14 +30,31 @@ import {
   updateBill,
   updateIncome,
 } from "./api";
-import type { RecurrenceKind } from "./api";
+import type { Flexibility, RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
 import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
 import { chartBalance, money } from "./money";
 import { safeToSpend } from "./safeToSpend";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
+import {
+  BILL_GONE,
+  firstDayBelowZero,
+  MOVABILITY_HINT,
+  MOVABILITY_QUESTION,
+  movability,
+  movabilityChoices,
+  movableReason,
+  ONLY_HERE,
+  showsMove,
+  suggestionState,
+  suggestionWords,
+  thingsToCheck,
+  windowProblem,
+} from "./suggestion";
+import type { SuggestionState } from "./suggestion";
 import { savedTheme, saveTheme, themes } from "./theme";
+import { dayChoices, daysProblem, daysToSave, needsDays, repeats } from "./twiceAMonth";
 import { purchaseProblem, whatIf } from "./whatIf";
 import "./App.css";
 
@@ -155,9 +172,6 @@ function shortDate(value: string) {
     month: "short",
     day: "numeric",
   });
-}
-function optimizationMetric(value: string) {
-  return money(amount(value));
 }
 
 const chartWidth = 800;
@@ -846,6 +860,25 @@ function CushionForm({
   );
 }
 
+type ComparisonRow = [label: string, now: string | number, then: string | number];
+
+/** The plan now and after a change, stacked so that it fits on a phone. */
+function Comparisons({ change, rows }: { change: string; rows: ComparisonRow[] }) {
+  return (
+    <dl className="comparisons">
+      {rows.map(([label, now, then]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>Now: {now}</dd>
+          <dd>
+            {change}: {then}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function oldBalanceText(balanceDate: string) {
   return `Based on your ${shortDate(balanceDate)} balance. If you have spent anything since then that is not in your plan, update your balance first.`;
 }
@@ -993,7 +1026,7 @@ function PurchaseResult({
     alreadyBelowCushion: `Your plan already goes below ${limit} without this purchase. With it, ${lowest}`,
     alreadyBelowZero: `Your plan already goes below $0 without this purchase. With it, ${lowest}`,
   }[verdict];
-  const comparisons = [
+  const comparisons: ComparisonRow[] = [
     [
       "Lowest balance",
       `${money(before.lowest)} on ${shortDate(before.lowDate)}`,
@@ -1013,15 +1046,7 @@ function PurchaseResult({
         If you paid {money(price)} on {shortDate(date)}
       </h3>
       <p>{summary}</p>
-      <dl>
-        {comparisons.map(([label, now, then]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>Now: {now}</dd>
-            <dd>With this purchase: {then}</dd>
-          </div>
-        ))}
-      </dl>
+      <Comparisons change="With this purchase" rows={comparisons} />
       {balanceDate && (
         <p className="form-note">
           {oldBalanceText(balanceDate)} These numbers start today, so the lowest balance on your
@@ -1092,6 +1117,109 @@ function SafeToSpendCard({
   );
 }
 
+type Suggestion = {
+  state: SuggestionState;
+  heading: string;
+  text: string;
+  move?: Optimization["moves"][number];
+  /** Missing when the bill was deleted after the plan was loaded. */
+  bill?: SavedItem;
+};
+
+function findSuggestion(
+  days: ProjectedDay[],
+  cushion: string,
+  items: SavedItem[],
+  optimization: Optimization,
+): Suggestion {
+  const today = relativeDate(0);
+  const incomes = items.filter((item) => item.kind === "income");
+  const bills = items.filter((item) => item.kind === "bill");
+  const state = suggestionState(days, today, incomes, bills, optimization);
+  const move = showsMove(state) ? optimization.moves[0] : undefined;
+  const belowZero = firstDayBelowZero(days, today);
+  const belowCushion = days.some(
+    (day) => day.date >= today && amount(day.closing_balance) < amount(cushion),
+  );
+  return {
+    state,
+    ...suggestionWords(state, {
+      lastDay: shortDate(days[days.length - 1]?.date ?? today),
+      cushion: belowCushion ? money(amount(cushion)) : undefined,
+      belowZero: belowZero && shortDate(belowZero),
+      move: move && {
+        bill: move.bill_name,
+        from: shortDate(move.original_date),
+        to: shortDate(move.new_date),
+      },
+    }),
+    move,
+    bill: move && bills.find((bill) => bill.item_id === move.item_id),
+  };
+}
+
+function SuggestionPanel({
+  suggestion: { state, heading, text, move, bill },
+  optimization,
+  balanceDate,
+  headingRef,
+  onReview,
+}: {
+  suggestion: Suggestion;
+  optimization: Optimization;
+  balanceDate: string;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  onReview: (view: View) => void;
+}) {
+  const billGone = move && !bill;
+  return (
+    <aside className="recommendation panel" aria-labelledby="suggestion-title">
+      <div className="recommendation-icon">↗</div>
+      <p className="eyebrow">Suggested change</p>
+      <h2 id="suggestion-title" ref={headingRef} tabIndex={-1}>
+        {heading}
+      </h2>
+      <p>{billGone ? BILL_GONE : text}</p>
+      {move && bill && (
+        <>
+          {balanceDate < relativeDate(0) && <p>Based on your {shortDate(balanceDate)} balance.</p>}
+          <Comparisons
+            change="With this change"
+            rows={[
+              [
+                "Lowest balance",
+                money(amount(optimization.before_min_balance)),
+                money(amount(move.after_min_balance)),
+              ],
+              ["Days below $0", optimization.before_negative_days, move.after_negative_days],
+            ]}
+          />
+          <p>{movableReason(bill)}</p>
+          <p>{ONLY_HERE}</p>
+        </>
+      )}
+      {!billGone && ["partial", "noneMovable", "noHelp"].includes(state) && (
+        <>
+          <h3>Things to check</h3>
+          <ul>
+            {thingsToCheck.map((thing) => (
+              <li key={thing}>{thing}</li>
+            ))}
+          </ul>
+          <div className="review-actions">
+            <button className="outline-button" onClick={() => onReview("Bills")}>
+              Review bills
+            </button>
+            <button className="outline-button" onClick={() => onReview("Income")}>
+              Review income
+            </button>
+          </div>
+        </>
+      )}
+    </aside>
+  );
+}
+
 function blankItem() {
   return {
     name: "",
@@ -1100,7 +1228,9 @@ function blankItem() {
     balance: "",
     balanceDate: relativeDate(0),
     recurrence: "MONTHLY" as RecurrenceKind,
-    flexibility: "FLEXIBLE" as "FIXED" | "WINDOW" | "FLEXIBLE",
+    firstDay: "",
+    secondDay: "",
+    flexibility: "FIXED" as Flexibility,
     windowStart: "15",
     windowEnd: "22",
     enabled: true,
@@ -1117,13 +1247,15 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [overrides, setOverrides] = useState<Override[]>([]);
   const [accountId, setAccountId] = useState(() => getSession().accountId);
   const [cushion, setSavedCushion] = useState("0");
-  const [deletedSinceLoad, setDeletedSinceLoad] = useState(false);
   const latestLoad = useRef(0);
   const loadingNewPlan = useRef(false); // Saving the first item already loads the plan.
   const [showAllDays, setShowAllDays] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
   const [itemError, setItemError] = useState("");
+  const [fieldError, setFieldError] = useState<{ field: "days" | "window"; text: string } | null>(
+    null,
+  );
   const [showBalance, setShowBalance] = useState(false);
   const [showCushion, setShowCushion] = useState(false);
   const [showPurchase, setShowPurchase] = useState(false);
@@ -1140,13 +1272,18 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const addButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const focusAfterLoad = useRef<Element>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const suggestionHeading = useRef<HTMLHeadingElement>(null);
+  const [announceSuggestion, setAnnounceSuggestion] = useState(false);
 
   // Edit and Pause are disabled during a load, which takes the keyboard away from them.
   useEffect(() => {
     if (loading) return;
     const button = focusAfterLoad.current;
     focusAfterLoad.current = null;
-    if (button instanceof HTMLElement && document.activeElement === document.body) button.focus();
+    if (!(button instanceof HTMLElement) || document.activeElement !== document.body) return;
+    // "Choose days" goes away once the days are saved.
+    (button.isConnected ? button : (suggestionHeading.current ?? title.current))?.focus();
   }, [loading]);
 
   async function handleRestartDemo() {
@@ -1188,7 +1325,6 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       setItems([...incomes, ...bills]);
       setOptimization(savedOptimization);
       setOverrides(savedOverrides);
-      setDeletedSinceLoad(false);
       return true;
     } catch (loadError) {
       if (load !== latestLoad.current) return false;
@@ -1240,62 +1376,86 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const activeItems = items.filter((item) =>
     activeView === "Income" ? item.kind === "income" : item.kind === "bill",
   );
-  const recommendation = optimization?.moves[0];
-  const recommendedBill = recommendation
-    ? items.find((item) => item.kind === "bill" && item.name === recommendation.bill_name)
-    : undefined;
+  const suggestion =
+    accountId && optimization ? findSuggestion(days, cushion, items, optimization) : null;
+  const unchosenDays = items.filter((item) => item.enabled && needsDays(item.recurrence));
   const planStart = days[0]?.date ?? "";
   // A move that was over before the balance date no longer affects the projection.
-  const appliedOverride = overrides.find(
+  const appliedOverride = overrides.findLast(
     (override) =>
       (override.occurrence_date >= planStart || override.new_date >= planStart) &&
       items.some((item) => item.kind === "bill" && item.item_id === override.item_id),
   );
-  const currentRecommendationApplied =
-    recommendation && recommendedBill
-      ? overrides.some(
-          (override) =>
-            override.item_id === recommendedBill.item_id &&
-            override.occurrence_date === recommendation.original_date &&
-            override.new_date === recommendation.new_date,
-        )
-      : false;
 
-  async function handleApplyRecommendation() {
-    if (!accountId || !recommendation || !recommendedBill) return;
+  /** Applies or undoes a move, then says what the suggestion is now. */
+  async function changeSchedule(button: HTMLElement, change: () => Promise<unknown>, done: string) {
+    if (!accountId) return;
+    setAnnounceSuggestion(false);
     setLoading(true);
     setError("");
+    let changed = false;
     try {
-      await createOverride(
-        accountId,
-        recommendedBill.item_id,
-        recommendation.original_date,
-        recommendation.new_date,
-      );
+      await change();
       await refreshAccount(accountId);
-      setNotice("Hypothetical schedule change applied");
-    } catch (applyError) {
-      setError(
-        applyError instanceof Error ? applyError.message : "Could not apply recommendation.",
-      );
-    } finally {
-      setLoading(false);
+      changed = true;
+    } catch (changeError) {
+      setError(changeError instanceof Error ? changeError.message : "Could not change your plan.");
     }
+    flushSync(() => {
+      if (changed) setNotice(done);
+      setLoading(false);
+    });
+    // Moving to the heading reads it out. Otherwise it is announced from where the person is.
+    const heading = button.isConnected ? null : suggestionHeading.current;
+    if (document.activeElement === document.body)
+      (button.isConnected ? button : (heading ?? title.current))?.focus();
+    setAnnounceSuggestion(changed && (!heading || document.activeElement !== heading));
   }
 
-  async function handleUndoRecommendation() {
+  function handleApplyRecommendation(event: MouseEvent<HTMLButtonElement>) {
+    const move = suggestion?.move;
+    if (!accountId || !move) return;
+    void changeSchedule(
+      event.currentTarget,
+      () => createOverride(accountId, move.item_id, move.original_date, move.new_date),
+      "Hypothetical schedule change applied",
+    );
+  }
+
+  function handleUndoRecommendation(event: MouseEvent<HTMLButtonElement>) {
     if (!accountId || !appliedOverride) return;
-    setLoading(true);
-    setError("");
-    try {
-      await deleteOverride(accountId, appliedOverride.id);
-      await refreshAccount(accountId);
-      setNotice("Hypothetical schedule change undone");
-    } catch (undoError) {
-      setError(undoError instanceof Error ? undoError.message : "Could not undo change.");
-    } finally {
-      setLoading(false);
-    }
+    void changeSchedule(
+      event.currentTarget,
+      () => deleteOverride(accountId, appliedOverride.id),
+      "Hypothetical schedule change undone",
+    );
+  }
+
+  function handleReview(view: View) {
+    flushSync(() => setActiveView(view));
+    title.current?.focus();
+  }
+
+  function openEditForm(item: SavedItem) {
+    const { kind, anchor, day_of_month, second_day_of_month } = item.recurrence;
+    const daysChosen = kind === "SEMI_MONTHLY" && !needsDays(item.recurrence);
+    setEditingItem(item);
+    setItemKind(item.kind);
+    setForm({
+      name: item.name,
+      amount: item.amount,
+      date: anchor,
+      balance: "",
+      balanceDate: relativeDate(0),
+      recurrence: kind,
+      firstDay: daysChosen ? String(day_of_month) : "",
+      secondDay: daysChosen ? String(second_day_of_month) : "",
+      flexibility: item.flexibility ?? "FIXED",
+      windowStart: String(item.window_start ?? 15),
+      windowEnd: String(item.window_end ?? 22),
+      enabled: item.enabled,
+    });
+    setShowForm(true);
   }
 
   async function handleToggleItem(item: SavedItem) {
@@ -1338,7 +1498,6 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     flushSync(() => {
       setDeleting(false);
       closeDelete();
-      setDeletedSinceLoad(true);
       setItems((current) =>
         current.filter((item) => item.kind !== kind || item.item_id !== item_id),
       );
@@ -1418,11 +1577,39 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     if (editingItem) setForm(blankItem()); // Or the next new item would start as a copy.
     setEditingItem(null);
     setItemError("");
+    setFieldError(null);
+  }
+
+  /** Changes part of the item form. An error about those fields no longer applies. */
+  function changeForm(change: Partial<typeof form>) {
+    setForm({ ...form, ...change });
+    setFieldError(null);
   }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setItemError("");
+    const [firstDay, secondDay] = [Number(form.firstDay), Number(form.secondDay)];
+    const badDays = form.recurrence === "SEMI_MONTHLY" ? daysProblem(firstDay, secondDay) : null;
+    const hasWindow = itemKind === "bill" && form.flexibility === "WINDOW";
+    const badWindow = hasWindow ? windowProblem(form.windowStart, form.windowEnd) : null;
+    if (badDays || badWindow) {
+      const element = event.currentTarget as HTMLFormElement;
+      flushSync(() =>
+        setFieldError(
+          badDays ? { field: "days", text: badDays } : { field: "window", text: badWindow! },
+        ),
+      );
+      element.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+      return;
+    }
+    const recurrence = {
+      kind: form.recurrence,
+      anchor: form.date,
+      ...daysToSave(form.recurrence, firstDay, secondDay),
+    };
+    const windowStart = hasWindow ? Number(form.windowStart) : undefined;
+    const windowEnd = hasWindow ? Number(form.windowEnd) : undefined;
     setSavingItem(true);
     let id = accountId;
     try {
@@ -1438,8 +1625,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             editingItem.item_id,
             form.name,
             form.amount,
-            form.date,
-            form.recurrence,
+            recurrence,
             form.enabled,
           );
         else
@@ -1448,25 +1634,22 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             editingItem.item_id,
             form.name,
             form.amount,
-            form.date,
-            form.recurrence,
+            recurrence,
             form.flexibility,
-            Number(form.windowStart),
-            Number(form.windowEnd),
+            windowStart,
+            windowEnd,
             form.enabled,
           );
-      } else if (itemKind === "income")
-        await addIncome(id, form.name, form.amount, form.date, form.recurrence);
+      } else if (itemKind === "income") await addIncome(id, form.name, form.amount, recurrence);
       else
         await addBill(
           id,
           form.name,
           form.amount,
-          form.date,
-          form.recurrence,
+          recurrence,
           form.flexibility,
-          Number(form.windowStart),
-          Number(form.windowEnd),
+          windowStart,
+          windowEnd,
         );
       flushSync(closeItemForm);
       focusAfterLoad.current = document.activeElement;
@@ -1535,7 +1718,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                   ? "Product boundaries"
                   : "Setup"}
             </p>
-            <h1>{activeView}</h1>
+            <h1 ref={title} tabIndex={-1}>
+              {activeView}
+            </h1>
             <p className="subheading">
               {activeView === "Assumptions"
                 ? "A clear reference for how the simulator treats timing, money, and recommendations."
@@ -1546,32 +1731,22 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           </div>
           {activeView !== "Assumptions" && (
             <div className="heading-actions">
-              {recommendation &&
-                recommendedBill &&
-                (currentRecommendationApplied ? (
-                  <button
-                    className="outline-button"
-                    onClick={handleUndoRecommendation}
-                    disabled={loading}
-                  >
-                    Undo change <span>↶</span>
-                  </button>
-                ) : (
-                  <button
-                    className="primary-button"
-                    onClick={handleApplyRecommendation}
-                    disabled={loading}
-                  >
-                    Apply recommendation <span>→</span>
-                  </button>
-                ))}
-              {appliedOverride && !recommendation && (
+              {appliedOverride && (
                 <button
                   className="outline-button"
                   onClick={handleUndoRecommendation}
                   disabled={loading}
                 >
                   Undo change <span>↶</span>
+                </button>
+              )}
+              {suggestion?.bill && (
+                <button
+                  className="primary-button"
+                  onClick={handleApplyRecommendation}
+                  disabled={loading}
+                >
+                  Apply recommendation <span>→</span>
                 </button>
               )}
               <button
@@ -1622,11 +1797,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             make or schedule a real payment.
           </div>
         )}
-        {recommendation && !recommendedBill && !deletedSinceLoad && (
-          <div className="notice error-notice">
-            This advisory move could not be matched to a saved bill, so it cannot be applied.
-          </div>
-        )}
+        <p className="sr-only" role="status">
+          {announceSuggestion && suggestion?.heading}
+        </p>
         {activeView === "Settings" ? (
           <SettingsPanel
             onExport={handleExport}
@@ -1646,6 +1819,22 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           <>
             {activeView === "Projection" && (
               <>
+                {unchosenDays.map((item) => (
+                  <div className="notice days-notice" key={`${item.kind}-${item.item_id}`}>
+                    <span>
+                      Check the days for {item.name}. You have not chosen them yet, so we are using
+                      the 1st and 15th.
+                    </span>
+                    <button
+                      className="retry-button"
+                      onClick={() => openEditForm(item)}
+                      disabled={loading}
+                      aria-label={`Choose days for ${item.name}`}
+                    >
+                      Choose days
+                    </button>
+                  </div>
+                ))}
                 <div className="summary-grid">
                   <article className="balance-card">
                     <div className="card-label">
@@ -1747,10 +1936,12 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       <div>
                         <strong>{item.name}</strong>
                         <span>
-                          {item.recurrence.kind.toLowerCase().replace("_", " ")} ·{" "}
-                          {shortDate(item.recurrence.anchor)}
-                          {item.kind === "bill" ? ` · ${item.flexibility?.toLowerCase()}` : ""}
+                          {repeats(item.recurrence)} · {shortDate(item.recurrence.anchor)}
+                          {item.kind === "bill" ? ` · ${movability(item)}` : ""}
                         </span>
+                        {needsDays(item.recurrence) && (
+                          <span>Days not chosen. Using the 1st and 15th.</span>
+                        )}
                         <span
                           className="item-status"
                           aria-label={`${item.name} is ${item.enabled ? "active" : "paused"}`}
@@ -1761,23 +1952,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       <strong>{money(amount(item.amount))}</strong>
                       <button
                         className="toggle-button"
-                        onClick={() => {
-                          setEditingItem(item);
-                          setItemKind(item.kind);
-                          setForm({
-                            name: item.name,
-                            amount: item.amount,
-                            date: item.recurrence.anchor,
-                            balance: "",
-                            balanceDate: relativeDate(0),
-                            recurrence: item.recurrence.kind,
-                            flexibility: item.flexibility ?? "FLEXIBLE",
-                            windowStart: String(item.window_start ?? 15),
-                            windowEnd: String(item.window_end ?? 22),
-                            enabled: item.enabled,
-                          });
-                          setShowForm(true);
-                        }}
+                        onClick={() => openEditForm(item)}
                         disabled={loading}
                         aria-label={`Edit ${item.name}`}
                       >
@@ -1882,56 +2057,26 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       </div>
                     </div>
                   </section>
-                  <aside className="recommendation panel">
-                    <div className="recommendation-icon">↗</div>
-                    <p className="eyebrow">Advisory recommendation</p>
-                    <h2>
-                      {accountId && optimization
-                        ? optimization.moves.length
-                          ? "Consider this scheduling move"
-                          : "No schedule change needed"
-                        : negativeDays.length
-                          ? "Review your first negative day"
-                          : "Your projection is clear"}
-                    </h2>
-                    <p>
-                      {accountId && optimization
-                        ? optimization.recommendation
-                        : negativeDays.length
-                          ? `Open ${shortDate(negativeDays[0].date)} to see which event pushes the balance below zero.`
-                          : "This is sample projection data. Add your recurring income and bills to load a real advisory recommendation."}
-                    </p>
-                    {optimization?.moves.length ? (
-                      <div className="recommendation-metrics">
-                        <span>
-                          <strong>Move:</strong> {optimization.moves[0].bill_name},{" "}
-                          {shortDate(optimization.moves[0].original_date)} →{" "}
-                          {shortDate(optimization.moves[0].new_date)}
-                        </span>
-                        <span>
-                          <strong>Minimum balance:</strong>{" "}
-                          {optimizationMetric(optimization.before_min_balance)} →{" "}
-                          {optimizationMetric(optimization.after_min_balance)}
-                        </span>
-                        <span>
-                          <strong>Negative days:</strong> {optimization.before_negative_days} →{" "}
-                          {optimization.after_negative_days}
-                        </span>
-                        <span>
-                          This is a hypothetical, advisory change. It does not execute a payment.
-                        </span>
-                      </div>
-                    ) : null}
-                    <p className="fine-print">
-                      {loading
-                        ? "Updating projection and advisory…"
-                        : accountId
-                          ? appliedOverride
-                            ? "Advisory only. No real payment has been changed."
-                            : "Advisory only. No changes have been applied."
-                          : "Sample projection fallback"}
-                    </p>
-                  </aside>
+                  {suggestion && optimization ? (
+                    <SuggestionPanel
+                      suggestion={suggestion}
+                      optimization={optimization}
+                      balanceDate={planStart}
+                      headingRef={suggestionHeading}
+                      onReview={handleReview}
+                    />
+                  ) : (
+                    <aside className="recommendation panel">
+                      <div className="recommendation-icon">↗</div>
+                      <p className="eyebrow">Suggested change</p>
+                      <h2>Review your first negative day</h2>
+                      <p>
+                        {negativeDays.length > 0 &&
+                          `Open ${shortDate(negativeDays[0].date)} to see which event pushes the balance below zero.`}
+                      </p>
+                      <p className="fine-print">Sample projection fallback</p>
+                    </aside>
+                  )}
                 </div>
                 <section className="activity panel">
                   <div className="panel-heading">
@@ -2138,14 +2283,20 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               <button
                 type="button"
                 className={itemKind === "bill" ? "selected" : ""}
-                onClick={() => setItemKind("bill")}
+                onClick={() => {
+                  setItemKind("bill");
+                  setFieldError(null);
+                }}
               >
                 Bill
               </button>
               <button
                 type="button"
                 className={itemKind === "income" ? "selected" : ""}
-                onClick={() => setItemKind("income")}
+                onClick={() => {
+                  setItemKind("income");
+                  setFieldError(null);
+                }}
               >
                 Income
               </button>
@@ -2176,7 +2327,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               <select
                 value={form.recurrence}
                 onChange={(event) =>
-                  setForm({ ...form, recurrence: event.target.value as RecurrenceKind })
+                  changeForm({ recurrence: event.target.value as RecurrenceKind })
                 }
               >
                 <option value="ONCE">One time</option>
@@ -2186,8 +2337,46 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                 <option value="MONTHLY">Monthly</option>
               </select>
             </label>
+            {form.recurrence === "SEMI_MONTHLY" && (
+              <>
+                <div className="window-fields day-fields">
+                  {(["firstDay", "secondDay"] as const).map((field) => (
+                    <label key={field}>
+                      {field === "firstDay" ? "First day" : "Second day"}
+                      <select
+                        value={form[field]}
+                        onChange={(event) => changeForm({ [field]: event.target.value })}
+                        aria-describedby={
+                          fieldError?.field === "days" ? "days-hint days-error" : "days-hint"
+                        }
+                        aria-invalid={
+                          // With one day missing, only that list is wrong.
+                          fieldError?.field === "days" &&
+                          (!form[field] || Boolean(form.firstDay && form.secondDay))
+                        }
+                      >
+                        <option value="">Choose a day</option>
+                        {dayChoices.map(({ day, label }) => (
+                          <option key={day} value={day}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                {fieldError?.field === "days" && (
+                  <p className="form-error" id="days-error" role="alert">
+                    {fieldError.text}
+                  </p>
+                )}
+                <p className="form-note" id="days-hint">
+                  In a shorter month, we use the last day.
+                </p>
+              </>
+            )}
             <label>
-              First date
+              {form.recurrence === "SEMI_MONTHLY" ? "Start counting from" : "First date"}
               <input
                 required
                 type="date"
@@ -2197,52 +2386,51 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </label>
             {itemKind === "bill" && (
               <>
-                <label>
-                  Flexibility
-                  <select
-                    value={form.flexibility}
-                    onChange={(event) =>
-                      setForm({
-                        ...form,
-                        flexibility: event.target.value as "FIXED" | "WINDOW" | "FLEXIBLE",
-                      })
-                    }
-                  >
-                    <option value="FIXED">Fixed date</option>
-                    <option value="WINDOW">Within a window</option>
-                    <option value="FLEXIBLE">Flexible this month</option>
-                  </select>
-                </label>
+                <fieldset aria-describedby="movable-hint">
+                  <legend>{MOVABILITY_QUESTION}</legend>
+                  {movabilityChoices.map(({ value, label }) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name="flexibility"
+                        checked={form.flexibility === value}
+                        onChange={() => changeForm({ flexibility: value })}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
                 {form.flexibility === "WINDOW" && (
-                  <div className="window-fields">
-                    <label>
-                      Window starts
-                      <input
-                        type="number"
-                        min="1"
-                        max="31"
-                        value={form.windowStart}
-                        onChange={(event) => setForm({ ...form, windowStart: event.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Window ends
-                      <input
-                        type="number"
-                        min="1"
-                        max="31"
-                        value={form.windowEnd}
-                        onChange={(event) => setForm({ ...form, windowEnd: event.target.value })}
-                      />
-                    </label>
-                  </div>
+                  <>
+                    <div className="window-fields">
+                      {(["windowStart", "windowEnd"] as const).map((field) => (
+                        <label key={field}>
+                          {field === "windowStart" ? "Earliest day" : "Latest day"}
+                          <input
+                            type="number"
+                            step="any" // Our own message explains what is wrong.
+                            value={form[field]}
+                            onChange={(event) => changeForm({ [field]: event.target.value })}
+                            aria-describedby={
+                              fieldError?.field === "window" ? "window-error" : undefined
+                            }
+                            aria-invalid={fieldError?.field === "window"}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    {fieldError?.field === "window" && (
+                      <p className="form-error" id="window-error" role="alert">
+                        {fieldError.text}
+                      </p>
+                    )}
+                  </>
                 )}
+                <p className="form-note" id="movable-hint">
+                  {MOVABILITY_HINT}
+                </p>
               </>
             )}
-            <p className="form-note">
-              Dates and flexibility are saved with this recurring item and used by the projection
-              engine.
-            </p>
             {itemError && (
               <p className="form-error" role="alert">
                 {itemError}

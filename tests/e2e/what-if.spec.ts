@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { item, mockPlan } from "./mockPlan";
 import { base, pay, phone, plan, rent, TODAY } from "./plans";
 
 const NOTE = "Use the full price, with tax and delivery. This counts all of it on one day.";
@@ -9,50 +10,10 @@ const old = plan("2026-12-10", 1000, [
   ["2026-12-14", 900],
 ]);
 
-/** Shows a plan with exact dates and amounts. The answers are made up here, so it needs no account. */
+const rentBill = item("bill", 1, "Rent");
+
 async function openPlan(page: Page, days: typeof base, cushion: string, bills = true) {
-  const answers: Record<string, unknown> = {
-    "": { id: 1, starting_balance: "0", as_of: days[0].date, cushion },
-    "/projection": days.map((day) => ({ ...day, opening_balance: "0", events: [] })),
-    "/incomes": [],
-    "/bills": bills
-      ? [
-          {
-            item_id: 1,
-            kind: "bill",
-            name: "Rent",
-            amount: "700",
-            variance_pct: "0",
-            enabled: true,
-            recurrence: { kind: "ONCE", anchor: "2026-12-28" },
-          },
-        ]
-      : [],
-    "/overrides": [],
-    "/optimization": {
-      moves: [],
-      before_min_balance: "0",
-      after_min_balance: "0",
-      before_negative_days: 0,
-      after_negative_days: 0,
-      recommendation: "",
-    },
-  };
-  await page.unrouteAll();
-  await page.route("**/api/v1/accounts/1**", (route) =>
-    route.fulfill({
-      json: answers[new URL(route.request().url()).pathname.replace("/api/v1/accounts/1", "")],
-      headers: { "Access-Control-Allow-Origin": "*" },
-    }),
-  );
-  await page.clock.setFixedTime(new Date(2026, 11, 16, 12));
-  await page.goto("/");
-  await page.evaluate(() => {
-    localStorage.setItem("cashflow-access-token", "made-up");
-    localStorage.setItem("cashflow-account-id", "1");
-  });
-  await page.reload();
-  await expect(card(page)).toBeVisible();
+  await mockPlan(page, days, { cushion, bills: bills ? [rentBill] : [] });
 }
 
 const card = (page: Page) => page.getByRole("region", { name: "Safe to spend today" });
