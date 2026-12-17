@@ -248,6 +248,28 @@ def test_the_fast_optimizer_finds_the_same_moves():
     assert moved > 5
 
 
+def test_two_payments_on_one_date_are_moved_together():
+    """In February the 30th and 31st are both the 28th, and one move covers both payments."""
+    random.seed(5)
+    as_of, moved = date(2027, 2, 1), 0
+    twice = Bill("Loan", Decimal(100), RecurrenceRule(RecurrenceType.SEMI_MONTHLY, as_of, 30, 31), Flexibility.FLEXIBLE, item_id=1)
+    for _ in range(100):
+        days = [as_of + timedelta(days=random.randrange(28)) for _ in range(4)]
+        other = Bill("Car", Decimal(random.randrange(5, 30) * 10), RecurrenceRule(RecurrenceType.ONCE, days[0]), Flexibility.FLEXIBLE, item_id=2)
+        incomes = [IncomeSource("Pay", Decimal(random.randrange(5, 30) * 10), RecurrenceRule(RecurrenceType.ONCE, day)) for day in days[1:3]]
+        overrides = (BillOccurrenceOverride("Loan", date(2027, 2, 28), days[3], 1),)
+        account = Account(Decimal(100), as_of)
+        result = optimize_schedule(account, incomes, [twice, other], 28, overrides)
+        if result.before_negative_days:
+            move, score = _best_move(account, incomes, [twice, other], 28, overrides)
+            found = result.moves[0] if result.moves else None
+            assert (found and (found.bill_name, found.original_date, found.new_date)) == (move and (move.bill_name, move.occurrence_date, move.new_date))
+            if found:
+                assert (found.after_min_balance, -found.after_negative_days) == score
+                moved += 1
+    assert moved > 5
+
+
 def test_an_old_weekly_anchor_keeps_its_rhythm():
     anchor = date(2024, 1, 3)
     for kind, step in ((RecurrenceType.WEEKLY, 7), (RecurrenceType.BIWEEKLY, 14)):
