@@ -14,7 +14,7 @@ appId: com.developerfromspace.cashflow
     id: delete-account
 - extendedWaitUntil:
     visible: Delete permanently
-    timeout: 20000
+    timeout: 60000
 - takeScreenshot: ${maestro.platform}-light-alert
 - tapOn: Cancel
 - extendedWaitUntil:

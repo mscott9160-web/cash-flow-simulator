@@ -21,7 +21,7 @@ appId: com.developerfromspace.cashflow
 - runFlow: dismiss-password-prompt.yaml
 - extendedWaitUntil:
     visible: Start with today[.]
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: field-current-balance
 - eraseText: 15

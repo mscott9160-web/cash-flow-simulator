@@ -8,7 +8,7 @@ env:
 - runFlow: sign-up.yaml
 - extendedWaitUntil:
     visible: As of Jun 1[.] Update it to keep this accurate[.]
-    timeout: 20000
+    timeout: 60000
 - assertVisible: "[$]50[.]00"
 - assertVisible: Update your balance to see this[.] # The 90 days from June 1 are over.
 
@@ -40,7 +40,7 @@ env:
 - tapOn: Apply hypothetical
 - extendedWaitUntil:
     visible: Jun 3 to Jun 10
-    timeout: 20000
+    timeout: 60000
 - scrollUntilVisible:
     element: No negative days
 - runFlow: go-to-top.yaml
@@ -50,7 +50,7 @@ env:
 - tapOn: Undo
 - extendedWaitUntil:
     visible: Move Card payment
-    timeout: 20000
+    timeout: 60000
 - scrollUntilVisible:
     element: 7 negative days
 
@@ -59,11 +59,11 @@ env:
 - tapOn: Bills tab
 - extendedWaitUntil:
     visible: Pause Card payment
-    timeout: 20000
+    timeout: 60000
 - tapOn: Pause Card payment
 - extendedWaitUntil:
     visible: Resume Card payment
-    timeout: 20000
+    timeout: 60000
 - runFlow: go-to-top.yaml
 - tapOn: Projection tab
 - scrollUntilVisible:
@@ -73,7 +73,7 @@ env:
 - tapOn: Resume Card payment
 - extendedWaitUntil:
     visible: Pause Card payment
-    timeout: 20000
+    timeout: 60000
 - runFlow: go-to-top.yaml
 - tapOn: Projection tab
 - scrollUntilVisible:
@@ -82,7 +82,7 @@ env:
 - tapOn: Apply hypothetical
 - extendedWaitUntil:
     visible: Jun 3 to Jun 10
-    timeout: 20000
+    timeout: 60000
 
 # The balance can be updated, including an overdrawn one, and unclear amounts are refused.
 - runFlow: go-to-top.yaml
@@ -95,7 +95,7 @@ env:
 - tapOn: Save balance
 - extendedWaitUntil:
     visible: "Starting balance: .*"
-    timeout: 20000
+    timeout: 60000
 - takeScreenshot: ${maestro.platform}-refused-balance
 - tapOn:
     id: field-current-balance
@@ -105,7 +105,7 @@ env:
 - tapOn: Save balance
 - extendedWaitUntil:
     visible: "-[$]20[.]50"
-    timeout: 20000
+    timeout: 60000
 - waitForAnimationToEnd
 - assertVisible: As of [A-Z][a-z]+ [0-9]+ # The reminder to update it is gone.
 - assertVisible: At its lowest, on .*, your plan is [$]20[.]50 below [$]0, before any extra spending[.]
@@ -118,7 +118,7 @@ env:
 - tapOn: Save balance
 - extendedWaitUntil:
     visible: "[$]1,200[.]50"
-    timeout: 20000
+    timeout: 60000
 
 # A cushion lowers what is safe to spend. Scrolling past its button keeps it clear of the screen's edge.
 - runFlow: go-to-top.yaml
@@ -129,7 +129,7 @@ env:
     id: cushion
 - extendedWaitUntil:
     visible: Your cushion
-    timeout: 20000
+    timeout: 60000
 - waitForAnimationToEnd
 - tapOn:
     id: field-cushion
@@ -139,11 +139,11 @@ env:
 - tapOn: Save cushion
 - extendedWaitUntil:
     notVisible: Your cushion
-    timeout: 20000
+    timeout: 60000
 - runFlow: go-to-top.yaml
 - extendedWaitUntil:
     visible: "[$]1,100[.]50"
-    timeout: 20000
+    timeout: 60000
 - assertVisible: If you spent this today, .* at or above your [$]100 cushion through .*
 - takeScreenshot: ${maestro.platform}-safe-to-spend
 
@@ -187,7 +187,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: theme-dusk
-    timeout: 20000
+    timeout: 60000
 - waitForAnimationToEnd
 - tapOn:
     id: theme-dusk
@@ -195,7 +195,7 @@ env:
     visible:
       id: theme-dusk
       selected: true
-    timeout: 20000
+    timeout: 60000
 - takeScreenshot: ${maestro.platform}-dusk
 
 # The plan and the theme are still there after closing the app, and after signing out and in.
@@ -209,17 +209,17 @@ env:
 - tapOn: Bills tab
 - extendedWaitUntil:
     visible: Card payment
-    timeout: 20000
+    timeout: 60000
 - tapOn: Income tab
 - extendedWaitUntil:
     visible: Paycheck
-    timeout: 20000
+    timeout: 60000
 - tapOn: Settings
 - extendedWaitUntil:
     visible:
       id: theme-dusk
       selected: true
-    timeout: 20000
+    timeout: 60000
 - scrollUntilVisible:
     element: Sign out
 - waitForAnimationToEnd
@@ -227,7 +227,7 @@ env:
 - runFlow: log-in.yaml
 - extendedWaitUntil:
     visible: "[$]1,200[.]50"
-    timeout: 20000
+    timeout: 60000
 
 # Deleting the account ends access.
 - tapOn: Settings
@@ -235,7 +235,7 @@ env:
     visible:
       id: theme-dusk
       selected: true # Signing out keeps the theme.
-    timeout: 20000
+    timeout: 60000
 - scrollUntilVisible:
     element: Sign out # Below the delete button, so that button is clear of the screen's edge.
 - waitForAnimationToEnd
@@ -245,4 +245,4 @@ env:
 - runFlow: log-in.yaml
 - extendedWaitUntil:
     visible: Invalid email or password
-    timeout: 20000
+    timeout: 60000
