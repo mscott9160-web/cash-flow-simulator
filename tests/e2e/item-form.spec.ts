@@ -277,6 +277,8 @@ test("amounts can be typed with a dollar sign and commas, and unclear ones are n
     }
     expect(sent).toEqual([]);
     await box.fill(typed);
+    const answer = dialog.getByLabel("Yes, or nothing was due");
+    if (await answer.isVisible()) await answer.check();
     await dialog.getByRole("button", { name: button }).click();
     await expect(dialog).toHaveCount(0);
     expect(JSON.stringify(sent.pop()!.body)).toContain(

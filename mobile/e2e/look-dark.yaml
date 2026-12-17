@@ -6,9 +6,6 @@ env:
   PASSWORD: correct-horse-battery-staple
 ---
 - runFlow: sign-up.yaml
-- extendedWaitUntil:
-    visible: As of Jun 1[.] Update it to keep this accurate[.]
-    timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${maestro.platform}-device-dark
 - tapOn:

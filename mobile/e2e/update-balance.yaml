@@ -1,0 +1,49 @@
+# Saves a balance. DATE is optional, and GONE is yes or no.
+appId: com.developerfromspace.cashflow
+---
+- runFlow: go-to-top.yaml
+- scrollUntilVisible:
+    element:
+      id: update-balance
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: update-balance
+- extendedWaitUntil:
+    visible:
+      id: field-current-balance
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: field-current-balance
+- inputText: ${BALANCE}
+- pressKey: Enter
+- runFlow:
+    when:
+      true: ${typeof DATE !== 'undefined' && DATE !== ''}
+    commands:
+      - tapOn:
+          id: field-balance-as-of
+      - eraseText: 15
+      - inputText: ${DATE}
+      - pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: gone-through-${GONE}
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: gone-through-${GONE}
+- scrollUntilVisible:
+    element: Save balance
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn: Save balance
+- extendedWaitUntil:
+    notVisible:
+      id: field-current-balance
+    timeout: 60000
+- runFlow: go-to-top.yaml

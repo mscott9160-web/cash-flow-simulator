@@ -243,8 +243,8 @@ Approved by the owner on 2026-12-16. See [DECISIONS.md](DECISIONS.md#approved-pr
 | 4 | Themes | Done (PR #43) |
 | 5 | What if I buy this? | Done (PR #44) |
 | 6 | Four accuracy fixes | Done (PR #45) |
-| 7 | Guided setup | In review |
-| 8 | Clearer first screen | In review |
+| 7 | Guided setup | Done (PR #49, PR #51) |
+| 8 | Clearer first screen | Done (PR #49) |
 
 ## Explicitly Deferred Product Work
 

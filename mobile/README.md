@@ -6,7 +6,8 @@ Expo React Native client for the Cashflow Simulator API.
 
 - Login and registration
 - Secure token storage with `expo-secure-store`
-- Starting account setup
+- Guided setup in four short steps: balance, pay, bills, and everyday spending. Each step is saved at once, and skipped ones can be finished later
+- One sentence that says whether the balance could go below $0
 - Daily projection dashboard
 - Negative-day summary
 - Safe to spend today, with a cushion you choose

@@ -958,6 +958,47 @@ dialog.modal-backdrop::backdrop {
   margin: 0;
   accent-color: var(--accent);
 }
+/* Setup is the item form, on the page instead of over it. */
+.setup-form {
+  width: min(480px, 100%);
+  margin-top: 30px;
+  max-height: none;
+  box-shadow: none;
+}
+.undo-note:focus,
+.setup-form h2:focus {
+  outline: none;
+}
+.setup-form .eyebrow {
+  display: block;
+}
+.setup-form .form-note {
+  font-size: 13px;
+}
+.setup-added ul {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font: 14px/1.6 var(--sans);
+  overflow-wrap: anywhere;
+}
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.setup-actions button {
+  margin-top: 0;
+}
+.setup-card {
+  margin: 30px 0 -17px;
+}
+.setup-card ul {
+  margin: 10px 0 16px;
+  padding-left: 18px;
+  color: var(--muted);
+  font: 13px/1.6 var(--sans);
+}
 .window-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1127,33 +1168,14 @@ dialog.modal-backdrop::backdrop {
 }
 .auth-story h1 {
   max-width: 470px;
-  font-size: clamp(48px, 6vw, 78px);
-  line-height: 0.98;
+  font-size: clamp(34px, 3.6vw, 46px);
+  line-height: 1.12;
 }
 .auth-story > p:not(.eyebrow) {
-  max-width: 400px;
+  max-width: 470px;
   margin-top: 24px;
   color: var(--muted);
   font: 16px/1.65 var(--sans);
-}
-.auth-stats {
-  display: flex;
-  gap: 35px;
-  margin-top: 42px;
-  color: var(--accent);
-  font: 11px var(--sans);
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
-}
-.auth-stats strong {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--accent);
-  font:
-    400 30px Georgia,
-    serif;
-  text-transform: none;
-  letter-spacing: 0;
 }
 .auth-panel {
   align-self: center;
@@ -1286,14 +1308,8 @@ dialog.modal-backdrop::backdrop {
     border-bottom: 1px solid var(--line);
   }
   .auth-story {
-    padding-top: 70px;
+    padding-top: 34px;
     padding-bottom: 0;
-  }
-  .auth-story h1 {
-    font-size: 52px;
-  }
-  .auth-stats {
-    margin-top: 28px;
   }
   .auth-panel {
     margin: 34px auto 50px;
@@ -1305,13 +1321,10 @@ dialog.modal-backdrop::backdrop {
     padding: 27px 22px;
   }
   .auth-story h1 {
-    font-size: 45px;
+    font-size: 30px;
   }
   .auth-story > p:not(.eyebrow) {
     font-size: 14px;
-  }
-  .auth-stats {
-    gap: 20px;
   }
 }
 
@@ -1422,6 +1435,10 @@ a:focus-visible {
   .primary-button,
   .auth-submit {
     border: 1px solid ButtonText;
+  }
+  .nav-item.active::after {
+    background: CanvasText;
+    forced-color-adjust: none;
   }
   .segmented button.selected {
     background: Highlight;

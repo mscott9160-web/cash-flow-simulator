@@ -1,46 +1,35 @@
 import { expect, test } from "@playwright/test";
+import { PASSWORD as password, signUp, startPlan } from "./start";
 
 test("registers, saves a scenario, and exposes saved item controls", async ({ page }) => {
   const email = `e2e-${Date.now()}-${crypto.randomUUID()}@example.com`;
-  const password = "correct-horse-battery-staple";
 
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.clock.setFixedTime(new Date(2026, 7, 24, 12)); // The plan below starts that day.
-  await page.goto("/");
-  await page.getByRole("tab", { name: "Create account" }).click();
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: /Create my workspace/ }).click();
-
-  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await signUp(page, email);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Keep your account in your hands", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByRole("tab", { name: "Sign in" }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
   await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await startPlan(page, "50");
   await page.getByRole("button", { name: /Add item/ }).click();
 
   const itemForm = page.locator("form.item-form");
-  await expect(itemForm.getByRole("heading", { name: "Start your account" })).toBeVisible();
-  await itemForm.getByLabel("Starting balance").fill("50");
-  await itemForm.getByLabel("Balance date").fill("2026-08-24");
   await itemForm.getByLabel("Name").fill("Card payment");
   await itemForm.getByLabel("Amount").fill("100");
   await itemForm.getByLabel("First date").fill("2026-08-24");
   await itemForm.getByRole("radio", { name: /between two days/ }).check();
   await itemForm.getByLabel("Earliest day").fill("24");
   await itemForm.getByLabel("Latest day").fill("28");
-  // A refused first item says why, also after the new plan has loaded.
+  // A refused item says why.
   await itemForm.getByLabel("Amount").fill("99999999999999");
-  const loaded = page.waitForResponse((response) => response.url().endsWith("/overrides"));
   await itemForm.getByRole("button", { name: "Save and project" }).click();
-  await loaded;
-  await page.waitForTimeout(500);
   await expect(itemForm.getByRole("alert")).toHaveText(/^Amount:/);
   await page.keyboard.press("Escape");
   await expect(itemForm).toHaveCount(0);
@@ -105,20 +94,11 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: /Export data/ }).click();
   await page.getByRole("button", { name: "Sign out" }).first().click();
-  await page.getByRole("tab", { name: "Create account" }).click();
-  await page.getByLabel("Email address").fill(`second-${email}`);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: /Create my workspace/ }).click();
+  await signUp(page, `second-${email}`);
   await page.getByRole("button", { name: "Bills", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bills", exact: true })).toBeVisible();
   await expect(page.getByText("Card payment")).toHaveCount(0);
-  await page.getByRole("button", { name: /Add item/ }).click();
-  await expect(page.locator("form.item-form").getByLabel("Name")).toHaveValue("");
-  await page
-    .locator("form.item-form")
-    .getByRole("button", { name: /Cancel|Close/ })
-    .first()
-    .click();
+  await expect(page.getByLabel("Balance")).toHaveValue("");
   await page.waitForTimeout(2000);
   expect(downloads).toBe(0);
   await page.unroute("**/export");

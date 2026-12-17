@@ -1,37 +1,9 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ComponentRef,
-  type Ref,
-} from "react";
-import ReactNative from "react-native";
-// React Native 0.86.3's strict export map omits these runtime barrel exports.
-const {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Alert,
-  AppState,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} = ReactNative as unknown as typeof import("react-native");
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type Ref } from "react";
 
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { answerText, missingParts } from "./answer";
 import {
-  addItem,
-  createAccount,
   updateAccount,
   createOverride,
   deleteAccount,
@@ -49,6 +21,8 @@ import {
   getOptimization,
   getOverrides,
   getProjection,
+  hideSetup,
+  isSetupHidden,
   restoreSession,
   setCushion,
   setItemEnabled,
@@ -63,8 +37,12 @@ import {
   type ProjectedDay,
   type RecurrenceKind,
   type SavedItem,
+  ServerError,
 } from "./api";
 import { safeToSpend } from "./safeToSpend";
+import { saveBalance, undoNote } from "./planChanges";
+import { couldNotSave, useSaveItem } from "./saveItem";
+import { Setup } from "./Setup";
 import {
   BILL_GONE,
   firstDayBelowZero,
@@ -80,9 +58,39 @@ import {
   thingsToCheck,
   windowProblem,
 } from "./suggestion";
-import { dayChoices, daysProblem, daysToSave, needsDays, repeats } from "./twiceAMonth";
+import { daysProblem, daysToSave, needsDays, repeats } from "./twiceAMonth";
 import { purchaseProblem, whatIf } from "./whatIf";
 import { themed, themeChoices, ThemeProvider, useTheme } from "./useTheme";
+import {
+  AccessibilityInfo,
+  Action,
+  Alert,
+  AppState,
+  Field,
+  Header,
+  Keyboard,
+  KeyboardAvoidingView,
+  Loading,
+  Modal,
+  Platform,
+  Pressable,
+  RadioRow,
+  RepeatChoices,
+  Screen,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TwoDays,
+  View,
+  dateLabel,
+  isAmount,
+  money,
+  plainAmount,
+  shortMoney,
+  today,
+  useStyles,
+} from "./ui";
 
 const useRecommendationStyles = themed((color) =>
   StyleSheet.create({
@@ -145,13 +153,6 @@ const useItemStyles = themed((color) =>
     deleteText: { color: color.danger, fontSize: 12, fontWeight: "800" },
   }),
 );
-/** The phone's own date. In the evening, UTC is already tomorrow. */
-const today = () => {
-  const now = new Date();
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-    .map((part) => String(part).padStart(2, "0"))
-    .join("-");
-};
 /** Today's date, kept right when the app is opened again on a later day. */
 function useToday() {
   const [, setDate] = useState(today); // Draws the page again when the day changes.
@@ -161,13 +162,6 @@ function useToday() {
   }, []);
   return today();
 }
-/** Accepts an amount as people type it, such as $1,200.50. Anything unclear, such as 1200,50, stays as it is. */
-const plainAmount = (value: string) => {
-  const typed = value.replace(/[$\s]/g, "").replace(/[−–]/g, "-");
-  return /^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(typed) ? typed.replaceAll(",", "") : typed;
-};
-/** Whether an amount is clear enough to send. */
-const isAmount = (value: string) => /^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(plainAmount(value));
 function balanceProblem(balance: string, date: string) {
   return isAmount(balance) ? balanceDateProblem(date) : "Enter a balance, such as 1200.50.";
 }
@@ -175,12 +169,8 @@ function balanceDateProblem(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Enter the date as YYYY-MM-DD.";
   return value > today() ? "The balance date cannot be in the future." : "";
 }
-const money = (value: string) =>
-  `${Number(value) < 0 ? "-" : ""}$${Math.abs(Number(value)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-/** Leaves out the cents of a whole amount, for use in a sentence. */
-const shortMoney = (value: string | number) => money(String(value)).replace(/\D00$/, "");
-const dateLabel = (value: string) =>
-  new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+const BALANCE_NOT_SHOWN = "Your balance was saved, but the new projection could not be loaded.";
 
 type Session = { token: string; accountId: number | null };
 
@@ -201,6 +191,7 @@ function CashflowApp() {
   const [incomes, setIncomes] = useState<SavedItem[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [cushion, setSavedCushion] = useState<string | null>(null); // null until the plan loads
+  const [finishing, setFinishing] = useState(false); // Adding the parts that setup skipped.
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -220,41 +211,48 @@ function CashflowApp() {
   }, [session?.token, session?.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A slow refresh must not replace the result of a later one.
   const latestRefresh = useRef(0);
-  async function refresh(token = session?.token, accountId = session?.accountId) {
+  async function refresh(
+    token = session?.token,
+    accountId = session?.accountId,
+    failure?: string, // What to say instead of the server's message.
+  ) {
     if (!token || !accountId || token !== activeToken.current) return;
     const turn = ++latestRefresh.current;
     const isCurrent = async () => (await isActiveSession(token)) && turn === latestRefresh.current;
     setLoading(true);
     setError("");
     try {
-      const [
-        nextProjection,
-        nextOptimization,
-        nextOverrides,
-        nextIncomes,
-        nextBills,
-        { cushion: nextCushion },
-      ] = await Promise.all([
-        getProjection(token, accountId),
-        getOptimization(token, accountId),
-        getOverrides(token, accountId),
-        getIncomes(token, accountId),
-        getBills(token, accountId),
-        getAccount(token, accountId),
-      ]);
+      const [nextProjection, nextOptimization, nextOverrides, nextIncomes, nextBills, nextAccount] =
+        await Promise.all([
+          getProjection(token, accountId),
+          getOptimization(token, accountId),
+          getOverrides(token, accountId),
+          getIncomes(token, accountId),
+          getBills(token, accountId),
+          getAccount(token, accountId),
+        ]);
       if (!(await isCurrent())) return;
       setProjection(nextProjection);
       setOptimization(nextOptimization);
       setOverrides(nextOverrides);
       setIncomes(nextIncomes);
       setBills(nextBills);
-      setSavedCushion(nextCushion);
+      setSavedCushion(nextAccount.cushion);
     } catch (caught) {
       if (!(await isCurrent())) return;
-      setError(caught instanceof Error ? caught.message : "Could not load your plan");
+      setError(failure ?? (caught instanceof Error ? caught.message : "Could not load your plan"));
+      if (failure) AccessibilityInfo.announceForAccessibility(failure);
     } finally {
       if (turn === latestRefresh.current) setLoading(false);
     }
+  }
+  function balanceSaved(isRead: boolean) {
+    if (isRead) return void refresh(undefined, undefined, BALANCE_NOT_SHOWN);
+    if (!session || session.token !== activeToken.current) return;
+    latestRefresh.current += 1; // A refresh from before the change must not hide this.
+    setLoading(false);
+    setError(BALANCE_NOT_SHOWN);
+    AccessibilityInfo.announceForAccessibility(BALANCE_NOT_SHOWN);
   }
   function logout() {
     signOut();
@@ -262,6 +260,8 @@ function CashflowApp() {
     latestRefresh.current += 1; // Ignores a refresh that is still running.
     setLoading(false);
     setSession(null);
+    setError("");
+    setFinishing(false);
     setProjection([]);
     setOptimization(null);
     setOverrides([]);
@@ -271,18 +271,29 @@ function CashflowApp() {
   }
   if (loading && !session) return <Loading />;
   if (!session) return <AuthScreen onAuthenticated={() => restoreSession().then(setSession)} />;
-  if (!session.accountId)
+  if (!session.accountId || finishing)
     return (
-      <AccountSetup
+      <Setup
         token={session.token}
-        onCreated={(id) =>
-          setSession((current) =>
-            current?.token === session.token ? { ...current, accountId: id } : current,
-          )
-        }
+        accountId={session.accountId}
+        incomes={incomes}
+        bills={bills}
+        onDone={(id) => {
+          setFinishing(false);
+          if (session.accountId) {
+            setSavedCushion(null); // The plan that was loaded is out of date.
+            refresh();
+          } else
+            setSession((current) =>
+              current?.token === session.token ? { ...current, accountId: id } : current,
+            );
+        }}
         onLogout={logout}
+        onDelete={() => confirmDeleteAccount(session.token, logout)}
       />
     );
+  // Until the plan loads, there are no numbers to show.
+  if (cushion === null && !error) return <Loading />;
   return (
     <TabbedDashboard
       token={session.token}
@@ -293,8 +304,10 @@ function CashflowApp() {
       incomes={incomes}
       bills={bills}
       cushion={cushion}
+      loading={loading}
       error={error}
       onRefresh={() => refresh()}
+      onBalanceSaved={balanceSaved}
       onDeleted={(deleted) => {
         // Gone at once, even if the plan cannot load again.
         if (deleted.kind === "income")
@@ -302,19 +315,9 @@ function CashflowApp() {
         else setBills((all) => all.filter(({ item_id }) => item_id !== deleted.item_id));
         refresh();
       }}
+      onFinishSetup={() => setFinishing(true)}
       onLogout={logout}
     />
-  );
-}
-
-function Loading() {
-  const { color } = useTheme();
-  const styles = useStyles();
-  return (
-    <View style={styles.loading}>
-      <ActivityIndicator color={color.accent} />
-      <Text style={styles.muted}>Opening your plan...</Text>
-    </View>
   );
 }
 
@@ -386,10 +389,10 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
         <Text style={styles.markText}>$</Text>
       </View>
       <Text style={styles.kicker}>CASHFLOW SIMULATOR</Text>
-      <Text style={styles.hero}>Know your next safe day.</Text>
-      <Text style={styles.intro}>A calm, clear view of what your balance is about to do.</Text>
+      <Text style={styles.hero}>See when your balance could run low, up to 90 days ahead.</Text>
+      <Text style={styles.intro}>Add your balance, pay, and bills. No bank login needed.</Text>
       <View style={styles.panel}>
-        <View style={styles.tabs}>
+        <View accessibilityRole="tablist" style={styles.tabs}>
           <Tab label="Log in" selected={mode === "login"} onPress={() => setMode("login")} />
           <Tab
             label="Register"
@@ -442,145 +445,131 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   );
 }
 
-function AccountSetup({
-  token,
-  onCreated,
-  onLogout,
-}: {
-  token: string;
-  onCreated: (id: number) => void;
-  onLogout: () => void;
-}) {
-  const styles = useStyles();
-  const itemStyles = useItemStyles();
-  const accountActionStyles = useAccountActionStyles();
-  const [balance, setBalance] = useState("0");
-  const [asOf, setAsOf] = useState(today());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function submit() {
-    const date = asOf.trim();
-    const problem = balanceProblem(balance, date);
-    setError(problem);
-    if (problem) return;
-    setBusy(true);
-    try {
-      onCreated(await createAccount(token, plainAmount(balance), date));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create account");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Screen hasFields>
-      <Header onLogout={onLogout} />
-      <Text style={styles.kicker}>FIRST STEP</Text>
-      <Text style={styles.title}>Start with today.</Text>
-      <Text style={styles.intro}>Your starting balance anchors every day in the projection.</Text>
-      <View style={styles.panel}>
-        <BalanceFields balance={balance} onBalance={setBalance} asOf={asOf} onAsOf={setAsOf} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Action
-          title={busy ? "Saving..." : "Save starting point"}
-          onPress={submit}
-          disabled={busy || !balance || !asOf}
-        />
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => confirmDeleteAccount(token, onLogout)}
-        disabled={busy}
-        style={accountActionStyles.deleteAction}
-      >
-        <Text style={itemStyles.deleteText}>Delete account</Text>
-      </Pressable>
-    </Screen>
-  );
-}
-
-function BalanceFields({
-  balance,
-  onBalance,
-  asOf,
-  onAsOf,
-}: {
-  balance: string;
-  onBalance: (value: string) => void;
-  asOf: string;
-  onAsOf: (value: string) => void;
-}) {
-  const styles = useStyles();
-  return (
-    <>
-      <Field
-        label="Current balance"
-        value={balance}
-        onChangeText={onBalance}
-        // The decimal pad has no minus sign, which an overdrawn balance needs.
-        keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
-        placeholder="1000.00"
-      />
-      <Field label="Balance as of" value={asOf} onChangeText={onAsOf} placeholder="YYYY-MM-DD" />
-      <Text style={styles.muted}>
-        Use your balance from before that day's bills and income. The projection still counts them.
-      </Text>
-    </>
-  );
-}
-
 function BalanceModal({
   token,
   accountId,
   onClose,
+  onReload,
   onSaved,
 }: {
   token: string;
   accountId: number;
   onClose: () => void;
-  onSaved: () => void;
+  /** Loads the plan again behind the form, which stays open. */
+  onReload: () => void;
+  /** `isRead` is false when the balance was saved but could not be read back. */
+  onSaved: (isRead: boolean) => void;
 }) {
   const { color } = useTheme();
   const styles = useStyles();
   const [balance, setBalance] = useState("");
   const [asOf, setAsOf] = useState(today);
+  const [dayComplete, setDayComplete] = useState<boolean | null>(null);
+  const sheet = useRef<ComponentRef<typeof ScrollView>>(null);
   const [busy, setBusy] = useState(false);
   const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
   const [error, setError] = useState("");
+  const asOfDate = asOf.trim();
+  const question = `Have all bills and pay for ${balanceDateProblem(asOfDate) ? "that day" : dateLabel(asOfDate)} already gone through?`;
   async function submit() {
-    const date = asOf.trim();
-    const problem = balanceProblem(balance, date);
-    setError(problem);
-    if (problem) return;
+    Keyboard.dismiss();
+    const problem = balanceProblem(balance, asOfDate);
+    if (problem || dayComplete === null) {
+      const text = problem || "Choose yes or no.";
+      setError(text);
+      AccessibilityInfo.announceForAccessibility(text);
+      return;
+    }
+    setError("");
     setBusy(true);
     try {
-      await updateAccount(token, accountId, plainAmount(balance), date);
-      onSaved();
+      const result = await saveBalance(dayComplete, {
+        save: () => updateAccount(token, accountId, plainAmount(balance), asOfDate, dayComplete),
+        read: () => getAccount(token, accountId),
+      });
+      if (result !== "answerLost") return onSaved(result === "saved");
+      onReload(); // The balance itself was saved.
+      const text = "Your answer about that day was not saved. Try again in a few minutes.";
+      setError(text);
+      AccessibilityInfo.announceForAccessibility(text);
+      setBusy(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not update your balance.");
       setBusy(false);
+      onReload(); // It may have been saved although this failed.
     }
   }
   return (
     <Modal visible animationType="slide" transparent onRequestClose={close}>
       <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
-        <Sheet>
+        <Sheet scrollRef={sheet}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sectionTitle}>Update balance</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close}>
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
-          <BalanceFields balance={balance} onBalance={setBalance} asOf={asOf} onAsOf={setAsOf} />
-          <Text style={[styles.muted, { marginTop: 8 }]}>
+          <Field
+            label="Current balance"
+            value={balance}
+            onChangeText={setBalance}
+            // The decimal pad has no minus sign, which an overdrawn balance needs.
+            keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
+          />
+          <Field
+            label="Balance as of"
+            value={asOf}
+            onChangeText={(value) => {
+              setAsOf(value);
+              setDayComplete(null); // The answer was about another day.
+            }}
+            placeholder="YYYY-MM-DD"
+          />
+          <Text style={styles.question}>{question}</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={question}>
+            <RadioRow
+              label="Yes, or nothing was due"
+              testID="gone-through-yes"
+              selected={dayComplete === true}
+              onPress={() => {
+                setDayComplete(true);
+                setError("");
+              }}
+            />
+            <RadioRow
+              label="No, or only some"
+              testID="gone-through-no"
+              selected={dayComplete === false}
+              onPress={() => {
+                setDayComplete(false);
+                setError("");
+              }}
+            />
+          </View>
+          {dayComplete === false ? (
+            <Text accessibilityLiveRegion="polite" style={[styles.safeText, { marginBottom: 4 }]}>
+              Enter your balance from before any of them. We will count them for you.
+            </Text>
+          ) : null}
+          <Text style={[styles.muted, { marginTop: 8, marginBottom: 14 }]}>
             Your income, bills, and moved dates stay as they are.
           </Text>
+          {error ? (
+            <Text
+              key={error}
+              onLayout={({ nativeEvent }) =>
+                sheet.current?.scrollTo({ y: nativeEvent.layout.y - 200, animated: true })
+              }
+              style={[styles.error, { marginTop: 0, marginBottom: 12 }]}
+            >
+              {error}
+            </Text>
+          ) : null}
           <Action
             title={busy ? "Saving..." : "Save balance"}
             onPress={submit}
             disabled={busy || !balance.trim() || !asOf}
           />
-          {error ? <Text style={styles.error}>{error}</Text> : null}
         </Sheet>
       </KeyboardAvoidingView>
     </Modal>
@@ -953,9 +942,12 @@ function TabbedDashboard({
   incomes,
   bills,
   cushion,
+  loading,
   error,
   onRefresh,
+  onBalanceSaved,
   onDeleted,
+  onFinishSetup,
   onLogout,
 }: {
   token: string;
@@ -966,9 +958,12 @@ function TabbedDashboard({
   incomes: SavedItem[];
   bills: Bill[];
   cushion: string | null;
+  loading: boolean;
   error: string;
   onRefresh: () => void;
+  onBalanceSaved: (isRead: boolean) => void;
   onDeleted: (item: SavedItem) => void;
+  onFinishSetup: () => void;
   onLogout: () => void;
 }) {
   const { color } = useTheme();
@@ -979,6 +974,10 @@ function TabbedDashboard({
   const [showAdd, setShowAdd] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const screen = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    // The message is at the top, and the form that it is about has just closed.
+    if (error === BALANCE_NOT_SHOWN) screen.current?.scrollTo({ y: 0, animated: false });
+  }, [error]);
   const summary = useMemo(
     () => ({
       current: projection[0]?.opening_balance ?? "0",
@@ -1052,7 +1051,7 @@ function TabbedDashboard({
           </Pressable>
         </View>
       ) : null}
-      {activeTab === "projection" && (
+      {activeTab === "projection" && cushion !== null && (
         <ProjectionTab
           summary={summary}
           upcoming={upcoming}
@@ -1063,16 +1062,19 @@ function TabbedDashboard({
           incomes={incomes}
           bills={bills}
           cushion={cushion}
+          upToDate={!loading && !error}
+          onBalanceSaved={onBalanceSaved}
           onRefresh={onRefresh}
           onAdd={openAdd}
           onEdit={setModalItem}
+          onFinishSetup={onFinishSetup}
           onReview={(tab) => {
             setActiveTab(tab);
             screen.current?.scrollTo({ y: 0, animated: false });
           }}
         />
       )}
-      {(activeTab === "income" || activeTab === "bills") && (
+      {(activeTab === "income" || activeTab === "bills") && cushion !== null && (
         <ItemsTab
           kind={activeTab === "income" ? "income" : "bill"}
           items={selectedItems}
@@ -1089,6 +1091,7 @@ function TabbedDashboard({
         key={modalItem ? `${modalItem.kind}-${modalItem.item_id}` : "new"}
         visible={showAdd || Boolean(modalItem)}
         editingItem={modalItem}
+        knownIds={[...incomes, ...bills].map((item) => item.item_id)}
         token={token}
         accountId={accountId}
         onClose={() => {
@@ -1231,9 +1234,12 @@ function ProjectionTab({
   bills,
   cushion,
   onRefresh,
+  onBalanceSaved,
   onAdd,
   onEdit,
+  onFinishSetup,
   onReview,
+  upToDate,
 }: {
   summary: { current: string; lowest: number; negatives: number };
   upcoming: ProjectedDay[];
@@ -1243,11 +1249,15 @@ function ProjectionTab({
   accountId: number;
   incomes: SavedItem[];
   bills: Bill[];
-  cushion: string | null;
+  cushion: string;
   onRefresh: () => void;
+  onBalanceSaved: (isRead: boolean) => void;
   onAdd: () => void;
   onEdit: (item: SavedItem) => void;
+  onFinishSetup: () => void;
   onReview: (tab: "income" | "bills") => void;
+  /** False while the plan loads again, and after that fails. An old suggestion must not be applied then. */
+  upToDate: boolean;
 }) {
   const { color } = useTheme();
   const styles = useStyles();
@@ -1256,11 +1266,26 @@ function ProjectionTab({
   const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
   const [showBalance, setShowBalance] = useState(false);
   const [changed, setChanged] = useState<Changed | null>(null);
-  const refreshAfter = (by: Changed["by"]) => {
+  // Stays after the plan has loaded again, until the next change here.
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const refreshAfter = (by: Changed["by"], about: Pick<Notice, "refusal" | "undone"> = {}) => {
     setChanged({ by, before: optimization });
+    setNotice({ ...about, before: optimization });
+    onRefresh();
+  };
+  // Decided once the plan has loaded again, because the balance may have been changed on another device.
+  const undoText =
+    notice?.undone && notice.before !== optimization
+      ? undoNote(notice.undone, { projection: upcoming, bills }, dateLabel)
+      : "";
+  const reload = () => {
+    setNotice(null);
     onRefresh();
   };
   const date = useToday();
+  const answer = useRef<ComponentRef<typeof Text>>(null);
+  const [setupHidden, setSetupHidden] = useState(() => isSetupHidden(accountId));
+  const missing = missingParts(incomes, bills);
   const planStart = upcoming[0]?.date ?? "";
   const negativeDays = upcoming.filter((day) => Number(day.closing_balance) < 0);
   const prioritizedDays = [
@@ -1274,6 +1299,47 @@ function ProjectionTab({
   const days = showAll ? upcoming : prioritizedDays.slice(0, 5);
   return (
     <>
+      <Text ref={answer} style={styles.answerText}>
+        {answerText(upcoming, date, { incomes, bills }, dateLabel, shortMoney)}
+      </Text>
+      {missing.length && !setupHidden ? (
+        <View style={[styles.safePanel, { marginTop: 18, marginBottom: 0 }]}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Finish setting up
+          </Text>
+          <Text style={styles.safeText}>Still to add:</Text>
+          {missing.map((part) => (
+            <Text key={part} style={[styles.safeText, { marginTop: 4, fontWeight: "700" }]}>
+              {part}
+            </Text>
+          ))}
+          <View style={styles.safeActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Continue setting up"
+              testID="finish-setup"
+              onPress={onFinishSetup}
+              style={[styles.balanceButton, { borderColor: color.accent }]}
+            >
+              <Text style={[styles.actionText, { color: color.accent }]}>Continue</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              testID="hide-setup"
+              onPress={() => {
+                hideSetup(accountId);
+                setSetupHidden(true);
+                // The button is about to disappear, so give a screen reader the sentence above.
+                if (answer.current)
+                  AccessibilityInfo.sendAccessibilityEvent(answer.current, "focus");
+              }}
+              style={[styles.balanceButton, { borderColor: color.control }]}
+            >
+              <Text style={[styles.actionText, { color: color.muted }]}>Hide this</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       <View style={styles.balanceCard}>
         <Text style={[styles.cardLabel, { color: color.onCard }]}>CURRENT BALANCE</Text>
         <Text style={styles.balance}>{money(summary.current)}</Text>
@@ -1297,9 +1363,11 @@ function ProjectionTab({
           token={token}
           accountId={accountId}
           onClose={() => setShowBalance(false)}
-          onSaved={() => {
+          onReload={reload}
+          onSaved={(isRead) => {
             setShowBalance(false);
-            onRefresh();
+            setNotice(null);
+            onBalanceSaved(isRead);
           }}
         />
       ) : null}
@@ -1321,17 +1389,15 @@ function ProjectionTab({
             </Pressable>
           </View>
         ))}
-      {cushion !== null ? (
-        <SafeToSpendPanel
-          token={token}
-          accountId={accountId}
-          projection={upcoming}
-          hasBills={bills.length > 0}
-          cushion={cushion}
-          date={date}
-          onRefresh={onRefresh}
-        />
-      ) : null}
+      <SafeToSpendPanel
+        token={token}
+        accountId={accountId}
+        projection={upcoming}
+        hasBills={bills.length > 0}
+        cushion={cushion}
+        date={date}
+        onRefresh={reload}
+      />
       <View style={styles.metrics}>
         <Metric
           label="LOWEST BALANCE"
@@ -1344,7 +1410,7 @@ function ProjectionTab({
           red={summary.negatives > 0}
         />
       </View>
-      {optimization && cushion !== null ? (
+      {optimization ? (
         <SuggestionPanel
           token={token}
           accountId={accountId}
@@ -1355,10 +1421,19 @@ function ProjectionTab({
           cushion={cushion}
           date={date}
           changed={changed}
+          upToDate={upToDate}
+          refusal={notice?.refusal ?? ""}
+          undoText={undoText}
           onApplied={() => refreshAfter("apply")}
+          onRefused={(refusal) => refreshAfter("refused", { refusal })}
           onAnnounced={() => setChanged(null)}
           onReview={onReview}
         />
+      ) : null}
+      {undoText ? (
+        <View style={[styles.safePanel, { marginTop: 14, marginBottom: 0 }]}>
+          <Text style={[styles.safeText, { marginTop: 0 }]}>{undoText}</Text>
+        </View>
       ) : null}
       {overrides
         // A move that was over before the balance date no longer affects the projection.
@@ -1372,7 +1447,7 @@ function ProjectionTab({
             override={override}
             token={token}
             accountId={accountId}
-            onRefresh={() => refreshAfter("undo")}
+            onRefresh={() => refreshAfter("undo", { undone: override })}
           />
         ))}
       <View style={styles.sectionHeading}>
@@ -1477,10 +1552,10 @@ function AssumptionsTab() {
       <Text style={[styles.intro, { marginTop: 12 }]}>USD and 90-day horizon</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
         Projections use US dollars and cents, and cover 90 days from your balance date. Bills and
-        income dated that day are counted. US federal holidays and weekends are non-business days.
-        Safe to spend looks from today to the end of the projection, and counts today's bills and
-        income. What if I buy this? counts a purchase on the day you pick, even on a weekend, and
-        never changes your plan.
+        income dated that day are counted, unless you say they have already gone through. US federal
+        holidays and weekends are non-business days. Safe to spend looks from today to the end of
+        the projection, and counts today's bills and income. What if I buy this? counts a purchase
+        on the day you pick, even on a weekend, and never changes your plan.
       </Text>
       <Text style={[styles.intro, { marginTop: 24 }]}>Posting and scheduling rules</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
@@ -1611,7 +1686,9 @@ function ItemRow({
 }
 
 /** A change to tell a screen reader about, once a newer result than this one has loaded. */
-type Changed = { by: "apply" | "undo"; before: Optimization | null };
+type Changed = { by: "apply" | "undo" | "refused"; before: Optimization | null };
+/** What a change left to say. `before` is the suggestion from before the plan loaded again. */
+type Notice = { refusal?: string; undone?: Override; before: Optimization | null };
 
 function SuggestionPanel({
   token,
@@ -1623,7 +1700,11 @@ function SuggestionPanel({
   cushion,
   date,
   changed,
+  upToDate,
+  refusal,
+  undoText,
   onApplied,
+  onRefused,
   onAnnounced,
   onReview,
 }: {
@@ -1636,7 +1717,12 @@ function SuggestionPanel({
   cushion: string;
   date: string;
   changed: Changed | null;
+  upToDate: boolean;
+  /** Why the last suggestion could not be applied. */
+  refusal: string;
+  undoText: string;
   onApplied: () => void;
+  onRefused: (text: string) => void;
   onAnnounced: () => void;
   onReview: (tab: "income" | "bills") => void;
 }) {
@@ -1644,7 +1730,9 @@ function SuggestionPanel({
   const styles = useStyles();
   const recommendationStyles = useRecommendationStyles();
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
+  // Only about the suggestion that could not be applied, so it goes away when a newer one loads.
+  const [failed, setFailed] = useState<{ text: string; suggestion: Optimization } | null>(null);
+  const actionError = failed?.suggestion === optimization ? failed.text : refusal;
   const title = useRef<ComponentRef<typeof Text>>(null);
 
   const state = suggestionState(projection, date, incomes, bills, optimization);
@@ -1668,14 +1756,18 @@ function SuggestionPanel({
     if (!changed || changed.before === optimization) return;
     // The button that was pressed may be gone, which would leave a screen reader with nothing selected.
     if (changed.by === "apply" && canApply) AccessibilityInfo.announceForAccessibility(heading);
-    else if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, "focus");
+    else if (changed.by !== "refused" || !canApply) {
+      if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, "focus");
+      const also = changed.by === "undo" ? undoText : refusal;
+      if (also) AccessibilityInfo.announceForAccessibilityWithOptions(also, { queue: true });
+    }
     onAnnounced();
   }, [optimization]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function apply() {
     if (!move || !bill) return;
     setBusy(true);
-    setActionError("");
+    setFailed(null);
     try {
       await createOverride(token, accountId, {
         item_id: bill.item_id,
@@ -1684,11 +1776,14 @@ function SuggestionPanel({
       });
       onApplied();
     } catch (caught) {
-      setActionError(
-        caught instanceof Error
-          ? `Could not apply this change: ${caught.message}`
-          : "Could not apply this change.",
-      );
+      const refused = caught instanceof ServerError;
+      // Names the move, because a different suggestion may load above this message.
+      const text = refused
+        ? `Could not move ${move.bill_name} to ${dateLabel(move.new_date)}. ${caught.message}`
+        : "Could not apply this change. Check your connection and try again.";
+      AccessibilityInfo.announceForAccessibility(text);
+      if (refused) onRefused(text);
+      else setFailed({ text, suggestion: optimization });
     } finally {
       setBusy(false);
     }
@@ -1727,7 +1822,7 @@ function SuggestionPanel({
             <Action
               title={busy ? "Applying..." : "Apply this change"}
               onPress={apply}
-              disabled={busy}
+              disabled={busy || !upToDate}
             />
           ) : (
             <Text style={recommendationStyles.recommendationText}>{BILL_GONE}</Text>
@@ -1814,115 +1909,10 @@ function AppliedOverride({
   );
 }
 
-function RadioRow({
-  label,
-  testID,
-  selected,
-  onPress,
-  onLayout,
-}: {
-  label: string;
-  testID: string;
-  selected: boolean;
-  onPress: () => void;
-  onLayout?: ComponentProps<typeof View>["onLayout"];
-}) {
-  const { color } = useTheme();
-  const styles = useStyles();
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected, selected }}
-      accessibilityLabel={label}
-      testID={testID}
-      onPress={onPress}
-      onLayout={onLayout}
-      style={styles.radioRow}
-    >
-      <Ionicons
-        name={selected ? "radio-button-on" : "radio-button-off"}
-        size={20}
-        color={selected ? color.accent : color.control}
-      />
-      <Text style={styles.radioText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-/** A button that opens a list of the days of the month. */
-function DayPicker({
-  label,
-  day,
-  open,
-  onToggle,
-  onChoose,
-}: {
-  label: string;
-  day: number | null;
-  open: boolean;
-  onToggle: () => void;
-  onChoose: (day: number) => void;
-}) {
-  const { color } = useTheme();
-  const styles = useStyles();
-  const button = useRef<ComponentRef<typeof View>>(null);
-  const list = useRef<ComponentRef<typeof ScrollView>>(null);
-  const value = dayChoices.find((choice) => choice.day === day)?.label ?? "Choose a day";
-  const id = label.toLowerCase().replace(" ", "-");
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <Pressable
-        ref={button}
-        accessibilityRole="button"
-        accessibilityLabel={`${label}, ${value}`}
-        accessibilityState={{ expanded: open }}
-        testID={id}
-        onPress={onToggle}
-        style={styles.dayButton}
-      >
-        <Text style={styles.radioText}>{value}</Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={color.muted} />
-      </Pressable>
-      {open ? (
-        <ScrollView
-          ref={list}
-          accessibilityRole="radiogroup"
-          accessibilityLabel={label}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
-          style={styles.dayList}
-        >
-          {dayChoices.map((choice) => (
-            <RadioRow
-              key={choice.day}
-              label={choice.label}
-              testID={`${id}-${choice.day}`}
-              selected={choice.day === day}
-              onLayout={
-                // Open the list at the day already chosen.
-                choice.day === day
-                  ? ({ nativeEvent }) =>
-                      list.current?.scrollTo({ y: nativeEvent.layout.y - 88, animated: false })
-                  : undefined
-              }
-              onPress={() => {
-                onChoose(choice.day);
-                // The row is about to disappear, so give a screen reader the button again.
-                if (button.current)
-                  AccessibilityInfo.sendAccessibilityEvent(button.current, "focus");
-              }}
-            />
-          ))}
-        </ScrollView>
-      ) : null}
-    </View>
-  );
-}
-
 function AddModal({
   visible,
   editingItem,
+  knownIds,
   token,
   accountId,
   onClose,
@@ -1930,6 +1920,7 @@ function AddModal({
 }: {
   visible: boolean;
   editingItem: SavedItem | null;
+  knownIds: number[];
   token: string;
   accountId: number;
   onClose: () => void;
@@ -1953,7 +1944,7 @@ function AddModal({
   const [secondDay, setSecondDay] = useState(
     () => editingItem?.recurrence.second_day_of_month ?? null,
   );
-  const [openDays, setOpenDays] = useState<"first" | "second" | null>(null);
+  const saveItem = useSaveItem(token, knownIds);
   const twiceAMonth = recurrence === "SEMI_MONTHLY";
   const sheet = useRef<ComponentRef<typeof ScrollView>>(null);
   const [busy, setBusy] = useState(false);
@@ -2010,7 +2001,7 @@ function AddModal({
         if (kind === "income") await updateIncome(token, accountId, nextItem);
         else await updateBill(token, accountId, nextItem as Bill);
       } else
-        await addItem(token, accountId, {
+        await saveItem(accountId, {
           kind,
           name,
           amount: plainAmount(amount),
@@ -2023,12 +2014,11 @@ function AddModal({
       setSecondDay(null);
       onSaved();
     } catch (caught) {
-      fail("form", caught instanceof Error ? caught.message : "Could not save item");
+      fail("form", couldNotSave(caught));
     } finally {
       setBusy(false);
     }
   }
-  const choices: RecurrenceKind[] = ["ONCE", "WEEKLY", "BIWEEKLY", "SEMI_MONTHLY", "MONTHLY"];
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
       <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
@@ -2041,7 +2031,7 @@ function AddModal({
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
-          <View style={styles.segmented}>
+          <View accessibilityRole={editingItem ? undefined : "tablist"} style={styles.segmented}>
             {editingItem ? (
               <Text style={styles.muted}>{kind === "income" ? "Income" : "Bill"}</Text>
             ) : (
@@ -2078,54 +2068,22 @@ function AddModal({
             onChangeText={setAnchor}
             placeholder="YYYY-MM-DD"
           />
-          <Text style={styles.label}>REPEATS</Text>
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel="Repeats"
-            style={[styles.themeChoices, styles.repeatChoices]}
-          >
-            {choices.map((option) => {
-              const selected = recurrence === option;
-              return (
-                <Pressable
-                  key={option}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: selected, selected }}
-                  style={[styles.choice, styles.themeChoice, selected && styles.choiceSelected]}
-                  onPress={() => {
-                    setRecurrence(option);
-                    setProblem(null);
-                  }}
-                >
-                  <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
-                    {repeats({ kind: option })}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <RepeatChoices
+            value={recurrence}
+            onChange={(option) => {
+              setRecurrence(option);
+              setProblem(null);
+            }}
+          />
           {twiceAMonth && (
             <>
-              {(["first", "second"] as const).map((which) => (
-                <DayPicker
-                  key={which}
-                  label={which === "first" ? "First day" : "Second day"}
-                  day={which === "first" ? firstDay : secondDay}
-                  open={openDays === which}
-                  onToggle={() => {
-                    Keyboard.dismiss();
-                    setOpenDays(openDays === which ? null : which);
-                    setProblem(null);
-                  }}
-                  onChoose={(day) => {
-                    (which === "first" ? setFirstDay : setSecondDay)(day);
-                    setOpenDays(null);
-                  }}
-                />
-              ))}
-              <Text style={[styles.muted, styles.formHint]}>
-                In a shorter month, we use the last day.
-              </Text>
+              <TwoDays
+                first={firstDay}
+                second={secondDay}
+                onFirst={setFirstDay}
+                onSecond={setSecondDay}
+                onChange={() => setProblem(null)}
+              />
               {problemAt("days")}
             </>
           )}
@@ -2282,31 +2240,6 @@ function Metric({ label, value, red }: { label: string; value: string; red: bool
     </View>
   );
 }
-function Header({ onLogout, onSettings }: { onLogout?: () => void; onSettings?: () => void }) {
-  const { color } = useTheme();
-  const styles = useStyles();
-  return (
-    <View style={styles.header}>
-      <View style={styles.brand}>
-        <View style={styles.brandMark}>
-          <Text style={styles.markText}>$</Text>
-        </View>
-        <Text style={styles.brandName}>cashflow</Text>
-      </View>
-      <Pressable
-        onPress={onSettings ?? onLogout}
-        accessibilityRole="button"
-        accessibilityLabel={onSettings ? "Settings" : "Sign out"}
-      >
-        {onSettings ? (
-          <Ionicons name="settings-outline" size={22} color={color.accent} />
-        ) : (
-          <Text style={styles.logout}>Sign out</Text>
-        )}
-      </Pressable>
-    </View>
-  );
-}
 function Tab({
   label,
   selected,
@@ -2318,49 +2251,13 @@ function Tab({
 }) {
   const styles = useStyles();
   return (
-    <Pressable onPress={onPress} style={[styles.tab, selected && styles.tabSelected]}>
-      <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{label}</Text>
-    </Pressable>
-  );
-}
-function Field({ label, ...props }: { label: string } & ComponentProps<typeof TextInput>) {
-  const { color, isDark } = useTheme();
-  const styles = useStyles();
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        {...props}
-        accessibilityLabel={label}
-        testID={`field-${label.toLowerCase().replaceAll(" ", "-")}`}
-        placeholderTextColor={color.muted}
-        keyboardAppearance={isDark ? "dark" : "light"}
-        style={styles.input}
-      />
-    </View>
-  );
-}
-function Action({
-  title,
-  onPress,
-  disabled,
-}: {
-  title: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  const { color } = useTheme();
-  const styles = useStyles();
-  return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title} // Without it, screen readers also read the arrow.
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
       onPress={onPress}
-      disabled={disabled}
-      style={[styles.action, disabled && styles.disabled]}
+      style={[styles.tab, selected && styles.tabSelected]}
     >
-      <Text style={styles.actionText}>{title}</Text>
-      <Ionicons name="arrow-forward" size={18} color={color.onAccent} />
+      <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{label}</Text>
     </Pressable>
   );
 }
@@ -2466,36 +2363,6 @@ function Sheet({
     </View>
   );
 }
-function Screen({
-  children,
-  hasFields = false,
-  scrollRef,
-}: {
-  children: React.ReactNode;
-  /** Keeps the box being typed in above the keyboard. */
-  hasFields?: boolean;
-  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
-}) {
-  const styles = useStyles();
-  return (
-    <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        behavior="padding"
-        enabled={hasFields && Platform.OS === "android"}
-        style={{ flex: 1 }}
-      >
-        <ScrollView
-          ref={scrollRef}
-          automaticallyAdjustKeyboardInsets={hasFields} // Only iPhones have this.
-          contentContainerStyle={styles.screen}
-          keyboardShouldPersistTaps="handled"
-        >
-          {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
-}
 
 const useAccountActionStyles = themed((color) =>
   StyleSheet.create({
@@ -2546,279 +2413,5 @@ const useAccountActionStyles = themed((color) =>
       paddingHorizontal: 14,
     },
     signOutAction: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 18 },
-  }),
-);
-
-const useStyles = themed((color) =>
-  StyleSheet.create({
-    safe: { flex: 1, backgroundColor: color.page },
-    screen: { flexGrow: 1, padding: 24, paddingBottom: 42 },
-    loading: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 12,
-      backgroundColor: color.page,
-    },
-    muted: { color: color.muted, fontSize: 13 },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: 48,
-    },
-    brand: { flexDirection: "row", alignItems: "center", gap: 9 },
-    brandMark: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      backgroundColor: color.accent,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    markText: { color: color.onAccent, fontFamily: "Georgia", fontSize: 17 },
-    brandName: { color: color.ink, fontSize: 18, fontWeight: "700" },
-    logout: { color: color.accent, fontSize: 13, fontWeight: "700" },
-    forgot: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-    authMark: {
-      width: 46,
-      height: 46,
-      borderRadius: 23,
-      backgroundColor: color.accent,
-      alignItems: "center",
-      justifyContent: "center",
-      marginTop: 30,
-      marginBottom: 28,
-    },
-    kicker: {
-      color: color.accent,
-      fontSize: 10,
-      fontWeight: "800",
-      letterSpacing: 1.5,
-      marginBottom: 10,
-    },
-    hero: {
-      color: color.ink,
-      fontFamily: "Georgia",
-      fontSize: 47,
-      lineHeight: 48,
-      marginBottom: 20,
-    },
-    title: {
-      color: color.ink,
-      fontFamily: "Georgia",
-      fontSize: 38,
-      lineHeight: 42,
-      marginBottom: 12,
-    },
-    intro: { color: color.muted, fontSize: 15, lineHeight: 23, maxWidth: 350 },
-    panel: {
-      backgroundColor: color.panel,
-      borderWidth: 1,
-      borderColor: color.line,
-      padding: 20,
-      marginTop: 34,
-    },
-    tabs: {
-      flexDirection: "row",
-      gap: 23,
-      borderBottomWidth: 1,
-      borderBottomColor: color.line,
-      marginBottom: 24,
-    },
-    tab: { paddingBottom: 12, flex: 1 },
-    tabSelected: { borderBottomWidth: 2, borderBottomColor: color.accent },
-    tabText: { color: color.muted, fontSize: 12, fontWeight: "700", textAlign: "center" },
-    tabTextSelected: { color: color.ink },
-    field: { marginBottom: 16 },
-    label: {
-      color: color.muted,
-      fontSize: 10,
-      fontWeight: "800",
-      letterSpacing: 0.7,
-      marginBottom: 8,
-    },
-    input: {
-      backgroundColor: color.panel,
-      borderWidth: 1,
-      borderColor: color.control,
-      color: color.ink,
-      paddingHorizontal: 12,
-      paddingVertical: 12,
-      fontFamily: "Georgia",
-      fontSize: 16,
-    },
-    action: {
-      backgroundColor: color.accent,
-      paddingHorizontal: 16,
-      paddingVertical: 15,
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      marginTop: 5,
-    },
-    actionText: { color: color.onAccent, fontSize: 13, fontWeight: "800" },
-    showAll: { minHeight: 44, justifyContent: "center" },
-    disabled: { opacity: 0.55 },
-    error: {
-      color: color.danger,
-      backgroundColor: color.dangerTint,
-      borderWidth: 1,
-      borderColor: color.danger,
-      padding: 10,
-      marginTop: 14,
-      fontSize: 12,
-      lineHeight: 17,
-    },
-    heading: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-    iconButton: {
-      width: 42,
-      height: 42,
-      borderWidth: 1,
-      borderColor: color.control,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    balanceCard: { backgroundColor: color.card, padding: 22, marginTop: 28, marginBottom: 12 },
-    cardLabel: { color: color.muted, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
-    balance: { color: color.onCard, fontFamily: "Georgia", fontSize: 38, marginTop: 14 },
-    cardHint: { color: color.onCard, fontSize: 11, marginTop: 6 },
-    balanceButton: {
-      maxWidth: "100%",
-      alignSelf: "flex-start",
-      minHeight: 44,
-      justifyContent: "center",
-      marginTop: 12,
-      paddingHorizontal: 16,
-      borderWidth: 1,
-      borderColor: color.onCard,
-    },
-    safePanel: {
-      backgroundColor: color.panel,
-      borderWidth: 1,
-      borderColor: color.line,
-      padding: 22,
-      marginBottom: 12,
-    },
-    safeActions: { flexDirection: "row", flexWrap: "wrap", columnGap: 12 },
-    answer: { marginTop: 24 },
-    comparison: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 12 },
-    comparisonLabel: { color: color.muted, fontSize: 13, fontWeight: "700", marginBottom: 4 },
-    comparisonLine: { color: color.muted, fontSize: 14, lineHeight: 21 },
-    comparisonValue: { color: color.ink, fontWeight: "700" },
-    safeText: { color: color.ink, fontSize: 14, lineHeight: 21, marginTop: 10 },
-    safeNote: { color: color.muted, fontSize: 13, lineHeight: 19, marginTop: 8 },
-    metrics: { flexDirection: "row", gap: 12 },
-    metric: {
-      flex: 1,
-      backgroundColor: color.panel,
-      borderWidth: 1,
-      borderColor: color.line,
-      padding: 17,
-      minHeight: 116,
-    },
-    metricValue: { color: color.ink, fontFamily: "Georgia", fontSize: 25, marginTop: 14 },
-    metricRule: { height: 3, marginTop: 18, width: "72%", backgroundColor: color.accent },
-    metricRuleRed: { backgroundColor: color.danger },
-    red: { color: color.danger },
-    sectionHeading: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      justifyContent: "space-between",
-      alignItems: "baseline",
-      marginTop: 32,
-      marginBottom: 14,
-    },
-    sectionTitle: { color: color.ink, fontFamily: "Georgia", fontSize: 23 },
-    dayRow: { borderTopWidth: 1, borderTopColor: color.line, paddingVertical: 14 },
-    dayDanger: {
-      backgroundColor: color.dangerTint,
-      borderTopColor: color.danger,
-      paddingHorizontal: 12,
-    },
-    dayTop: { flexDirection: "row", justifyContent: "space-between", marginBottom: 9 },
-    dayDate: { color: color.ink, fontFamily: "Georgia", fontSize: 19 },
-    belowZero: { color: color.danger, fontSize: 12, fontWeight: "800", marginTop: 2 },
-    dayBalance: { color: color.accent, fontFamily: "Georgia", fontSize: 17 },
-    event: { flexDirection: "row", alignItems: "center", paddingTop: 5, gap: 8 },
-    dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.accent },
-    eventName: { color: color.ink, flex: 1, fontSize: 12 },
-    eventAmount: { color: color.accent, fontSize: 12, fontWeight: "700" },
-    empty: { color: color.muted, fontSize: 13, paddingVertical: 20 },
-    addButton: {
-      backgroundColor: color.accent,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      paddingVertical: 15,
-      marginTop: 24,
-    },
-    addButtonText: { color: color.onAccent, fontSize: 13, fontWeight: "800" },
-    modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: color.scrim },
-    sheet: {
-      maxHeight: "90%", // Taller panels scroll.
-      overflow: "hidden",
-      backgroundColor: color.page,
-      borderTopLeftRadius: 18,
-      borderTopRightRadius: 18,
-    },
-    sheetHeader: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      marginBottom: 20,
-    },
-    segmented: {
-      flexDirection: "row",
-      borderWidth: 1,
-      borderColor: color.control,
-      marginBottom: 20,
-    },
-    repeatChoices: { marginTop: 0, marginBottom: 19 },
-    question: { color: color.ink, fontSize: 14, fontWeight: "700", marginTop: 4, marginBottom: 4 },
-    formHint: { lineHeight: 19, marginBottom: 16 },
-    radioRow: {
-      minHeight: 44,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderBottomWidth: 1,
-      borderBottomColor: color.line,
-    },
-    radioText: { color: color.ink, fontSize: 14, flex: 1 },
-    dayButton: {
-      minHeight: 48,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      backgroundColor: color.panel,
-      borderWidth: 1,
-      borderColor: color.control,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    dayList: {
-      maxHeight: 242, // Half a row shows that the list goes on.
-      backgroundColor: color.panel,
-      borderWidth: 1,
-      borderTopWidth: 0,
-      borderColor: color.control,
-    },
-    windowFields: { flexDirection: "row", gap: 12 },
-    choice: {
-      borderWidth: 1,
-      borderColor: color.control,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
-    },
-    themes: { marginTop: 20 },
-    themeChoices: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-    themeChoice: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
-    choiceSelected: { backgroundColor: color.accent, borderColor: color.accent },
-    choiceText: { color: color.muted, fontSize: 11, fontWeight: "700" },
-    choiceTextSelected: { color: color.onAccent },
   }),
 );
