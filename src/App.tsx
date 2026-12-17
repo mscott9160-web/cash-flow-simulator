@@ -38,6 +38,7 @@ import { chartBalance, money } from "./money";
 import { safeToSpend } from "./safeToSpend";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import { savedTheme, saveTheme, themes } from "./theme";
+import { purchaseProblem, whatIf } from "./whatIf";
 import "./App.css";
 
 type View = "Projection" | "Income" | "Bills" | "Assumptions" | "Settings";
@@ -493,7 +494,8 @@ function AssumptionsPanel() {
           <p>
             Projections use US dollars and cents, and cover 90 days from your balance date. Bills
             and income dated that day are counted. Safe to spend looks from today to the end of the
-            projection, and counts today's bills and income.
+            projection, and counts today's bills and income. What if I buy this? counts a purchase
+            on the day you pick, even on a weekend, and never changes your plan.
           </p>
         </article>
         <article>
@@ -844,21 +846,212 @@ function CushionForm({
   );
 }
 
+function oldBalanceText(balanceDate: string) {
+  return `Based on your ${shortDate(balanceDate)} balance. If you have spent anything since then that is not in your plan, update your balance first.`;
+}
+
+/** The cushion as the sentences name it. Without one, the line to stay above is $0. */
+function cushionText(cushion: string) {
+  return amount(cushion) > 0 ? `your ${money(amount(cushion))} cushion` : "$0";
+}
+
+/** Tries a purchase against the loaded plan. Nothing is sent or saved. */
+function PurchaseForm({
+  days,
+  cushion,
+  onClose,
+}: {
+  days: ProjectedDay[];
+  cushion: string;
+  onClose: () => void;
+}) {
+  const today = relativeDate(0);
+  const [price, setPrice] = useState("");
+  const [date, setDate] = useState(today);
+  const [tried, setTried] = useState<{ price: string; date: string } | null>(null);
+  const priceInput = useRef<HTMLInputElement>(null);
+  const dateInput = useRef<HTMLInputElement>(null);
+  const resultArea = useRef<HTMLDivElement>(null);
+
+  // Worked out on every draw, so it stays right if the plan reloads or the day changes.
+  const problem = tried && purchaseProblem(days, today, tried.price, tried.date);
+  const result = tried && !problem && whatIf(days, today, cushion, tried.price, tried.date);
+  const lastDate = days[days.length - 1]?.date ?? "";
+  const priceError = problem === "price" ? "Enter a price above $0, such as 49.99." : "";
+  let dateError = "";
+  if (problem === "date") dateError = "Enter a date.";
+  if (problem === "early") dateError = "Pick today or a later day.";
+  if (problem === "late")
+    dateError = `Your plan only reaches ${shortDate(lastDate)}. Pick that day or an earlier one.`;
+
+  useEffect(() => {
+    resultArea.current?.scrollIntoView({ block: "nearest" });
+  }, [tried]);
+
+  function handleTry(event: FormEvent) {
+    event.preventDefault();
+    const purchase = { price: price.trim(), date };
+    setTried(purchase);
+    const found = purchaseProblem(days, today, purchase.price, purchase.date);
+    if (found) (found === "price" ? priceInput : dateInput).current?.focus();
+  }
+
+  return (
+    <Dialog labelledBy="purchase-title" onClose={onClose}>
+      <form className="item-form" onSubmit={handleTry} noValidate>
+        <div className="panel-heading">
+          <h2 id="purchase-title">What if I buy this?</h2>
+          <button type="button" className="close-button" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        {lastDate < today ? (
+          <p className="form-note">Update your balance to see this.</p>
+        ) : (
+          <>
+            <label>
+              Price
+              <input
+                ref={priceInput}
+                inputMode="decimal"
+                autoComplete="off"
+                value={price}
+                onChange={(event) => {
+                  setPrice(event.target.value);
+                  setTried(null);
+                }}
+                placeholder="49.99"
+                aria-invalid={Boolean(priceError)}
+                aria-describedby={priceError ? "price-error" : undefined}
+              />
+            </label>
+            {priceError && (
+              <p className="form-error" id="price-error" role="alert">
+                {priceError}
+              </p>
+            )}
+            <label>
+              Payment date
+              <input
+                ref={dateInput}
+                type="date"
+                value={date}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  setTried(null);
+                }}
+                aria-invalid={Boolean(dateError)}
+                aria-describedby={dateError ? "date-error" : undefined}
+              />
+            </label>
+            {dateError && (
+              <p className="form-error" id="date-error" role="alert">
+                {dateError}
+              </p>
+            )}
+            <p className="form-note">
+              Use the full price, with tax and delivery. This counts all of it on one day.
+            </p>
+            <button className="primary-button form-submit">Show the effect</button>
+            <div className="purchase-result" role="status" ref={resultArea}>
+              {tried && result && (
+                <PurchaseResult
+                  price={Number(tried.price)}
+                  date={tried.date}
+                  cushion={cushion}
+                  balanceDate={days[0].date < today ? days[0].date : null}
+                  result={result}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+function PurchaseResult({
+  price,
+  date,
+  cushion,
+  balanceDate,
+  result: { before, after, verdict },
+}: {
+  price: number;
+  date: string;
+  cushion: string;
+  balanceDate: string | null;
+  result: NonNullable<ReturnType<typeof whatIf>>;
+}) {
+  const limit = cushionText(cushion);
+  const lowest = `the lowest balance would be ${money(after.lowest)}, on ${shortDate(after.lowDate)}.`;
+  const summary = {
+    stays: `With this purchase, your plan would stay at or above ${limit} through ${shortDate(after.safe.lastDate)}. T${lowest.slice(1)}`,
+    belowCushion: `With this purchase, your plan would go below ${limit}. T${lowest.slice(1)}`,
+    belowZero: `With this purchase, your plan would go below $0. T${lowest.slice(1)}`,
+    alreadyBelowCushion: `Your plan already goes below ${limit} without this purchase. With it, ${lowest}`,
+    alreadyBelowZero: `Your plan already goes below $0 without this purchase. With it, ${lowest}`,
+  }[verdict];
+  const comparisons = [
+    [
+      "Lowest balance",
+      `${money(before.lowest)} on ${shortDate(before.lowDate)}`,
+      `${money(after.lowest)} on ${shortDate(after.lowDate)}`,
+    ],
+    ["Days below $0", before.daysBelowZero, after.daysBelowZero],
+    [
+      amount(cushion) > 0 ? `Safe to spend today, with ${limit}` : "Safe to spend today",
+      money(before.safe.amount),
+      money(after.safe.amount),
+    ],
+  ];
+
+  return (
+    <>
+      <h3>
+        If you paid {money(price)} on {shortDate(date)}
+      </h3>
+      <p>{summary}</p>
+      <dl>
+        {comparisons.map(([label, now, then]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>Now: {now}</dd>
+            <dd>With this purchase: {then}</dd>
+          </div>
+        ))}
+      </dl>
+      {balanceDate && (
+        <p className="form-note">
+          {oldBalanceText(balanceDate)} These numbers start today, so the lowest balance on your
+          plan can be different.
+        </p>
+      )}
+      <p className="form-note">
+        An estimate from your plan, not financial advice. Your saved plan has not changed.
+      </p>
+    </>
+  );
+}
+
 function SafeToSpendCard({
   days,
   cushion,
   hasBills,
   onChangeCushion,
+  onTryPurchase,
 }: {
   days: ProjectedDay[];
   cushion: string;
   hasBills: boolean;
   onChangeCushion: () => void;
+  onTryPurchase: () => void;
 }) {
   const today = relativeDate(0);
   const result = safeToSpend(days, today, cushion);
   const hasCushion = amount(cushion) > 0;
-  const floor = hasCushion ? `your ${money(amount(cushion))} cushion` : "$0";
+  const floor = cushionText(cushion);
 
   let text = "Update your balance to see this.";
   if (result && !hasBills) text = "Add your bills to see this.";
@@ -880,19 +1073,21 @@ function SafeToSpendCard({
         </h2>
         {showAmount && <strong>{money(result.amount)}</strong>}
         <p>{text}</p>
-        {showAmount && days[0].date < today && (
-          <p>
-            Based on your {shortDate(days[0].date)} balance. If you have spent anything since then
-            that is not in your plan, update your balance first.
-          </p>
-        )}
+        {showAmount && days[0].date < today && <p>{oldBalanceText(days[0].date)}</p>}
         {showAmount && (
           <p className="safe-note">An estimate from your plan, not financial advice.</p>
         )}
       </div>
-      <button className="outline-button" onClick={onChangeCushion}>
-        {hasCushion ? "Change cushion" : "Set a cushion"}
-      </button>
+      <div className="safe-actions">
+        <button className="outline-button" onClick={onChangeCushion}>
+          {hasCushion ? "Change cushion" : "Set a cushion"}
+        </button>
+        {showAmount && (
+          <button className="outline-button" onClick={onTryPurchase}>
+            What if I buy this?
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -931,6 +1126,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [itemError, setItemError] = useState("");
   const [showBalance, setShowBalance] = useState(false);
   const [showCushion, setShowCushion] = useState(false);
+  const [showPurchase, setShowPurchase] = useState(false);
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null);
   const [itemKind, setItemKind] = useState<ItemKind>("bill");
   const [form, setForm] = useState(blankItem);
@@ -1510,6 +1706,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                     cushion={cushion}
                     hasBills={items.some((item) => item.kind === "bill")}
                     onChangeCushion={() => setShowCushion(true)}
+                    onTryPurchase={() => setShowPurchase(true)}
                   />
                 )}
               </>
@@ -1820,6 +2017,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           onSave={handleSaveCushion}
           onClose={() => setShowCushion(false)}
         />
+      )}
+      {showPurchase && (
+        <PurchaseForm days={days} cushion={cushion} onClose={() => setShowPurchase(false)} />
       )}
       {deletingItem && (
         <Dialog labelledBy="delete-title" saving={deleting} onClose={closeDelete}>

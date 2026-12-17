@@ -18,6 +18,15 @@ test("no tab scrolls sideways at any width", async ({ page }) => {
       expect.soft(scrollWidth, `${tab} at ${width}px`).toBeLessThanOrEqual(clientWidth);
     }
     for (const tab of await tabs.all()) await expect(tab).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Projection", exact: true }).click();
+    await page.getByRole("button", { name: "What if I buy this?" }).click();
+    await page.getByLabel("Price").fill("1234567.89");
+    await page.getByRole("button", { name: "Show the effect" }).click();
+    const sideways = await page
+      .locator("dialog form")
+      .evaluate((form) => form.scrollWidth - form.clientWidth);
+    expect.soft(sideways, `purchase form at ${width}px`).toBe(0);
+    await page.keyboard.press("Escape");
   }
 });
 

@@ -128,6 +128,13 @@ test("all text is readable in every theme", async ({ page }) => {
       expect.soft(await faintText(page), `${name}, ${opener}`).toEqual([]);
       await page.keyboard.press("Escape");
     }
+    await page.getByRole("button", { name: "What if I buy this?" }).click();
+    for (const price of ["", "50"]) {
+      await page.getByLabel("Price").fill(price);
+      await page.getByRole("button", { name: "Show the effect" }).click();
+      expect.soft(await faintText(page), `${name}, purchase "${price}"`).toEqual([]);
+    }
+    await page.keyboard.press("Escape");
   }
   await openSettings(page);
   await page.getByRole("button", { name: "Sign out" }).first().click();
