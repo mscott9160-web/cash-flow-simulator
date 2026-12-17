@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 import backend.api as api
 from backend.auth import create_access_token
-from backend.core.models import Account, IncomeSource, RecurrenceRule, RecurrenceType
+from backend.core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from backend.core.projection import project
 from backend.core.recurrence import expand_recurrence
 from backend.storage import ScenarioStore
@@ -113,7 +113,6 @@ def test_items_without_days_keep_the_1st_and_15th_and_can_be_recognized(plan):
     (_twice(day_of_month=15, second_day_of_month=15), "Choose two different days of the month"),
     (_twice(day_of_month=28, second_day_of_month=31), "Choose at least one day before the 28th, because both would be the same date in February"),
     (_twice(day_of_month=30, second_day_of_month=29), "Choose at least one day before the 28th, because both would be the same date in February"),
-    ({**_twice(**DAYS), "kind": "MONTHLY"}, "Only something that happens twice a month can have a second day"),
 ])
 def test_days_that_cannot_be_right_are_refused(plan, recurrence, message):
     item_id = web.post(f"{plan}/incomes", json={**PAY, "recurrence": _twice(**DAYS)}).json()["id"]
@@ -122,6 +121,79 @@ def test_days_that_cannot_be_right_are_refused(plan, recurrence, message):
         refused = send(f"{plan}/{path}", json={**item, "recurrence": recurrence})
         assert refused.status_code == 422
         assert [(error["loc"][-1], error["msg"]) for error in refused.json()["detail"]] == [("second_day_of_month", message)]
+
+
+KINDS = [kind.value for kind in RecurrenceType]
+BOTH = pytest.mark.parametrize(("path", "item"), [("incomes", PAY), ("bills", BILL)])
+
+
+def _edit_on_phone(plan, path, **recurrence):
+    """The installed phone app sends back everything it was given, with only the changed values replaced."""
+    saved = web.get(f"{plan}/{path}").json()[0]
+    fields = {key: saved[key] for key in ("name", "amount", "enabled", "flexibility") if key in saved}
+    return web.put(f"{plan}/{path}/{saved['item_id']}", json={**fields, "recurrence": {**saved["recurrence"], **recurrence}})
+
+
+@BOTH
+@pytest.mark.parametrize("new", KINDS)
+@pytest.mark.parametrize("old", KINDS)
+def test_the_installed_phone_app_can_change_any_frequency(plan, path, item, old, new):
+    days = DAYS if old == "SEMI_MONTHLY" else {}
+    web.post(f"{plan}/{path}", json={**item, "recurrence": {"kind": old, "anchor": "2026-12-16", **days}})
+    assert _edit_on_phone(plan, path, kind=new, anchor="2026-12-17").status_code == 200
+    kept = days if new == old else {}
+    assert web.get(f"{plan}/{path}").json()[0]["recurrence"] == {"day_of_month": None, "second_day_of_month": None, "kind": new, "anchor": "2026-12-17", **kept}
+    if new == "MONTHLY":  # On the new first date's day, not a day left over from before.
+        assert _paid(plan)[:2] == ["2026-12-17", "2027-01-15" if path == "incomes" else "2027-01-17"]
+
+
+def _save_directly(plan, path, kind, *days):
+    """As the server accepted them before it checked."""
+    rule, account_id = RecurrenceRule(RecurrenceType(kind), date(2026, 12, 16), *days), int(plan.rsplit("/", 1)[1])
+    if path == "incomes":
+        return api.store.create_income(account_id, IncomeSource("Pay", Decimal(100), rule))
+    return api.store.create_bill(account_id, Bill("Rent", Decimal(100), rule, Flexibility.FLEXIBLE))
+
+
+@BOTH
+@pytest.mark.parametrize("days", [(20, None), (None, 20), (15, 15), (30, 31)])
+def test_unusable_days_saved_earlier_do_not_block_an_edit(plan, path, item, days):
+    item_id = _save_directly(plan, path, "SEMI_MONTHLY", *days)
+    assert _edit_on_phone(plan, path, anchor="2026-12-17").status_code == 200
+    unchanged = _twice("2026-12-17", day_of_month=days[0], second_day_of_month=days[1])
+    assert web.get(f"{plan}/{path}").json()[0]["recurrence"] == unchanged
+    for changed in ((21, None), (16, 16), (29, 31)):  # Different unusable days are still refused.
+        recurrence = _twice(day_of_month=changed[0], second_day_of_month=changed[1])
+        assert web.put(f"{plan}/{path}/{item_id}", json={**item, "recurrence": recurrence}).status_code == 422
+    assert web.get(f"{plan}/{path}").json()[0]["recurrence"] == unchanged
+    assert _edit_on_phone(plan, path, kind="MONTHLY").status_code == 200
+    assert web.get(f"{plan}/{path}").json()[0]["recurrence"]["day_of_month"] is None
+
+
+@BOTH
+def test_unusable_days_saved_on_another_item_are_still_refused(plan, path, item):
+    _save_directly(plan, path, "SEMI_MONTHLY", 30, 31)
+    item_id = web.post(f"{plan}/{path}", json={**item, "recurrence": _twice(**DAYS)}).json()["id"]
+    recurrence = _twice(day_of_month=30, second_day_of_month=31)
+    assert web.put(f"{plan}/{path}/{item_id}", json={**item, "recurrence": recurrence}).status_code == 422
+
+
+@BOTH
+def test_an_edit_without_days_keeps_that_items_own_days(plan, path, item):
+    chosen = [DAYS, {"day_of_month": 10, "second_day_of_month": 25}]
+    ids = [web.post(f"{plan}/{path}", json={**item, "recurrence": _twice(**days)}).json()["id"] for days in chosen]
+    for item_id in ids:
+        assert web.put(f"{plan}/{path}/{item_id}", json={**item, "recurrence": _twice()}).status_code == 200
+    assert [saved["recurrence"] for saved in web.get(f"{plan}/{path}").json()] == [_twice(**days) for days in chosen]
+
+
+@BOTH
+def test_a_monthly_day_is_not_kept_for_twice_a_month(plan, path, item):
+    monthly = {"kind": "MONTHLY", "anchor": "2026-12-16", "day_of_month": 20}
+    item_id = web.post(f"{plan}/{path}", json={**item, "recurrence": monthly}).json()["id"]
+    assert web.get(f"{plan}/{path}").json()[0]["recurrence"]["day_of_month"] == 20
+    assert web.put(f"{plan}/{path}/{item_id}", json={**item, "recurrence": _twice()}).status_code == 200
+    assert web.get(f"{plan}/{path}").json()[0]["recurrence"] == _twice(day_of_month=None, second_day_of_month=None)
 
 
 @pytest.mark.parametrize("days", [{"day_of_month": 0, "second_day_of_month": 15}, {"day_of_month": 1, "second_day_of_month": 32}, {"day_of_month": "x", "second_day_of_month": 15}])
