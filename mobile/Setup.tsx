@@ -1,20 +1,9 @@
 // The four steps that start a plan. Each one is saved at once, so stopping loses only the current step.
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 
-import { EVERYDAY_SPENDING, findLostSave, missingParts } from "./answer";
-import {
-  addItem,
-  createAccount,
-  getBills,
-  getIncomes,
-  ServerError,
-  updateBill,
-  updateIncome,
-  type Bill,
-  type NewItem,
-  type RecurrenceKind,
-  type SavedItem,
-} from "./api";
+import { EVERYDAY_SPENDING, missingParts } from "./answer";
+import { createAccount, type Bill, type NewItem, type RecurrenceKind, type SavedItem } from "./api";
+import { couldNotSave, useSaveItem } from "./saveItem";
 import { daysProblem, daysToSave } from "./twiceAMonth";
 import {
   AccessibilityInfo,
@@ -40,54 +29,11 @@ import {
 
 type Problem = { at: string; text: string };
 
-const couldNotSave = (caught: unknown) =>
-  caught instanceof ServerError
-    ? caught.message
-    : "Could not save. Check your connection and try again.";
-
 function dateProblem(value: string) {
   const day = new Date(`${value}T12:00:00Z`);
   const real = !Number.isNaN(day.getTime()) && day.toISOString().startsWith(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !real) return "Enter the date as YYYY-MM-DD.";
   return value < today() ? "Pick today or a later day." : "";
-}
-
-/**
- * Adds an item. If an earlier try failed, the server may have saved it anyway, so this looks for it first.
- * An item that was saved and then corrected is changed, not added again.
- */
-function useSaveItem(token: string, knownIds: number[]) {
-  const known = useRef(knownIds);
-  const tries = useRef<NewItem[]>([]);
-  return async function save(accountId: number, item: NewItem, onFound: (item: NewItem) => void) {
-    if (tries.current.length) {
-      const saved: SavedItem[] =
-        item.kind === "income"
-          ? await getIncomes(token, accountId)
-          : await getBills(token, accountId);
-      const found = tries.current
-        .map((tried) => findLostSave(saved, known.current, tried))
-        .find(Boolean);
-      if (found) {
-        const same = Boolean(findLostSave([found], [], item));
-        if (!same && found.name.trim() === item.name.trim()) {
-          tries.current.push(item);
-          const { amount, recurrence } = item;
-          if (item.kind === "income")
-            await updateIncome(token, accountId, { ...found, amount, recurrence });
-          else await updateBill(token, accountId, { ...(found as Bill), amount, recurrence });
-        }
-        known.current = [...known.current, found.item_id];
-        tries.current = [];
-        if (same || found.name.trim() === item.name.trim()) return;
-        onFound(found); // The person has gone on to another item, so show that this one was saved.
-      }
-    }
-    tries.current.push(item);
-    const id = await addItem(token, accountId, item);
-    known.current = [...known.current, id];
-    tries.current = [];
-  };
 }
 
 /** The frame around each step. */

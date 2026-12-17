@@ -4,7 +4,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { answerText, missingParts } from "./answer";
 import {
-  addItem,
   updateAccount,
   createOverride,
   deleteAccount,
@@ -40,6 +39,7 @@ import {
   type SavedItem,
 } from "./api";
 import { safeToSpend } from "./safeToSpend";
+import { couldNotSave, useSaveItem } from "./saveItem";
 import { Setup } from "./Setup";
 import {
   BILL_GONE,
@@ -386,7 +386,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
       <Text style={styles.hero}>See when your balance could run low, up to 90 days ahead.</Text>
       <Text style={styles.intro}>Add your balance, pay, and bills. No bank login needed.</Text>
       <View style={styles.panel}>
-        <View style={styles.tabs}>
+        <View accessibilityRole="tablist" style={styles.tabs}>
           <Tab label="Log in" selected={mode === "login"} onPress={() => setMode("login")} />
           <Tab
             label="Register"
@@ -1063,6 +1063,7 @@ function TabbedDashboard({
         key={modalItem ? `${modalItem.kind}-${modalItem.item_id}` : "new"}
         visible={showAdd || Boolean(modalItem)}
         editingItem={modalItem}
+        knownIds={[...incomes, ...bills].map((item) => item.item_id)}
         token={token}
         accountId={accountId}
         onClose={() => {
@@ -1662,7 +1663,9 @@ function SuggestionPanel({
   const styles = useStyles();
   const recommendationStyles = useRecommendationStyles();
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
+  // Only about the suggestion that could not be applied, so it goes away when a newer one loads.
+  const [failed, setFailed] = useState<{ text: string; suggestion: Optimization } | null>(null);
+  const actionError = failed?.suggestion === optimization ? failed.text : "";
   const title = useRef<ComponentRef<typeof Text>>(null);
 
   const state = suggestionState(projection, date, incomes, bills, optimization);
@@ -1693,7 +1696,7 @@ function SuggestionPanel({
   async function apply() {
     if (!move || !bill) return;
     setBusy(true);
-    setActionError("");
+    setFailed(null);
     try {
       await createOverride(token, accountId, {
         item_id: bill.item_id,
@@ -1702,11 +1705,12 @@ function SuggestionPanel({
       });
       onApplied();
     } catch (caught) {
-      setActionError(
+      const text =
         caught instanceof Error
           ? `Could not apply this change: ${caught.message}`
-          : "Could not apply this change.",
-      );
+          : "Could not apply this change.";
+      setFailed({ text, suggestion: optimization });
+      AccessibilityInfo.announceForAccessibility(text);
     } finally {
       setBusy(false);
     }
@@ -1835,6 +1839,7 @@ function AppliedOverride({
 function AddModal({
   visible,
   editingItem,
+  knownIds,
   token,
   accountId,
   onClose,
@@ -1842,6 +1847,7 @@ function AddModal({
 }: {
   visible: boolean;
   editingItem: SavedItem | null;
+  knownIds: number[];
   token: string;
   accountId: number;
   onClose: () => void;
@@ -1865,6 +1871,7 @@ function AddModal({
   const [secondDay, setSecondDay] = useState(
     () => editingItem?.recurrence.second_day_of_month ?? null,
   );
+  const saveItem = useSaveItem(token, knownIds);
   const twiceAMonth = recurrence === "SEMI_MONTHLY";
   const sheet = useRef<ComponentRef<typeof ScrollView>>(null);
   const [busy, setBusy] = useState(false);
@@ -1921,7 +1928,7 @@ function AddModal({
         if (kind === "income") await updateIncome(token, accountId, nextItem);
         else await updateBill(token, accountId, nextItem as Bill);
       } else
-        await addItem(token, accountId, {
+        await saveItem(accountId, {
           kind,
           name,
           amount: plainAmount(amount),
@@ -1934,7 +1941,7 @@ function AddModal({
       setSecondDay(null);
       onSaved();
     } catch (caught) {
-      fail("form", caught instanceof Error ? caught.message : "Could not save item");
+      fail("form", couldNotSave(caught));
     } finally {
       setBusy(false);
     }
@@ -1951,7 +1958,7 @@ function AddModal({
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
-          <View style={styles.segmented}>
+          <View accessibilityRole={editingItem ? undefined : "tablist"} style={styles.segmented}>
             {editingItem ? (
               <Text style={styles.muted}>{kind === "income" ? "Income" : "Bill"}</Text>
             ) : (
@@ -2171,7 +2178,12 @@ function Tab({
 }) {
   const styles = useStyles();
   return (
-    <Pressable onPress={onPress} style={[styles.tab, selected && styles.tabSelected]}>
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.tab, selected && styles.tabSelected]}
+    >
       <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{label}</Text>
     </Pressable>
   );
