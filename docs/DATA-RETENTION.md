@@ -1,7 +1,7 @@
 # Data Retention
 
 **Status:** Draft. Periods approved by the owner on 2026-12-14, except for invited email addresses, which still need approval. Takes effect with the [Privacy Notice](PRIVACY.md).
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 | Data | How long it is kept |
 | --- | --- |
@@ -18,7 +18,7 @@ Each sign-in restarts the 12 months. When they run out, the login and all its pl
 
 ## How Deletion Works
 
-Deleting an account immediately removes the login and all its plans from the live database. If the database ever has to be restored from a backup, an account deleted in the previous few days could reappear. We will delete it again when we can identify it.
+Deleting an account immediately removes the login and all its plans from the live database. If the database ever has to be restored from a backup, an account deleted in the previous few days could reappear. We delete it again before the service reopens when our logs, which are kept for 7 days, still show the deletion.
 
 The API removes expired sample copies and unused accounts when it starts and every hour. It also keeps at most 500 sample copies and removes the oldest first.
 
@@ -28,4 +28,5 @@ The API removes expired sample copies and unused accounts when it starts and eve
 - Log retention follows Render's current plan. There is no separate error-tracking service.
 - Manual backup files must be access-controlled and deleted within 7 days. Databases restored for a rehearsal must contain synthetic data only and be deleted afterward. See [POSTGRES-BACKUP-RESTORE-REHEARSAL.md](POSTGRES-BACKUP-RESTORE-REHEARSAL.md).
 - Update this page, the Privacy Notice, and `INACTIVE_USER_RETENTION` in `backend/api.py` together.
+- After any restore, delete again every account that was deleted since the backup, before opening the site. Follow the [recovery steps](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery).
 - If the law requires keeping specific data, pause deletion for that data only and record why.

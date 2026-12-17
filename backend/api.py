@@ -5,6 +5,10 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 import logging
+import os
+import re
+import sys
+import traceback
 from threading import Lock
 from time import perf_counter
 from typing import Annotated, Callable
@@ -17,11 +21,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
 from pydantic_core import PydanticCustomError
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.routing import Match
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
 from .core.projection import MAX_SHIFT, project
-from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, sign_in_limiter, verify_password
+from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, sign_in_limiter, verify_password, warn_limit
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
 from .storage import ItemRecord, ScenarioStore
@@ -222,7 +228,23 @@ class OptimizationResponse(BaseModel):
 
 settings = Settings.from_environment()
 logger = logging.getLogger("cashflow.api")
+# For every "cashflow" logger. Without this, Python shows only warnings.
+_log_output = logging.StreamHandler(sys.stdout)
+_log_output.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+logging.getLogger("cashflow").setLevel(logging.INFO)
+logging.getLogger("cashflow").addHandler(_log_output)
 _demo_lock = Lock()
+
+
+def _warn_service_limit(what: str) -> None:
+    """For limits that everyone shares. Alerts match the words "service limit reached", so keep them."""
+    logger.warning("service limit reached: %s", what)
+
+
+def _describe(error: Exception) -> str:
+    """The kind of error and the lines of ours it came through, without its message."""
+    ours = [frame for frame in traceback.extract_tb(error.__traceback__) if frame.filename.startswith(os.path.dirname(__file__))]
+    return f"{type(error).__name__} at {' > '.join(f'{os.path.basename(frame.filename)}:{frame.lineno}' for frame in ours)}"
 
 
 # Published in docs/DATA-RETENTION.md. Change both together.
@@ -241,8 +263,8 @@ async def _delete_old_data_hourly() -> None:
     while True:
         try:
             await asyncio.to_thread(_delete_old_data)
-        except Exception:
-            logger.exception("data cleanup failed")
+        except Exception as error:
+            logger.error("data cleanup failed: %s", _describe(error))
         await asyncio.sleep(3600)
 
 
@@ -253,7 +275,8 @@ async def lifespan(_: FastAPI):
     cleanup.cancel()
 
 
-app = FastAPI(title="Cashflow Simulator API", version="0.1.0", lifespan=lifespan)
+NO_DOCS = {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(title="Cashflow Simulator API", version="0.1.0", lifespan=lifespan, **({} if settings.environment == "development" else NO_DOCS))
 
 
 @app.exception_handler(RequestValidationError)
@@ -296,30 +319,31 @@ class BodyLimit:
 app.add_middleware(BodyLimit)
 
 
-@app.middleware("http")
-async def request_context_middleware(request, call_next):
-    request_id = request.headers.get("X-Request-ID", "").strip() or str(uuid4())
-    started_at = perf_counter()
-    response = None
-    status_code = 500
-    try:
-        response = await call_next(request)
-        status_code = response.status_code
-        return response
-    finally:
-        duration_ms = (perf_counter() - started_at) * 1000
-        logger.info(
-            "request method=%s path=%s status=%s duration_ms=%.2f request_id=%s",
-            request.method,
-            request.url.path,
-            status_code,
-            duration_ms,
-            request_id,
-        )
-        if response is not None:
-            response.headers["X-Request-ID"] = request_id
+class SafeErrors:
+    """Answers when something breaks. The log gets only the kind of error and where, because error messages can contain personal data."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def note(message):
+            nonlocal started
+            started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, note)
+        except Exception as error:
+            logger.error("unhandled error: %s request_id=%s", _describe(error), scope.get("request_id"))
+            if not started:
+                await JSONResponse({"detail": "Something went wrong. Try again in a moment."}, status_code=500)(scope, receive, send)
 
 
+app.add_middleware(SafeErrors)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins),
@@ -327,6 +351,62 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+DOCS_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc"} if settings.environment == "development" else set()
+METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+RESPONSE_HEADERS = {
+    "Cache-Control": "no-store",  # Almost every response is personal.
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000",  # Browsers ignore this on http://localhost.
+}
+
+
+class RequestLog:
+    """Adds the headers above and a log line to every request. Added last, so it also covers requests refused by the others."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        supplied = Headers(scope=scope).get("x-request-id", "")
+        # It ends up in the log, so accept only something that looks like an id.
+        request_id = scope["request_id"] = supplied if re.fullmatch(r"[A-Za-z0-9-]{1,36}", supplied) else str(uuid4())
+        started_at, finished_at, status = perf_counter(), None, 500
+
+        async def note(message):
+            nonlocal finished_at, status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                headers = MutableHeaders(scope=message)
+                headers.update({**RESPONSE_HEADERS, "X-Request-ID": request_id})
+                if scope["path"] not in DOCS_PATHS:  # Those pages load scripts.
+                    headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                finished_at = perf_counter()  # Emails are sent after this.
+
+        try:
+            await self.app(scope, receive, note)
+        finally:
+            path = _route_template(scope)
+            if (path, status) != ("/health", 200):  # Render asks every few seconds.
+                method = scope["method"] if scope["method"] in METHODS else "OTHER"
+                duration_ms = ((finished_at or perf_counter()) - started_at) * 1000
+                logger.info("request method=%s path=%s status=%s duration_ms=%.2f request_id=%s", method, path, status, duration_ms, request_id)
+
+
+def _route_template(scope) -> str:
+    """Never the real path, which has ids and anything else a visitor typed."""
+    route = scope.get("route") or next((route for route in app.routes if route.matches(scope)[0] != Match.NONE), None)
+    return getattr(route, "path", "unknown")
+
+
+app.add_middleware(RequestLog)
 store = ScenarioStore(settings.database_url or settings.database_path)
 
 
@@ -373,7 +453,8 @@ async def health() -> dict[str, str]:
 def ready() -> dict[str, str]:
     try:
         store.check_ready()
-    except Exception:
+    except Exception as error:
+        logger.error("database check failed: %s", type(error).__name__)
         raise HTTPException(status_code=503, detail="Database is unavailable")
     return {"status": "ready"}
 
@@ -438,6 +519,8 @@ def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     limited = not sign_in_limiter.allow_all(*limits)  # Counted before the check, so simultaneous guesses cannot slip past.
     user = store.get_user_by_email(email)
     correct = verify_password(request.password, user and user["password_hash"])
+    if limited:
+        warn_limit("sign-ins for one address")
     # Past the limit, the right password still works where its owner has signed in before. Every other attempt gets this answer,
     # after the same work, so it does not reveal whether the address has an account or the password was right.
     if limited and not (correct and familiar_networks.knows(int(user["id"]), network)):
@@ -478,12 +561,12 @@ def _email_link(purpose: str, email: str, write: Callable[[str], tuple[str, str]
     if purpose == "sign-up":
         totals.append(("everyone", "all sign-up", SIGN_UP_EMAILS_PER_DAY, DAY))
     if not email_limiter.allow_all(address_limit):
-        logger.warning("%s email not sent: limit for one address", purpose)
+        warn_limit(f"{purpose} email not sent: limit for one address")
         return
     # An email that is not sent leaves no link, so it must not count toward the address.
     if not email_limiter.allow_all(*totals):
         email_limiter.undo(address_limit)
-        logger.error("%s email not sent: daily limit for the whole service", purpose)
+        _warn_service_limit(f"{purpose} email not sent: daily limit for the whole service")
         return
     # Written again now that it is counted. A link from before could have been cancelled by a password change in between.
     message = write(email)
@@ -590,7 +673,9 @@ def start_demo(request: DemoRequest, http_request: Request) -> LoginResponse:
     plan = sample_plan(request.as_of)
     # One at a time, so simultaneous visitors cannot exceed the limit. This relies on running a single API instance.
     with _demo_lock:
-        store.delete_expired_users(now, MAX_DEMO_USERS - 1)
+        store.delete_expired_users(now, MAX_DEMO_USERS)
+        if store.delete_expired_users(now, MAX_DEMO_USERS - 1):
+            _warn_service_limit("the oldest sample plan was deleted early")
         user_id, account_id = store.create_sample_user(f"{uuid4()}@demo.invalid", now + DEMO_LIFETIME, *plan)
     return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=account_id)
 
@@ -814,7 +899,7 @@ class CalculationQueue:
     """Runs one calculation at a time, so a flood of them cannot take every thread from ordinary requests."""
 
     MAX_WAITING = 12
-    MAX_WAITING_PER_NETWORK = 6
+    MAX_WAITING_PER_NETWORK = 2  # One open plan. Both apps try again when a second one is refused.
     MAX_SECONDS = 15
 
     def __init__(self) -> None:
@@ -826,11 +911,16 @@ class CalculationQueue:
     def turn(self, network: str):
         busy = HTTPException(status_code=503, detail="The service is busy. Try again in a moment.", headers={"Retry-After": "5"})
         with self._counts_lock:
-            if self._waiting.total() >= self.MAX_WAITING or self._waiting[network] >= self.MAX_WAITING_PER_NETWORK:
+            if self._waiting[network] >= self.MAX_WAITING_PER_NETWORK:
+                warn_limit("waiting calculations from one network")
+                raise busy
+            if self._waiting.total() >= self.MAX_WAITING:
+                _warn_service_limit("calculation queue is full")
                 raise busy
             self._waiting[network] += 1
         try:
             if not self._turn.acquire(timeout=self.MAX_SECONDS):
+                _warn_service_limit("calculation waited too long")
                 raise busy
             try:
                 yield
@@ -847,8 +937,9 @@ calculations = CalculationQueue()
 
 
 def _limit_calculations(request: Request) -> str:
-    network = client_key(request, settings.client_ip_header)
+    network = home_network(client_key(request, settings.client_ip_header))
     if not auth_rate_limiter.allow(network, "calculation", CALCULATIONS_PER_MINUTE, 60):
+        warn_limit("calculations from one network")
         raise HTTPException(status_code=429, detail="Too many requests. Wait a minute and try again.", headers={"Retry-After": "60"})
     return network
 
@@ -898,6 +989,7 @@ def saved_optimization(account_id: Id, http_request: Request, horizon_days: Hori
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
     if not auth_rate_limiter.allow(str(user_id), "optimization", OPTIMIZATIONS_PER_MINUTE, 60):
+        warn_limit("suggestions for one person")
         raise HTTPException(status_code=429, detail="Too many requests. Wait a minute and try again.", headers={"Retry-After": "60"})
     with calculations.turn(_limit_calculations(http_request)):
         result = optimize_schedule(account, store.get_items(account_id, "income"), store.get_items(account_id, "bill"), horizon_days, store.get_core_overrides(account_id))

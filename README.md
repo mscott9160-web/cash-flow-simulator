@@ -73,7 +73,7 @@ $env:AUTH_SECRET = 'local-development-auth-secret-32-bytes'
 $env:DATABASE_PATH = Join-Path $PWD 'cashflow-local.sqlite'
 $env:CORS_ORIGINS = 'http://localhost:5173'
 $env:ENVIRONMENT = 'development'
-python -m uvicorn backend.api:app --host localhost --port 8000
+python -m uvicorn backend.api:app --host localhost --port 8000 --no-access-log --ws none
 ```
 
 Start the web client in another:
@@ -155,6 +155,13 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 The API reads `DATABASE_URL`, `DATABASE_PATH`, `CORS_ORIGINS`, `AUTH_SECRET`, and `ENVIRONMENT`. `DATABASE_URL` takes precedence and accepts SQLAlchemy URLs such as `postgresql+psycopg://user:password@host/database`; when it is unset, local SQLite uses `DATABASE_PATH` or `cashflow.db`. `ENVIRONMENT` must be `development` (the default), `staging`, `aws-demo`, `production`, or `prod`; any other value stops startup. Everything except `development` requires a private `AUTH_SECRET` of at least 32 characters, and `RESEND_API_KEY` is refused in `development`. Requests receive an `X-Request-ID`; logs contain request metadata only, not credentials or financial payloads.
 
 The default compose setup remains SQLite. To start the optional local PostgreSQL service, run `docker compose --profile postgres up postgres`, then point the backend at its URL, for example `DATABASE_URL=postgresql+psycopg://cashflow:cashflow-local-only@localhost:5432/cashflow`. Run `alembic upgrade head` against the selected database before starting a production deployment. Alembic uses the same `DATABASE_URL` precedence as the API.
+
+The container runs as a normal user named `app`. If its data volume was created by an earlier version, give that user the files once, then start as usual:
+
+```powershell
+docker compose build backend
+docker compose run --rm --user root backend chown -R app /data
+```
 
 SQLite backup and restore utilities are in `scripts/backup_sqlite.py` and `scripts/restore_sqlite.py`. Stop the API before restoring a live database.
 
