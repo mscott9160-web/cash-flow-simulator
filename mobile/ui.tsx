@@ -53,6 +53,16 @@ export const shortMoney = (value: string | number) => money(String(value)).repla
 export const dateLabel = (value: string) =>
   new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
+export function Loading() {
+  const { color } = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.loading}>
+      <ActivityIndicator color={color.accent} />
+      <Text style={styles.muted}>Opening your plan...</Text>
+    </View>
+  );
+}
 export function Screen({
   children,
   hasFields = false,

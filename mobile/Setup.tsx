@@ -2,7 +2,14 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 
 import { EVERYDAY_SPENDING, missingParts } from "./answer";
-import { createAccount, type Bill, type NewItem, type RecurrenceKind, type SavedItem } from "./api";
+import {
+  createAccount,
+  findPlan,
+  type Bill,
+  type NewItem,
+  type RecurrenceKind,
+  type SavedItem,
+} from "./api";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { daysProblem, daysToSave } from "./twiceAMonth";
 import {
@@ -12,6 +19,7 @@ import {
   Header,
   isAmount,
   Keyboard,
+  Loading,
   plainAmount,
   Platform,
   Pressable,
@@ -26,6 +34,8 @@ import {
   useStyles,
   View,
 } from "./ui";
+
+const CANNOT_CHECK = "Could not check for a saved plan. Check your connection and try again.";
 
 type Problem = { at: string; text: string };
 
@@ -133,11 +143,13 @@ function useProblem() {
 function BalanceStep({
   token,
   onSaved,
+  onFound,
   onLogout,
   onDelete,
 }: {
   token: string;
   onSaved: (accountId: number) => void;
+  onFound: (accountId: number) => void;
   onLogout: () => void;
   onDelete: () => void;
 }) {
@@ -145,11 +157,24 @@ function BalanceStep({
   const [balance, setBalance] = useState("");
   const [saving, setSaving] = useState(false);
   const { problem, fail, clear } = useProblem();
+  const tried = useRef(false);
   async function save() {
     Keyboard.dismiss();
     if (!isAmount(balance)) return fail("balance", "Enter a balance, such as 1200.50.");
     clear();
     setSaving(true);
+    if (tried.current) {
+      // The last try may have made a plan although its reply was lost. A second plan would hide it.
+      try {
+        const found = await findPlan(token);
+        if (found) return onFound(found);
+      } catch {
+        fail("form", CANNOT_CHECK);
+        setSaving(false);
+        return;
+      }
+    }
+    tried.current = true;
     try {
       // Today's everyday spending still has to be counted, so this does not say that today is complete.
       onSaved(await createAccount(token, plainAmount(balance), today()));
@@ -188,7 +213,6 @@ function BalanceStep({
             accessibilityHint={problem?.at === "balance" ? problem.text : undefined}
             // The decimal pad has no minus sign, which an overdrawn balance needs.
             keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
-            placeholder="1000.00"
           />
           {problemAt("balance")}
           {problemAt("form")}
@@ -231,6 +255,7 @@ function ItemStep({
   accountId,
   knownIds,
   onNext,
+  onSkip,
   onLogout,
 }: {
   kind: "income" | "bill";
@@ -238,6 +263,7 @@ function ItemStep({
   accountId: number;
   knownIds: number[];
   onNext: () => void;
+  onSkip: () => void;
   onLogout: () => void;
 }) {
   const words = itemSteps[kind];
@@ -272,7 +298,7 @@ function ItemStep({
 
   async function save(then: "another" | "next") {
     Keyboard.dismiss();
-    if (then === "next" && !typed) return onNext();
+    if (then === "next" && !typed) return onSkip();
     if (!name.trim()) return fail("name", "Enter a name.");
     if (!isAmount(amount) || Number(plainAmount(amount)) <= 0)
       return fail("amount", "Enter an amount above $0.");
@@ -389,12 +415,14 @@ function SpendingStep({
   accountId,
   knownIds,
   onNext,
+  onSkip,
   onLogout,
 }: {
   token: string;
   accountId: number;
   knownIds: number[];
   onNext: () => void;
+  onSkip: () => void;
   onLogout: () => void;
 }) {
   const styles = useStyles();
@@ -453,10 +481,25 @@ function SpendingStep({
             onPress={save}
             disabled={saving}
           />
-          <SecondButton title="Skip for now" onPress={onNext} disabled={saving} />
+          <SecondButton title="Skip for now" onPress={onSkip} disabled={saving} />
         </>
       )}
     </Step>
+  );
+}
+
+/** Shown when it is not known whether there is a plan, so that a second one is not made. */
+function CannotCheck({ onRetry, onLogout }: { onRetry: () => void; onLogout: () => void }) {
+  const styles = useStyles();
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(CANNOT_CHECK);
+  }, []);
+  return (
+    <Screen>
+      <Header onLogout={onLogout} />
+      <Text style={[styles.error, { marginTop: 24, marginBottom: 16 }]}>{CANNOT_CHECK}</Text>
+      <Action title="Try again" onPress={onRetry} />
+    </Screen>
   );
 }
 
@@ -487,18 +530,47 @@ export function Setup({
     ...missingParts(incomes, bills).map((part) => partSteps[part]),
   ]);
   const step = steps[0];
+  const [check, setCheck] = useState<"running" | "failed" | "done">(accountId ? "done" : "running");
   const open = useRef(true);
+  function lookForPlan() {
+    findPlan(token).then(
+      (found) => {
+        if (!open.current) return;
+        if (found) onDone(found);
+        else setCheck("done");
+      },
+      () => open.current && setCheck("failed"),
+    );
+  }
   useEffect(() => {
     open.current = true;
+    if (!accountId) lookForPlan();
     return () => {
       open.current = false;
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const stepShownAt = useRef(-Infinity);
+  /** The next step has the same button in the same place, so the second tap of a double tap is ignored. */
+  function skip() {
+    if (performance.now() - stepShownAt.current > 700) next();
+  }
   function next() {
     if (!open.current) return; // Signed out while a step was being saved.
+    stepShownAt.current = performance.now();
     if (steps.length > 1) setSteps(steps.slice(1));
     else if (plan) onDone(plan);
   }
+  if (check === "running") return <Loading />;
+  if (check === "failed")
+    return (
+      <CannotCheck
+        onRetry={() => {
+          setCheck("running");
+          lookForPlan();
+        }}
+        onLogout={onLogout}
+      />
+    );
   if (step === 1 || !plan)
     return (
       <BalanceStep
@@ -507,11 +579,12 @@ export function Setup({
           setPlan(id);
           next();
         }}
+        onFound={(id) => open.current && onDone(id)}
         onLogout={onLogout}
         onDelete={onDelete}
       />
     );
-  const shared = { token, accountId: plan, onNext: next, onLogout };
+  const shared = { token, accountId: plan, onNext: next, onSkip: skip, onLogout };
   const billIds = bills.map((bill) => bill.item_id);
   if (step === 4) return <SpendingStep {...shared} knownIds={billIds} />;
   return step === 2 ? (

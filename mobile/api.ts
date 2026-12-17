@@ -190,6 +190,16 @@ export async function signOut() {
   await SecureStore.deleteItemAsync(ACCOUNT_KEY);
 }
 
+/** The plan this person already has, or null. It may have been made on another device. */
+export async function findPlan(token: string) {
+  const response = await request("/api/v1/users/me", {}, token);
+  const { account_id } = (await response.json()) as { account_id?: number | null };
+  if (account_id === undefined) throw new Error("The server did not say whether there is a plan");
+  if (account_id && (await isActiveSession(token)))
+    await SecureStore.setItemAsync(ACCOUNT_KEY, String(account_id));
+  return account_id;
+}
+
 export async function createAccount(token: string, startingBalance: string, asOf: string) {
   const response = await request(
     "/api/v1/accounts",
@@ -201,6 +211,7 @@ export async function createAccount(token: string, startingBalance: string, asOf
   return account.id;
 }
 
+/** Returns whether the server also kept the answer about that day. An older server drops it. */
 export async function updateAccount(
   token: string,
   accountId: number,
@@ -220,6 +231,8 @@ export async function updateAccount(
     },
     token,
   );
+  // The reply to the change has only an id, so read it back.
+  return (await getAccount(token, accountId)).day_complete === dayComplete;
 }
 
 export async function getAccount(token: string, accountId: number) {
