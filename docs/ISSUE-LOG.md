@@ -29,7 +29,7 @@ Some security improvements are still in progress and are added here once they ar
 | A17 | Two payments on one date were counted once                                                                         | The two twice-a-month dates were treated as one               | Count both (#45)                                                                             | Waiting           |
 | A18 | Safe to spend can be one cent too high on balances above about $1 billion                                          | Limits of computer decimals                                   | None                                                                                         | Accepted          |
 | A19 | A message can name a day below $0 that has already passed, or show "Failed to fetch" after a change was saved      | Wording does not check the date or the save                   | Not started                                                                                  | Open              |
-| A20 | On a shared phone, a late answer for the last person could leave the next person's plan blank until they refreshed | The app started a refresh before checking who was signed in   | Check first (#45)                                                                            | Waiting           |
+| A20 | On a shared phone, a late answer for the last person could leave the next person's plan blank until they refreshed | The app started a refresh before checking who was signed in   | Check first (#45). No automatic test                                                         | Waiting           |
 
 ## Accounts and privacy
 
