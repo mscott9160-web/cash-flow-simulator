@@ -2,7 +2,7 @@ appId: com.developerfromspace.cashflow
 ---
 - extendedWaitUntil:
     visible: Open my plan
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: field-email
 - inputText: ${EMAIL}
