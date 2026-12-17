@@ -17,3 +17,36 @@ appId: com.developerfromspace.cashflow
     timeout: 20000
 - takeScreenshot: ${maestro.platform}-light-alert
 - tapOn: Cancel
+- extendedWaitUntil:
+    notVisible: Delete permanently
+    timeout: 20000
+
+# Match device is light again after a dark theme.
+- runFlow: go-to-top.yaml
+- tapOn:
+    id: theme-dusk
+- extendedWaitUntil:
+    visible:
+      id: theme-dusk
+      selected: true
+    timeout: 20000
+- tapOn:
+    id: theme-device
+- extendedWaitUntil:
+    visible:
+      id: theme-device
+      selected: true
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-light-after-dusk
+- tapOn: Close settings
+- extendedWaitUntil:
+    notVisible:
+      id: theme-device
+    timeout: 20000
+- tapOn:
+    id: update-balance
+- tapOn:
+    id: field-current-balance
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-light-keyboard
