@@ -61,7 +61,7 @@ To put a backup file into real use, follow steps 1, 2, and 4 to 10 below, with t
 
 ## Render point-in-time recovery
 
-**Status:** Approved by the owner on 2026-12-14. Making and checking a copy (steps 3 and 5) was rehearsed that day. The steps for closing the site, deleting accounts again, and setting a new secret were added on 2026-12-16. They were tried on a local PostgreSQL 18 database, not on Render. Results of the rehearsal are in [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
+**Status:** Approved by the owner on 2026-12-14. Making and checking a copy (steps 3 and 5) was rehearsed that day. The steps for closing the site, deleting accounts again, and setting a new secret were added on 2026-12-16 and extended on 2026-12-17. They were tried on a local PostgreSQL 18 database, not on Render. Results of the rehearsal are in [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
 The service owner approves every restore, service switch, and database deletion. Keep the site closed until step 7.
 
@@ -76,11 +76,43 @@ The service owner approves every restore, service switch, and database deletion.
    ```
 
    Continue only when it prints `still there: []`. Numbers that are not in the copy are skipped.
-5. **Check the copy.** With the same `DATABASE_URL`, run the API locally and check `/ready`, login, an export, and a projection with a test account. Then run `Remove-Item Env:DATABASE_URL` and remove your IP address from the copy.
+
+   Then move the copy's account numbers ahead, so that new accounts never get a number used before:
+
+   ```powershell
+   python -c "from sqlalchemy import text; from backend.storage import ScenarioStore
+   with ScenarioStore()._connect() as database:
+       print(database.execute(text('''SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT last_value FROM users_id_seq) + 1000000)''')).scalar_one())"
+   ```
+
+   Write down the number it prints and keep it for the next restore. If an earlier restore printed a number, the new one must be at least 1,000,000 higher. If it is not, run the command again until it is.
+5. **Check the copy.** Use the same version of the code as the live API, and the same `DATABASE_URL`. First run `python -m alembic upgrade head`, because the copy may be from before the latest database change. Then run the API locally and check `/ready`, login, an export, and a projection with a test account.
+
+   **After a break-in, make everyone choose a new password.** The app has no button for this, so run:
+
+   ```powershell
+   python -c "from sqlalchemy import text; from backend.storage import ScenarioStore
+   with ScenarioStore()._connect() as database:
+       print(database.execute(text('''UPDATE users SET password_hash = '', token_version = token_version + 1 WHERE expires_at IS NULL''')).rowcount, 'passwords cancelled')"
+   ```
+
+   Old passwords stop working, and plans stay. Each person gets back in with **Forgot your password?**, so check first that the hosted API can send email. It sends at most 90 emails a day, so with more accounts than that, some people have to wait a day or more.
+
+   Finally, run `Remove-Item Env:DATABASE_URL` and remove your IP address from the copy.
 6. **Switch the API to the copy, with a new secret.** In Render, set `DATABASE_URL` to the copy's internal URL and `AUTH_SECRET` to a new random value of at least 32 characters, then save and deploy both together. If the API is suspended, choose **Save only** and continue. Everyone has to sign in again, and links in emails that were already sent stop working. Do not reuse the old secret.
 7. **Open the site.** Turn off Maintenance Mode, or resume the API and make sure it deployed with the new values. Verify `/health`, `/ready`, and the hosted E2E.
-8. **Tell people what to check.** Anything saved after the restore point is not in the copy. That includes new accounts, plan changes, and password changes, so ask anyone who changed or reset their password after the restore point to reset it again.
-9. **Keep the original** until the owner confirms the result. To go back to it before step 7, set `DATABASE_URL` to its internal URL and deploy. After step 7, also close the site first and set another new `AUTH_SECRET`. Writes made to the copy, including deletions, will not be in the original. New accounts in the two databases can have the same number, so check who each number belongs to before deleting anything in the original.
+8. **Tell people what to check.** Anything saved after the restore point is not in the copy. That includes new accounts, plan changes, and password changes, so ask anyone who changed or reset their password after the restore point to reset it again. If you cancelled every password in step 5, tell everyone to choose a new one with **Forgot your password?**.
+9. **Keep the original for up to 7 days.** Within 7 days of the restore, and once the owner confirms the result, delete the original database and the private list of account numbers. This matches [Data Retention](DATA-RETENTION.md). Keep the number printed in step 4.
+
+   To go back to the original before step 7, set `DATABASE_URL` to its internal URL and deploy. To go back after step 7:
+
+   1. Close the site, and save the `deleted user` lines since step 7.
+   2. Delete those accounts again in the original, with the first command in step 4. Do not move its account numbers.
+   3. After a break-in, also cancel every password in the original, as in step 5.
+   4. Set `DATABASE_URL` to the original's internal URL and `AUTH_SECRET` to another new value, and deploy. Then open the site.
+   5. Repeat step 8. Everything saved in the copy is lost too, including new accounts, plan changes, and password changes.
+
+   Then delete the copy and the new list within 7 days.
 10. **Update `render.yaml`** to match the database in use before the next Blueprint sync, because a sync sets `DATABASE_URL` from that file.
 
 ### Find the deleted accounts
@@ -91,7 +123,7 @@ The service owner approves every restore, service switch, and database deletion.
 
 Follow these rules:
 
-- Use only lines from that time range. After a restore, new accounts can get numbers that were used before, so an older list could name a different person.
+- Use only lines from that time range.
 - Logs are kept for only 7 days. When restoring from a backup file instead of Render's recovery, save the lines since the file was made before they expire.
 - The log has no line for an account deleted before this version was deployed, or if the server stopped at that moment. If someone says their account is back, delete it from the app or by its number.
 - If part of the time range is missing from the log, tell the owner before opening the site.
