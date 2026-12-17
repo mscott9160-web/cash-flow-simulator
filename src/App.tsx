@@ -34,7 +34,7 @@ import type { Flexibility, RecurrenceKind } from "./api";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "./api";
 import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
-import { chartBalance, money } from "./money";
+import { chartBalance, isAmount, money, plainAmount } from "./money";
 import { safeToSpend } from "./safeToSpend";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import {
@@ -676,6 +676,16 @@ function Dialog({
     return () => element?.close();
   }, []);
 
+  // The save button is disabled while saving, which takes the keyboard away from it. Give it back after a failure.
+  useEffect(() => {
+    if (!saving) return;
+    const element = dialog.current;
+    return () => {
+      if (element?.isConnected && !element.querySelector(":focus"))
+        element.querySelector<HTMLElement>(".form-submit")?.focus();
+    };
+  }, [saving]);
+
   // Closing early would hide whether the change was saved.
   function close() {
     if (!saving) onClose();
@@ -701,13 +711,44 @@ function Dialog({
         else onClose();
       }}
       onMouseDown={(event) => {
-        if (event.target !== event.currentTarget) return;
+        // The second press of a double-click on the button that opened this is not a click outside.
+        if (event.target !== event.currentTarget || event.detail > 1) return;
         event.preventDefault(); // Otherwise the click also takes the focus that closing gives back.
         close();
       }}
     >
       {children}
     </dialog>
+  );
+}
+
+const BALANCE_PROBLEM = "Enter a balance, such as 1200.50.";
+
+/** A text box, because a number box drops what it cannot read and would turn 1200,50 into 120050. */
+function AmountInput({
+  value,
+  onChange,
+  problem,
+  least,
+  placeholder,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  problem: string;
+  least?: number;
+  placeholder?: string;
+}) {
+  const usable = isAmount(value) && (least === undefined || Number(plainAmount(value)) >= least);
+  return (
+    <input
+      ref={(input) => input?.setCustomValidity(value && !usable ? problem : "")}
+      required
+      inputMode={least === undefined ? undefined : "decimal"} // Some number pads have no minus sign.
+      autoComplete="off"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder={placeholder}
+    />
   );
 }
 
@@ -731,7 +772,7 @@ function BalanceForm({
     setSaving(true);
     setError("");
     try {
-      await onSave(balance, date);
+      await onSave(plainAmount(balance), date);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not update your balance.");
       setSaving(false);
@@ -758,12 +799,10 @@ function BalanceForm({
         </div>
         <label>
           Current balance
-          <input
-            required
-            type="number"
-            step="0.01"
+          <AmountInput
             value={balance}
-            onChange={(event) => setBalance(event.target.value)}
+            onChange={setBalance}
+            problem={BALANCE_PROBLEM}
             placeholder="1000.00"
           />
         </label>
@@ -811,7 +850,7 @@ function CushionForm({
     setSaving(true);
     setError("");
     try {
-      await onSave(value);
+      await onSave(plainAmount(value));
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save your cushion.");
       setSaving(false);
@@ -835,13 +874,11 @@ function CushionForm({
         </div>
         <label>
           Cushion
-          <input
-            required
-            type="number"
-            min="0"
-            step="0.01"
+          <AmountInput
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={setValue}
+            problem="Enter $0 or more, such as 100."
+            least={0}
           />
         </label>
         <p className="form-note">
@@ -923,7 +960,7 @@ function PurchaseForm({
 
   function handleTry(event: FormEvent) {
     event.preventDefault();
-    const purchase = { price: price.trim(), date };
+    const purchase = { price: plainAmount(price), date };
     setTried(purchase);
     const found = purchaseProblem(days, today, purchase.price, purchase.date);
     if (found) (found === "price" ? priceInput : dateInput).current?.focus();
@@ -1431,6 +1468,12 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     );
   }
 
+  function closePurchase() {
+    flushSync(() => setShowPurchase(false));
+    // The button that opened it is gone when the plan has run out of days.
+    if (document.activeElement === document.body) title.current?.focus();
+  }
+
   function handleReview(view: View) {
     flushSync(() => setActiveView(view));
     title.current?.focus();
@@ -1608,49 +1651,35 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       anchor: form.date,
       ...daysToSave(form.recurrence, firstDay, secondDay),
     };
+    const amount = plainAmount(form.amount);
     const windowStart = hasWindow ? Number(form.windowStart) : undefined;
     const windowEnd = hasWindow ? Number(form.windowEnd) : undefined;
     setSavingItem(true);
     let id = accountId;
     try {
       if (!id) {
-        const created = await createAccount(form.balance || "0", form.balanceDate);
+        const created = await createAccount(plainAmount(form.balance), form.balanceDate);
         id = created.id;
         rememberAccount(id);
       }
       if (editingItem) {
         if (editingItem.kind === "income")
-          await updateIncome(
-            id,
-            editingItem.item_id,
-            form.name,
-            form.amount,
-            recurrence,
-            form.enabled,
-          );
+          await updateIncome(id, editingItem.item_id, form.name, amount, recurrence, form.enabled);
         else
           await updateBill(
             id,
             editingItem.item_id,
             form.name,
-            form.amount,
+            amount,
             recurrence,
             form.flexibility,
             windowStart,
             windowEnd,
             form.enabled,
           );
-      } else if (itemKind === "income") await addIncome(id, form.name, form.amount, recurrence);
+      } else if (itemKind === "income") await addIncome(id, form.name, amount, recurrence);
       else
-        await addBill(
-          id,
-          form.name,
-          form.amount,
-          recurrence,
-          form.flexibility,
-          windowStart,
-          windowEnd,
-        );
+        await addBill(id, form.name, amount, recurrence, form.flexibility, windowStart, windowEnd);
       flushSync(closeItemForm);
       focusAfterLoad.current = document.activeElement;
       setForm(blankItem());
@@ -2163,9 +2192,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           onClose={() => setShowCushion(false)}
         />
       )}
-      {showPurchase && (
-        <PurchaseForm days={days} cushion={cushion} onClose={() => setShowPurchase(false)} />
-      )}
+      {showPurchase && <PurchaseForm days={days} cushion={cushion} onClose={closePurchase} />}
       {deletingItem && (
         <Dialog labelledBy="delete-title" saving={deleting} onClose={closeDelete}>
           <section className="detail-panel">
@@ -2257,12 +2284,10 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               <>
                 <label>
                   Starting balance
-                  <input
-                    required
-                    type="number"
-                    step="0.01"
+                  <AmountInput
                     value={form.balance}
-                    onChange={(event) => setForm({ ...form, balance: event.target.value })}
+                    onChange={(balance) => setForm({ ...form, balance })}
+                    problem={BALANCE_PROBLEM}
                     placeholder="1000.00"
                   />
                 </label>
@@ -2312,13 +2337,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </label>
             <label>
               Amount
-              <input
-                required
-                type="number"
-                min="0.01"
-                step="0.01"
+              <AmountInput
                 value={form.amount}
-                onChange={(event) => setForm({ ...form, amount: event.target.value })}
+                onChange={(amount) => setForm({ ...form, amount })}
+                problem="Enter an amount above $0, such as 49.99."
+                least={0.01}
                 placeholder="500.00"
               />
             </label>

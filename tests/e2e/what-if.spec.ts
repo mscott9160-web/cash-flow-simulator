@@ -169,6 +169,14 @@ test("every problem is explained beside its field", async ({ page }) => {
     await expect(result(page)).toBeEmpty();
   }
 
+  for (const [typed, shown] of [
+    ["$20", "$20"],
+    ["1,200.50", "$1,200.50"],
+  ]) {
+    await tryPurchase(page, typed, TODAY);
+    await expect(result(page)).toContainText(`If you paid ${shown} on Dec 16`);
+  }
+
   // Editing either field clears the message or the result at once.
   await price.fill("20");
   await expect(alert).toHaveCount(0);
@@ -193,6 +201,9 @@ test("every problem is explained beside its field", async ({ page }) => {
   await expect(price).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(form(page)).toBeHidden();
+  // The button that opened it is gone, so the keyboard goes to the top of the page.
+  await expect(opener(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Projection", level: 1 })).toBeFocused();
 });
 
 test("the button needs an amount, and trying sends nothing", async ({ page }) => {

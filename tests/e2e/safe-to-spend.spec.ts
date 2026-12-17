@@ -62,7 +62,7 @@ async function saveCushion(page: Page, cushion: string) {
     .getByRole("button", { name: /cushion/ })
     .click();
   const dialog = page.getByRole("dialog", { name: "Your cushion" });
-  await dialog.getByRole("spinbutton", { name: "Cushion" }).fill(cushion);
+  await dialog.getByRole("textbox", { name: "Cushion" }).fill(cushion);
   await dialog.getByRole("button", { name: "Save cushion" }).click();
   await expect(dialog).toBeHidden();
 }
@@ -250,7 +250,7 @@ test("the cushion form works from the keyboard and shows its own failures", asyn
   const room = await readMoney(card(page).locator("strong"));
   const open = card(page).getByRole("button", { name: "Set a cushion" });
   const dialog = page.getByRole("dialog", { name: "Your cushion" });
-  const input = dialog.getByRole("spinbutton", { name: "Cushion" });
+  const input = dialog.getByRole("textbox", { name: "Cushion" });
 
   await open.press("Enter");
   await expect(input).toBeFocused();

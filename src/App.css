@@ -581,6 +581,7 @@ h2 {
 }
 .day-balance {
   text-align: right;
+  overflow-wrap: anywhere;
   font:
     400 16px Georgia,
     serif;

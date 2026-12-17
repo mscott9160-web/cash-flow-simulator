@@ -253,3 +253,89 @@ test("long names and every message fit on small screens", async ({ page }) => {
     await page.keyboard.press("Escape");
   }
 });
+
+test("amounts can be typed with a dollar sign and commas, and unclear ones are not sent", async ({
+  page,
+}) => {
+  const { sent } = await mockPlan(page, base, { bills: [item("bill", 1, "Rent")] });
+  const dialog = page.getByRole("dialog");
+  for (const [open, label, button, typed, refused, problem] of [
+    ["Update balance", "Current balance", "Save balance", "-$1,200.50", "1200,50", "balance"],
+    ["Set a cushion", "Cushion", "Save cushion", "$1,200.50", "-5", "$0 or more"],
+    ["Add item", "Amount", "Save and project", "1,200.50", "0", "above $0"],
+  ]) {
+    await page.getByRole("button", { name: open }).click();
+    const name = dialog.getByLabel("Name");
+    if (await name.isVisible()) await name.fill("Water");
+    const box = dialog.getByLabel(label, { exact: true });
+    for (const unclear of [refused, "1200,50", "1.005", "ten"]) {
+      await box.fill(unclear);
+      await dialog.getByRole("button", { name: button }).click();
+      await expect(box).toBeFocused();
+      const message = await box.evaluate((input: HTMLInputElement) => input.validationMessage);
+      expect(message).toContain(problem);
+    }
+    expect(sent).toEqual([]);
+    await box.fill(typed);
+    await dialog.getByRole("button", { name: button }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(JSON.stringify(sent.pop()!.body)).toContain(
+      `"${typed.startsWith("-") ? "-" : ""}1200.50"`,
+    );
+  }
+});
+
+test("a double-click opens a dialog, and a failed save gives the keyboard back", async ({
+  page,
+}) => {
+  await mockPlan(page, base, { bills: [item("bill", 1, "Rent")] });
+  const dialog = page.getByRole("dialog");
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  for (const name of ["What if I buy this?", "Set a cushion", "Update balance", /Add item/]) {
+    await page.getByRole("button", { name }).dblclick();
+    await page.waitForTimeout(100);
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(dialog).toHaveCount(0);
+  }
+
+  let answer = () => {};
+  await page.route("**/api/v1/accounts/1/**", async (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    await new Promise<void>((done) => (answer = done));
+    await route.fulfill({
+      status: 500,
+      json: { detail: "Synthetic failure" },
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
+  await openList(page, "Bills");
+  await page.getByRole("button", { name: "Edit Rent" }).click();
+  // Someone who saved from a field stays in that field.
+  for (const start of [save(page), form(page).getByLabel("Name")]) {
+    const request = page.waitForRequest((sent) => sent.method() === "PUT");
+    await start.press("Enter");
+    await request;
+    await expect(form(page).getByRole("button", { name: "Saving…" })).toBeDisabled();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    answer();
+    await expect(dialog.getByRole("alert")).toHaveText("Synthetic failure");
+    await expect(start).toBeFocused();
+  }
+});
+
+test("a very large balance does not widen the page", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const balance of [111_111_111_111.11, -999_999_999_999.99]) {
+    await mockPlan(page, plan(TODAY, balance, []));
+    for (const part of ["html", ".activity"])
+      expect
+        .soft(
+          await page.locator(part).evaluate((element) => element.scrollWidth - element.clientWidth),
+          `${part} with ${balance}`,
+        )
+        .toBe(0);
+    const row = (await page.locator(".day-balance").first().boundingBox())!;
+    expect(row.x + row.width).toBeLessThanOrEqual(320 - 18);
+  }
+});
