@@ -453,7 +453,8 @@ async def health() -> dict[str, str]:
 def ready() -> dict[str, str]:
     try:
         store.check_ready()
-    except Exception:
+    except Exception as error:
+        logger.error("database check failed: %s", type(error).__name__)
         raise HTTPException(status_code=503, detail="Database is unavailable")
     return {"status": "ready"}
 

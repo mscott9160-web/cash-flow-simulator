@@ -67,7 +67,7 @@ def test_request_id_is_generated_when_missing():
     assert len(response.headers["X-Request-ID"]) == 36
 
 
-def test_ready_endpoint_checks_database(tmp_path, monkeypatch):
+def test_ready_endpoint_checks_database(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "ready.sqlite")))
 
     response = client.get("/ready")
@@ -79,6 +79,7 @@ def test_ready_endpoint_checks_database(tmp_path, monkeypatch):
     broken_store.path = str(tmp_path / "missing" / "ready.sqlite")
     monkeypatch.setattr(api, "store", broken_store)
     assert client.get("/ready").status_code == 503
+    assert [record.getMessage() for record in caplog.records if record.levelname == "ERROR"] == ["database check failed: OperationalError"]
 
 
 def test_cors_uses_explicit_origin_without_credentials():
