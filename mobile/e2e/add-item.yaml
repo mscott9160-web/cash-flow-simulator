@@ -30,9 +30,17 @@ appId: com.developerfromspace.cashflow
 - pressKey: Enter
 - runFlow:
     when:
-      visible: FLEXIBLE
+      true: ${KIND == 'Bill'}
     commands:
-      - tapOn: FLEXIBLE
+      - scrollUntilVisible:
+          element:
+            id: can-move-flexible
+      - waitForAnimationToEnd
+      - tapOn:
+          id: can-move-flexible
+- scrollUntilVisible:
+    element: ${SAVE}
+- waitForAnimationToEnd
 - tapOn: ${SAVE}
 - extendedWaitUntil:
     notVisible: Add to your plan
