@@ -8,6 +8,7 @@ import logging
 from threading import Lock
 from time import perf_counter
 from typing import Annotated, Callable
+from urllib.error import HTTPError
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, Request
@@ -20,7 +21,7 @@ from pydantic_core import PydanticCustomError
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
 from .core.projection import MAX_SHIFT, project
-from .auth import EMAIL_LINK_LIFETIME, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, enforce_auth_rate_limit, hash_password, read_reset_token, read_sign_up_token, verify_password
+from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, sign_in_limiter, verify_password
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
 from .storage import ItemRecord, ScenarioStore
@@ -63,9 +64,23 @@ class AccountRequest(BaseModel):
 Password = Annotated[str, Field(min_length=8, max_length=72, pattern=r"^[^\x00]*$")]
 
 
+def _uncommon(password: str) -> str:
+    if is_common_password(password):
+        raise PydanticCustomError("common_password", "This password is too common and easy to guess. Choose a different one")
+    return password
+
+
+# Only for setting a password, so people who already have a common one can still sign in.
+NewPassword = Annotated[Password, AfterValidator(_uncommon)]
+
+
 class AuthRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320, pattern=r"^[^\x00]*$")
     password: Password
+
+
+class RegisterRequest(AuthRequest):
+    password: NewPassword
 
 
 def _plain_address(value: str) -> str:
@@ -81,7 +96,7 @@ class EmailRequest(BaseModel):
 
 class EmailLinkConfirmation(BaseModel):
     token: str = Field(max_length=1000)
-    password: Password
+    password: NewPassword
 
 
 class LoginResponse(BaseModel):
@@ -332,7 +347,7 @@ def ready() -> dict[str, str]:
 
 
 @app.post("/api/v1/auth/register")
-def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
+def register(request: RegisterRequest, http_request: Request) -> dict[str, str]:
     enforce_auth_rate_limit(http_request, "register", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     if settings.verify_email:
         raise HTTPException(status_code=403, detail="New accounts now start with an email link. Reload the page or update the app.")
@@ -342,6 +357,7 @@ def register(request: AuthRequest, http_request: Request) -> dict[str, str]:
     user_id = store.create_user(email, hash_password(request.password))
     if user_id is None:  # Someone registered it since the check above.
         raise HTTPException(status_code=409, detail="Email is already registered")
+    familiar_networks.add(user_id, client_key(http_request, settings.client_ip_header))
     return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
 
 
@@ -369,64 +385,132 @@ def confirm_sign_up(request: EmailLinkConfirmation, http_request: Request) -> di
     user_id = store.create_user(email, hash_password(request.password)) if email and settings.can_sign_up(email) else None
     if user_id is None:
         raise HTTPException(status_code=400, detail="This link has expired or was already used. Sign in, or create your account again.")
+    familiar_networks.add(user_id, client_key(http_request, settings.client_ip_header))
     return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
+
+
+# For each address, so guesses from many networks add up.
+SIGN_INS_PER_ADDRESS_PER_HOUR = 50
+SIGN_INS_PER_ADDRESS_PER_HOME = 40  # Also an hour, and lower, so one home connection cannot use up the limit above alone.
 
 
 @app.post("/api/v1/auth/login", response_model_exclude_none=True)
 def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     enforce_auth_rate_limit(http_request, "login", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
-    user = store.get_user_by_email(request.email.strip().lower())
-    if not verify_password(request.password, user and user["password_hash"]) or not store.record_sign_in(int(user["id"])):
+    email = request.email.strip().lower()
+    network = client_key(http_request, settings.client_ip_header)
+    limits = (
+        (f"{email} {home_network(network)}", "home", SIGN_INS_PER_ADDRESS_PER_HOME, 3600),
+        (email, "everywhere", SIGN_INS_PER_ADDRESS_PER_HOUR, 3600),
+    )
+    limited = not sign_in_limiter.allow_all(*limits)  # Counted before the check, so simultaneous guesses cannot slip past.
+    user = store.get_user_by_email(email)
+    correct = verify_password(request.password, user and user["password_hash"])
+    # Past the limit, the right password still works where its owner has signed in before. Every other attempt gets this answer,
+    # after the same work, so it does not reveal whether the address has an account or the password was right.
+    if limited and not (correct and familiar_networks.knows(int(user["id"]), network)):
+        raise HTTPException(status_code=429, detail="Too many sign-in attempts for this email address. Wait an hour, or reset your password.", headers={"Retry-After": "3600"})
+    if not correct or not store.record_sign_in(int(user["id"])):
         raise HTTPException(status_code=401, detail="Invalid email or password", headers={"WWW-Authenticate": "Bearer"})
     user_id = int(user["id"])
+    familiar_networks.add(user_id, network)
+    if not limited:
+        sign_in_limiter.undo(*limits)  # Otherwise a stranger could tell that the owner had signed in.
     return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret, user["token_version"]), account_id=store.latest_account_id(user_id))
 
 
-# Links last as long as this limit does, so if a stranger uses it up, the owner still has a working link.
-EMAILS_PER_ADDRESS = 3
+# Of each kind, while its links last, so if a stranger uses this up, the owner still has a working link.
+EMAILS_PER_ADDRESS = 2
+EXTRA_CHANCES_PER_DAY = 3  # For each address, after a completed reset or a send that may have failed.
+# Resend's free plan allows 100 emails a day and 3,000 a month.
+EMAILS_PER_DAY = 90
+SIGN_UP_EMAILS_PER_DAY = 60  # Anyone can ask for these for any address, so the rest are kept for password resets.
+DAY = 24 * 3600
 
 
-def _email_link(purpose: str, email: str, subject: str, body: str) -> None:
-    if auth_rate_limiter.allow(email, f"{purpose}-email", EMAILS_PER_ADDRESS, int(EMAIL_LINK_LIFETIME.total_seconds())):
-        send_email(settings, email, subject, body)
+def _inbox(email: str) -> str:
+    """Mail for name+anything@ usually reaches name@, so those share one limit, apart from name@ so they cannot hold it back.
+
+    Only for email limits: these are still separate accounts.
+    """
+    name, domain = email.rsplit("@", 1)
+    base, plus, _ = name.partition("+")
+    return f"{base}{plus}@{domain}"
 
 
-def _send_password_reset(email: str) -> None:
+def _email_link(purpose: str, email: str, write: Callable[[str], tuple[str, str] | None]) -> None:
+    if write(email) is None:
+        return
+    address_limit = (_inbox(email), purpose, EMAILS_PER_ADDRESS, EMAIL_LINK_HOURS * 3600)
+    totals = [("everyone", "all", EMAILS_PER_DAY, DAY)]
+    if purpose == "sign-up":
+        totals.append(("everyone", "all sign-up", SIGN_UP_EMAILS_PER_DAY, DAY))
+    if not email_limiter.allow_all(address_limit):
+        logger.warning("%s email not sent: limit for one address", purpose)
+        return
+    # An email that is not sent leaves no link, so it must not count toward the address.
+    if not email_limiter.allow_all(*totals):
+        email_limiter.undo(address_limit)
+        logger.error("%s email not sent: daily limit for the whole service", purpose)
+        return
+    # Written again now that it is counted. A link from before could have been cancelled by a password change in between.
+    message = write(email)
+    if message is None:
+        email_limiter.undo(address_limit, *totals)
+        return
+    try:
+        send_email(settings, email, *message)
+    except Exception as error:
+        if isinstance(error, HTTPError) and error.code < 500:  # The provider refused it.
+            email_limiter.undo(address_limit, *totals)
+        # Otherwise it may have been sent, so it stays in the totals, and only a few can be asked for again.
+        elif _allow_extra(email, f"{purpose} unsure"):
+            email_limiter.undo(address_limit)
+        raise
+
+
+def _allow_extra(email: str, reason: str) -> bool:
+    """Without this, one address could use up the daily total by repeating whatever gives it more emails."""
+    return email_limiter.allow(_inbox(email), reason, EXTRA_CHANCES_PER_DAY, DAY)
+
+
+def _reset_message(email: str) -> tuple[str, str] | None:
     user = store.get_user_by_email(email)
     if user is None or user["expires_at"] is not None:  # Sample users have no inbox.
-        return
+        return None
     token = create_reset_token(int(user["id"]), settings.auth_secret, user["token_version"])
-    _email_link(
-        "reset",
-        email,
+    return (
         "Reset your Cashflow password",
         "Someone asked to reset the password for your Cashflow account.\n\n"
-        f"To choose a new password, open this link within one hour. It works once:\n{settings.web_url}/#reset={token}\n\n"
+        f"To choose a new password, open this link within {EMAIL_LINK_HOURS} hours. It works once:\n{settings.web_url}/#reset={token}\n\n"
         "If you did not ask for this, ignore this email. Your password has not changed.\n",
     )
 
 
-def _send_sign_up(email: str) -> None:
+def _sign_up_message(email: str) -> tuple[str, str] | None:
     if store.get_user_by_email(email) is not None:
-        _email_link(
-            "sign-up",
-            email,
+        return (
             "You already have a Cashflow account",
             "Someone tried to create a Cashflow account with this address, but you already have one.\n\n"
             f"Sign in at {settings.web_url}. If you forgot your password, you can reset it there.\n\n"
             "If this was not you, ignore this email. Nothing has changed.\n",
         )
-        return
     if not settings.can_sign_up(email):
-        return
-    _email_link(
-        "sign-up",
-        email,
+        return None
+    return (
         "Finish creating your Cashflow account",
-        "To confirm this address and choose a password, open this link within one hour:\n"
+        f"To confirm this address and choose a password, open this link within {EMAIL_LINK_HOURS} hours:\n"
         f"{settings.web_url}/#signup={create_sign_up_token(email, settings.auth_secret)}\n\n"
         "If you did not ask for this, ignore this email. No account has been created.\n",
     )
+
+
+def _send_password_reset(email: str) -> None:
+    _email_link("reset", email, _reset_message)
+
+
+def _send_sign_up(email: str) -> None:
+    _email_link("sign-up", email, _sign_up_message)
 
 
 def _without_details(send: Callable[[str], None], email: str) -> None:
@@ -451,8 +535,14 @@ def request_password_reset(request: EmailRequest, http_request: Request, backgro
 def confirm_password_reset(request: EmailLinkConfirmation, http_request: Request) -> None:
     enforce_auth_rate_limit(http_request, "reset-confirm", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     claims = read_reset_token(request.token, settings.auth_secret)
-    if claims is None or not store.reset_password(claims.user_id, claims.version, hash_password(request.password)):
+    email = claims and store.reset_password(claims.user_id, claims.version, hash_password(request.password))
+    if not email:
         raise HTTPException(status_code=400, detail="This reset link has expired or was already used. Ask for a new one.")
+    if _allow_extra(email, "reset done"):
+        email_limiter.forget(_inbox(email), "reset")  # The links already sent have stopped working.
+    # The way back in while someone else is using up the sign-in limit. Earlier networks could be an intruder's.
+    familiar_networks.forget(claims.user_id)
+    familiar_networks.add(claims.user_id, client_key(http_request, settings.client_ip_header))
 
 
 @app.post("/api/v1/auth/demo")
@@ -551,16 +641,21 @@ def export_account(account_id: Id, user_id: int = Depends(current_user_id)) -> d
     }
 
 
+def _delete_user(user_id: int) -> None:
+    store.delete_user(user_id)
+    familiar_networks.forget(user_id)
+
+
 @app.delete("/api/v1/accounts/{account_id}", status_code=204)
 def delete_account(account_id: Id, user_id: int = Depends(current_user_id)) -> None:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    store.delete_user(user_id)
+    _delete_user(user_id)
 
 
 @app.delete("/api/v1/users/me", status_code=204)
 def delete_current_user(user_id: int = Depends(current_user_id)) -> None:
-    store.delete_user(user_id)
+    _delete_user(user_id)
 
 
 @app.put("/api/v1/accounts/{account_id}/incomes/{item_id}")

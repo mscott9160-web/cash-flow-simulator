@@ -285,7 +285,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
     try {
       await requestPasswordReset(email.trim());
       setNotice(
-        "If that address has an account, a reset link is on its way. Open it, choose a new password, then log in here.",
+        "If that address has an account, a reset link is on its way. Open it, choose a new password, then log in here. It works for 6 hours. If nothing arrives, use the latest email from the past 6 hours.",
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not send the link");
@@ -302,8 +302,8 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
         await requestSignUp(email.trim());
         setNotice(
           inviteOnly
-            ? "If that address was invited, a link is on its way. Open it, choose a password, then log in here. It works for one hour."
-            : "Check your email for a link. Open it, choose a password, then log in here. It works for one hour.",
+            ? "If that address was invited, a link is on its way. Open it, choose a password, then log in here. It works for 6 hours. If nothing arrives, use the latest email from the past 6 hours."
+            : "Check your email for a link. Open it, choose a password, then log in here. It works for 6 hours. If nothing arrives, use the latest email from the past 6 hours.",
         );
         return;
       }
@@ -1390,12 +1390,12 @@ function AddModal({
               )}
             </>
           )}
+          {error ? <Text style={styles.error}>{error}</Text> : null}
           <Action
             title={busy ? "Saving..." : `Save ${kind}`}
             onPress={submit}
             disabled={busy || !name || !amount || !anchor}
           />
-          {error ? <Text style={styles.error}>{error}</Text> : null}
         </Sheet>
       </KeyboardAvoidingView>
     </Modal>

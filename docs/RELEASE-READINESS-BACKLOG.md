@@ -238,7 +238,7 @@ Approved by the owner on 2026-12-16. See [DECISIONS.md](DECISIONS.md#approved-pr
 | Order | Feature | Status |
 | --- | --- | --- |
 | 1 | Update my balance | Done (PR #38) |
-| 2 | Automated iPhone and Android tests | In review (PR #39) |
+| 2 | Automated iPhone and Android tests | Done (PR #39) |
 | 3 | Safe to spend, with a low-balance cushion | Not started |
 | 4 | Themes | Not started |
 | 5 | What if I buy this? | Not started |
