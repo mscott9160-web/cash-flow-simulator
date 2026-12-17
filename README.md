@@ -4,7 +4,7 @@ Daily cash-flow projection for people who have enough money across the month but
 
 [![CI](https://github.com/mscott9160-web/cash-flow-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/mscott9160-web/cash-flow-simulator/actions/workflows/ci.yml) [![Development](https://img.shields.io/badge/development-test--com%2Fdevelopment-38654C)](https://github.com/mscott9160-web/cash-flow-simulator/tree/test-com/development) [![Stable](https://img.shields.io/badge/stable-master-20251F)](https://github.com/mscott9160-web/cash-flow-simulator/tree/master)
 
-**Progress:** [View the portfolio progress board](docs/PROGRESS.md) · [Read the release decisions](docs/DECISIONS.md)
+**Progress:** [View the portfolio progress board](docs/PROGRESS.md) · [Read the release decisions](docs/DECISIONS.md) · [Read the issue log](docs/ISSUE-LOG.md)
 
 > Given what you make and what you owe, show which days go negative and what single scheduling change could improve them.
 
@@ -73,7 +73,7 @@ $env:AUTH_SECRET = 'local-development-auth-secret-32-bytes'
 $env:DATABASE_PATH = Join-Path $PWD 'cashflow-local.sqlite'
 $env:CORS_ORIGINS = 'http://localhost:5173'
 $env:ENVIRONMENT = 'development'
-python -m uvicorn backend.api:app --host localhost --port 8000
+python -m uvicorn backend.api:app --host localhost --port 8000 --no-access-log --ws none
 ```
 
 Start the web client in another:
@@ -125,7 +125,7 @@ npx expo-doctor
 npm run export
 ```
 
-The current checkpoint has 70 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
+The current checkpoint has 245 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
 
 Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` for a public `/health` check. Each run registers and logs in with a unique synthetic `example.com` account, then uses fictional bill and income values. Never enter real credentials or financial data. The current Render staging URLs are `https://cash-flow-simulator-staging-web.onrender.com` (web) and `https://cash-flow-simulator-staging-api.onrender.com` (API).
 
@@ -156,6 +156,13 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 The API reads `DATABASE_URL`, `DATABASE_PATH`, `CORS_ORIGINS`, `AUTH_SECRET`, and `ENVIRONMENT`. `DATABASE_URL` takes precedence and accepts SQLAlchemy URLs such as `postgresql+psycopg://user:password@host/database`; when it is unset, local SQLite uses `DATABASE_PATH` or `cashflow.db`. `ENVIRONMENT` must be `development` (the default), `staging`, `aws-demo`, `production`, or `prod`; any other value stops startup. Everything except `development` requires a private `AUTH_SECRET` of at least 32 characters, and `RESEND_API_KEY` is refused in `development`. Requests receive an `X-Request-ID`; logs contain request metadata only, not credentials or financial payloads.
 
 The default compose setup remains SQLite. To start the optional local PostgreSQL service, run `docker compose --profile postgres up postgres`, then point the backend at its URL, for example `DATABASE_URL=postgresql+psycopg://cashflow:cashflow-local-only@localhost:5432/cashflow`. Run `alembic upgrade head` against the selected database before starting a production deployment. Alembic uses the same `DATABASE_URL` precedence as the API.
+
+The container runs as a normal user named `app`. If its data volume was created by an earlier version, give that user the files once, then start as usual:
+
+```powershell
+docker compose build backend
+docker compose run --rm --user root backend chown -R app /data
+```
 
 SQLite backup and restore utilities are in `scripts/backup_sqlite.py` and `scripts/restore_sqlite.py`. Stop the API before restoring a live database.
 

@@ -23,7 +23,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `python -m uvicorn backend.api:app --host 127.0.0.1 --port ${backendPort}`,
+      command: `python -m uvicorn backend.api:app --host 127.0.0.1 --port ${backendPort} --no-access-log --ws none`,
       url: `http://127.0.0.1:${backendPort}/ready`,
       reuseExistingServer: false,
       timeout: 120_000,
@@ -36,7 +36,7 @@ export default defineConfig({
     },
     {
       // A second API set up like production. email-verification.spec.ts sends its requests here.
-      command: `python -m uvicorn backend.api:app --host 127.0.0.1 --port ${Number(backendPort) + 1}`,
+      command: `python -m uvicorn backend.api:app --host 127.0.0.1 --port ${Number(backendPort) + 1} --no-access-log --ws none`,
       url: `http://127.0.0.1:${Number(backendPort) + 1}/ready`,
       reuseExistingServer: false,
       timeout: 120_000,
