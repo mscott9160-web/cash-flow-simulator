@@ -1,33 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { safeToSpend as phoneApp } from "../../mobile/safeToSpend";
 import { safeToSpend as web } from "../../src/safeToSpend";
+import { base, oneDay, pay, phone, plan, rent, TODAY } from "./plans";
 
 const copies = { web, phoneApp };
 
-const TODAY = "2026-12-16";
-
-function addDays(date: string, days: number) {
-  const result = new Date(`${date}T12:00:00Z`);
-  result.setUTCDate(result.getUTCDate() + days);
-  return result.toISOString().slice(0, 10);
-}
-
-/** The 90 closing balances the server would send, worked out in whole cents. */
-function plan(start: string, balance: number, events: [date: string, amount: number][]) {
-  let cents = Math.round(balance * 100);
-  return Array.from({ length: 90 }, (_, index) => {
-    const date = addDays(start, index);
-    for (const [day, amount] of events) if (day === date) cents += Math.round(amount * 100);
-    return { date, closing_balance: (cents / 100).toFixed(2) };
-  });
-}
-
-const phone: [string, number] = ["2026-12-18", -60];
-const rent: [string, number] = ["2026-12-28", -700];
-const pay: [string, number] = ["2027-01-04", 900];
-const base = plan(TODAY, 1000, [phone, rent, pay]);
 const lastDate = "2027-03-15";
-const oneDay = (closing_balance: string | number) => [{ date: TODAY, closing_balance }];
 
 type Row = [
   name: string,
