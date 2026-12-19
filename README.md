@@ -131,7 +131,7 @@ npx expo-doctor
 npm run export
 ```
 
-The current checkpoint has 245 backend tests passing, a passing local and hosted Playwright workflow, a clean web build/lint, mobile typecheck passing, and Expo Doctor reporting 21/21 checks passed.
+CI runs these checks on every pull request, except the hosted staging check, which is scheduled daily. [docs/PROGRESS.md](docs/PROGRESS.md) has the latest results.
 
 Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` for a public `/health` check. Each run registers and logs in with a unique synthetic `example.com` account, then uses fictional bill and income values. Never enter real credentials or financial data. The current Render staging URLs are `https://cash-flow-simulator-staging-web.onrender.com` (web) and `https://cash-flow-simulator-staging-api.onrender.com` (API).
 
@@ -184,7 +184,7 @@ The remaining provider and owner choices are listed with recommended defaults in
 
 Step-by-step actions for Render notifications, the synthetic failure drill, policy completion, deferred Android validation, and future TestFlight work are in [docs/PROVIDER-EXECUTION-CHECKLIST.md](docs/PROVIDER-EXECUTION-CHECKLIST.md).
 
-GitHub Actions also runs a scheduled staging smoke check every 30 minutes for the API liveness/readiness endpoints and web origin. It can be started manually from the Actions tab with the `Staging Health` workflow.
+GitHub Actions also runs a scheduled staging smoke check for the API liveness/readiness endpoints and web origin. It is set for every 30 minutes, but GitHub can delay or skip scheduled runs. Since December 17, 2026 it has run only about five times a day. It can be started manually from the Actions tab with the `Staging Health` workflow.
 
 ## Account Email
 
