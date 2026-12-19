@@ -14,7 +14,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 **Overall:** Core product complete; stable portfolio release published, public production planned on Render
 **Last verified:** 2026-12-16
-**Latest commit deployed to staging:** `b826736`
+**Latest commit deployed to staging:** `9a526fa`
 **Stable portfolio commit:** `e0b59db`
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
@@ -23,7 +23,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
-| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 349 backend tests |
+| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 372 backend tests |
 | 2. FastAPI and persistence | Complete | Auth, ownership, CRUD, SQLite, Alembic, SQLAlchemy, PostgreSQL URL support |
 | 3. Web product workflow | Complete | Login, setup, projection, item CRUD, pause/resume, optimizer, Apply/Undo |
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
@@ -67,7 +67,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 
 ## Verified Quality Gates
 
-- Backend: `245` tests passing, including auth abuse-limit coverage.
+- Backend: `372` tests passing, including auth abuse-limit coverage.
 - Web: ESLint passing.
 - Web: production build passing.
 - Browser: Playwright critical workflow passing locally and enforced in GitHub Actions; separate staging mode targets the Render URLs with synthetic accounts and no local servers.

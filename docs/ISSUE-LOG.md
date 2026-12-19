@@ -121,6 +121,7 @@ Some security improvements are still in progress and are added here once they ar
 | E14 | An older copy of the Android fix came back when two branches were joined                  | Both branches had changed the same script                                                            | Compare with `master` after every merge. Found before release (#50)                                                                            | Live     |
 | E15 | The emailed-link test opened a link from an earlier test run                              | Windows reused a process number, so the new run added to an old mailbox file                         | Start every run with an empty mailbox and a new database (#49)                                                                                 | Live     |
 | E16 | An iPhone test stopped because the "Delete account?" box never opened                     | The simulator lost the end of the test's tap and canceled it, so the app never received a full press | All checks ran again and passed (#51). It could happen again; check the simulator log before blaming the app                                   | Open     |
+| E17 | The balance test failed often, because a page error stayed after a planned failure        | The test's fake save failure sometimes also caught the reload that follows it                        | Only the save fails now, and the reload goes through                                                                                           | Waiting  |
 
 ## How the team worked
 

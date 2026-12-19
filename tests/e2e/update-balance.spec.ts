@@ -80,6 +80,8 @@ test("a balance can be updated later without losing the plan", async ({ page }) 
 
   // It stays open while saving, so a late failure is still seen.
   await page.route("**/api/v1/accounts/*", async (route) => {
+    // The plan is loaded again after a failed save. Failing that too would leave a page error.
+    if (route.request().method() === "GET") return route.continue();
     await new Promise((resolve) => setTimeout(resolve, 700));
     await route.fulfill({ status: 500, json: { detail: "Synthetic failure" } });
   });
