@@ -72,7 +72,7 @@ jobs:
           retention-days: 14
   iphone:
     runs-on: macos-26
-    timeout-minutes: 130 # Leaves room for two restarts. See check in mobile/e2e/run.sh.
+    timeout-minutes: 150 # Leaves room for two restarts. See check in mobile/e2e/run.sh.
     env:
       EXPO_PUBLIC_API_URL: http://localhost:8000
     steps:

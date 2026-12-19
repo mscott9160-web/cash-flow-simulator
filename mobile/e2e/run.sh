@@ -18,14 +18,15 @@ curl --silent --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors 
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
 output="${OUTPUT:-mobile/e2e/output}"
 run() {
+  touch "$data/started"
   maestro test --test-output-dir "$output" "mobile/e2e/$1" | tee "$data/maestro.log"
 }
 # The iPhone simulator sometimes loses the end of a tap and cancels it, so the app never gets a full press.
-# True only if that happened to the last touch before the failure.
+# True only if that happened to the last touch of this attempt. An earlier attempt's log does not count.
 touch_was_canceled() {
   [ "$(uname)" = Darwin ] || return 1
   local log
-  log="$(ls -t "$output"/*/"${1%.yaml}"/logs/device-simulator.log 2>/dev/null | head -n 1)"
+  log="$(find "$output" -path "*/${1%.yaml}/logs/device-simulator.log" -newer "$data/started" | head -n 1)"
   [ -n "$log" ] || return 1
   LC_ALL=C awk '/digitizer attached/ { lost = 0 } /canceling paths contacts: \[pathIndex/ { lost = 1 } END { exit !lost }' "$log"
 }
