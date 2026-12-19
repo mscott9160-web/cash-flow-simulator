@@ -48,6 +48,7 @@ def test_each_visitor_gets_a_private_copy_that_supports_apply_and_undo():
     second_id, second = _start()
     assert first_id != second_id
     assert web.get(f"/api/v1/accounts/{first_id}/bills", headers=second).status_code == 404
+    assert web.get(f"/api/v1/accounts/{first_id}/export", headers=first).json()["email"] is None
 
     move = web.get(f"/api/v1/accounts/{first_id}/optimization", headers=first).json()["moves"][0]
     bill = next(item for item in web.get(f"/api/v1/accounts/{first_id}/bills", headers=first).json() if item["name"] == move["bill_name"])

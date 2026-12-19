@@ -2,12 +2,14 @@ name: CI
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Install backend requirements
@@ -16,9 +18,9 @@ jobs:
         run: python -m pytest backend/tests
       - name: Audit Python dependencies
         run: |
-          python -m pip install pip-audit
+          python -m pip install -r backend/requirements-audit.txt
           python -m pip_audit -r backend/requirements.txt
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -36,14 +38,37 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run web E2E
         run: npm run e2e
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine # The same major version as Render.
+        env:
+          POSTGRES_PASSWORD: made-up-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install backend requirements
+        run: python -m pip install -r backend/requirements.txt
+      - name: Run backend tests on PostgreSQL
+        run: python -m pytest backend/tests
+        env:
+          TEST_POSTGRES_URL: postgresql+psycopg://postgres:made-up-password@localhost:5432/postgres
   mobile:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm

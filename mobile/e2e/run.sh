@@ -16,15 +16,42 @@ api=$!
 trap 'kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
 curl --silent --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/health
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
+output="${OUTPUT:-mobile/e2e/output}"
 run() {
-  maestro test --test-output-dir "${OUTPUT:-mobile/e2e/output}" "mobile/e2e/$1" | tee "$data/maestro.log"
+  touch "$data/started"
+  maestro test --test-output-dir "$output" "mobile/e2e/$1" | tee "$data/maestro.log"
 }
-# On a slow machine, Maestro can lose the simulator and quit. Start over once, but never after a failed step.
+# The iPhone simulator sometimes loses the end of a tap and cancels it, so the app never gets a full press.
+# True only if that happened to the last touch of this attempt. An earlier attempt's log does not count.
+touch_was_canceled() {
+  [ "$(uname)" = Darwin ] || return 1
+  local log
+  log="$(find "$output" -path "*/${1%.yaml}/logs/device-simulator.log" -newer "$data/started" | head -n 1)"
+  [ -n "$log" ] || return 1
+  LC_ALL=C awk '/digitizer attached/ { lost = 0 } /canceling paths contacts: \[pathIndex/ { lost = 1 } END { exit !lost }' "$log"
+}
+restarts=2 # For the whole run.
+# A failed step stops the tests, unless the simulator canceled the tap before it.
+# On a slow machine, Maestro can also lose the simulator and quit without a failed step. Start over once then.
 check() {
-  if run "$1"; then return; fi
-  if grep -q "FAILED" "$data/maestro.log"; then exit 1; fi
-  echo "Maestro stopped without a failed step. Starting over." >&2
-  run "$1"
+  local quit=0
+  until run "$1"; do
+    if ! grep -q "FAILED" "$data/maestro.log"; then
+      if [ "$quit" -eq 1 ]; then exit 1; fi
+      quit=1
+      echo "Maestro stopped without a failed step. Starting over." >&2
+    elif [ "$restarts" -gt 0 ] && touch_was_canceled "$1"; then
+      restarts=$((restarts - 1))
+      echo "::warning::The simulator canceled a tap in $1. Starting that part over. Restarts left: $restarts." >&2
+      if [ "$1" = look-light.yaml ]; then # It continues from the screen where look-dark.yaml stops.
+        appearance dark
+        check look-dark.yaml
+        appearance light
+      fi
+    else
+      exit 1
+    fi
+  done
 }
 appearance() {
   if [ "$(uname)" = Darwin ]; then

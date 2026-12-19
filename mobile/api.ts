@@ -68,6 +68,7 @@ export type Account = {
   day_complete?: boolean;
 };
 export type AccountExport = {
+  email: string | null; // A sample plan has none.
   account: Account;
   incomes: SavedItem[];
   bills: Bill[];

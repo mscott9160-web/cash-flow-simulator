@@ -1,6 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: pip
+  # Updates requirements.in and the exact versions made from it with uv.
+  - package-ecosystem: uv
     directory: /backend
     schedule:
       interval: weekly

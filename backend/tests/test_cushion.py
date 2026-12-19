@@ -102,6 +102,7 @@ def _migrate(path, revision="head"):
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", revision], cwd=root, env=environment, check=True, capture_output=True, timeout=60)
 
 
+@pytest.mark.sqlite_only
 @pytest.mark.parametrize("opened_first", [True, False])
 def test_existing_plans_get_a_zero_cushion_and_keep_it_when_migrated_again(tmp_path, opened_first):
     path = tmp_path / "old.sqlite"

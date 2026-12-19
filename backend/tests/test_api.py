@@ -2,6 +2,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 import sqlite3
 
+import pytest
+
 import backend.api as api
 from backend.api import app
 from backend.auth import auth_rate_limiter, create_access_token
@@ -76,7 +78,7 @@ def test_ready_endpoint_checks_database(tmp_path, monkeypatch, caplog):
     assert response.json() == {"status": "ready"}
 
     broken_store = ScenarioStore(str(tmp_path / "broken.sqlite"))
-    broken_store.path = str(tmp_path / "missing" / "ready.sqlite")
+    broken_store.path = f"sqlite:///{(tmp_path / 'missing' / 'ready.sqlite').as_posix()}"
     monkeypatch.setattr(api, "store", broken_store)
     assert client.get("/ready").status_code == 503
     assert [record.getMessage() for record in caplog.records if record.levelname == "ERROR"] == ["database check failed: OperationalError"]
@@ -283,6 +285,7 @@ def test_disabling_and_reenabling_income_and_bill_changes_saved_projection(tmp_p
     assert listed_bills[0]["enabled"] is True
 
 
+@pytest.mark.sqlite_only
 def test_enabled_state_is_account_scoped_and_legacy_items_default_enabled(tmp_path):
     database_path = tmp_path / "legacy.sqlite"
     with sqlite3.connect(database_path) as connection:
@@ -341,6 +344,7 @@ def test_account_export_returns_account_items_and_overrides_shape(tmp_path, monk
 
     assert response.status_code == 200
     payload = response.json()
+    assert payload["email"] == "user-1@example.com"
     assert payload["account"] == {"id": account_id, "starting_balance": "250.00", "as_of": "2025-06-01", "cushion": "0", "day_complete": False}
     assert len(payload["incomes"]) == 1
     assert payload["incomes"][0]["item_id"] == income_id
@@ -406,9 +410,9 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
         json={"item_id": bill_id, "occurrence_date": "2025-06-03", "new_date": "2025-06-04"},
     ).json()["id"]
 
-    with sqlite3.connect(db_path) as connection:
-        items_before = connection.execute("SELECT COUNT(*) FROM items WHERE id IN (?, ?)", (income_id, bill_id)).fetchone()[0]
-        overrides_before = connection.execute("SELECT COUNT(*) FROM overrides WHERE id = ?", (override_id,)).fetchone()[0]
+    with api.store._connect() as connection:
+        items_before = connection.execute(text("SELECT COUNT(*) FROM items WHERE id IN (:income_id, :bill_id)"), {"income_id": income_id, "bill_id": bill_id}).scalar_one()
+        overrides_before = connection.execute(text("SELECT COUNT(*) FROM overrides WHERE id = :id"), {"id": override_id}).scalar_one()
     assert items_before == 2
     assert overrides_before == 1
 
@@ -421,11 +425,11 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(db_path)))
     assert client.get(f"/api/v1/accounts/{account_id}/projection").status_code == 401
 
-    with sqlite3.connect(db_path) as connection:
-        accounts_after = connection.execute("SELECT COUNT(*) FROM accounts WHERE id = ?", (account_id,)).fetchone()[0]
-        items_after = connection.execute("SELECT COUNT(*) FROM items WHERE id IN (?, ?)", (income_id, bill_id)).fetchone()[0]
-        overrides_after = connection.execute("SELECT COUNT(*) FROM overrides WHERE id = ?", (override_id,)).fetchone()[0]
-        retained_items_after = connection.execute("SELECT COUNT(*) FROM items WHERE account_id = ?", (retained_account_id,)).fetchone()[0]
+    with api.store._connect() as connection:
+        accounts_after = connection.execute(text("SELECT COUNT(*) FROM accounts WHERE id = :id"), {"id": account_id}).scalar_one()
+        items_after = connection.execute(text("SELECT COUNT(*) FROM items WHERE id IN (:income_id, :bill_id)"), {"income_id": income_id, "bill_id": bill_id}).scalar_one()
+        overrides_after = connection.execute(text("SELECT COUNT(*) FROM overrides WHERE id = :id"), {"id": override_id}).scalar_one()
+        retained_items_after = connection.execute(text("SELECT COUNT(*) FROM items WHERE account_id = :id"), {"id": retained_account_id}).scalar_one()
     assert accounts_after == 0
     assert items_after == 0
     assert overrides_after == 0
@@ -447,9 +451,9 @@ def test_account_delete_removes_login_and_every_owned_account(tmp_path, monkeypa
 
     assert web.delete(f"/api/v1/accounts/{current_account_id}", headers=headers).status_code == 204
 
-    with sqlite3.connect(db_path) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
-        assert connection.execute("SELECT COUNT(*) FROM accounts").fetchone()[0] == 0
+    with api.store._connect() as connection:
+        assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 0
+        assert connection.execute(text("SELECT COUNT(*) FROM accounts")).scalar_one() == 0
     assert web.post("/api/v1/auth/login", json=credentials).status_code == 401
     assert web.post("/api/v1/accounts", json=start, headers=headers).status_code == 401
 

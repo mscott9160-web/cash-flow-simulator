@@ -118,6 +118,7 @@ def test_sign_in_fails_if_the_user_was_just_deleted(store, monkeypatch):
     assert web.post("/api/v1/auth/login", json=credentials).status_code == 401
 
 
+@pytest.mark.sqlite_only
 def test_existing_databases_start_the_period_at_upgrade(tmp_path):
     path = tmp_path / "old.sqlite"
     with sqlite3.connect(path) as connection:

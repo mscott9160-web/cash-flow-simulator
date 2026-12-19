@@ -66,6 +66,12 @@ From the repository root, install the backend dependencies once:
 python -m pip install -r backend/requirements.txt
 ```
 
+`requirements.txt` has the exact version and hashes of every package, for CI and the container too. To change one, edit `backend/requirements.in`, then run this in `backend` with [uv](https://docs.astral.sh/uv/) and commit both files. `requirements-audit.txt`, for the CI audit, works the same way.
+
+```powershell
+uv pip compile --universal --generate-hashes --python-version 3.12 --output-file requirements.txt requirements.in
+```
+
 Start the API in one terminal:
 
 ```powershell
@@ -143,7 +149,7 @@ Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` 
 - `GET /api/v1/accounts/{account_id}` (balance, balance date, `day_complete`, and cushion)
 - `PUT /api/v1/accounts/{account_id}` (new balance and balance date; the cushion stays). Optional `day_complete`, also accepted when creating an account, says the balance already includes everything paid on its date. It is false when left out.
 - `PUT /api/v1/accounts/{account_id}/cushion` (the least the person wants left in the account, $0 or more)
-- `GET /api/v1/accounts/{account_id}/export` (authenticated account-level data export)
+- `GET /api/v1/accounts/{account_id}/export` (the login email, which is null for a sample plan, and one plan)
 - `DELETE /api/v1/accounts/{account_id}` (authenticated account-level cascade delete)
 - `GET /api/v1/accounts/{account_id}/projection`
 - `GET /api/v1/accounts/{account_id}/optimization`
