@@ -29,7 +29,7 @@ Monthly budgets hide timing risk. Cashflow models the account balance day by day
 - Projects variable bills at a clearly labeled high-end variance.
 - Finds negative days and the events behind them.
 - Searches valid business-day candidates and returns an explainable single-change recommendation.
-- Supports reversible hypothetical schedule overrides.
+- Lets people apply a suggested bill move to their plan and undo it.
 - Works through both a React web client and an Expo mobile client.
 
 ## Stack

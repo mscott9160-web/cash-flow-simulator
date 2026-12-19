@@ -36,6 +36,7 @@ appId: com.developerfromspace.cashflow
           element:
             id: can-move-flexible
           centerElement: true
+          timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
       - waitForAnimationToEnd
       - tapOn:
           id: can-move-flexible
@@ -43,6 +44,7 @@ appId: com.developerfromspace.cashflow
 - scrollUntilVisible:
     element: ${SAVE}
     centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: ${SAVE}
 - extendedWaitUntil:

@@ -2,10 +2,12 @@ import { expect, type Page } from "@playwright/test";
 import type { Optimization, Override, ProjectedDay, SavedItem } from "../../src/api";
 import type { plan } from "./plans";
 
-type Days = ReturnType<typeof plan>;
+type Days = (ReturnType<typeof plan>[number] & { events?: ProjectedDay["events"] })[];
 export type Answers = {
   days: Days;
   cushion: string;
+  /** Left out by a server that does not know about it yet. */
+  day_complete?: boolean;
   incomes: SavedItem[];
   bills: SavedItem[];
   moves: Optimization["moves"];
@@ -44,6 +46,7 @@ export async function mockPlan(page: Page, days: Days, rest: Partial<Answers> = 
   const answers: Answers = {
     days,
     cushion: "0",
+    day_complete: false,
     incomes: [],
     bills: [],
     moves: [],
@@ -57,9 +60,10 @@ export async function mockPlan(page: Page, days: Days, rest: Partial<Answers> = 
       starting_balance: "0",
       as_of: answers.days[0].date,
       cushion: answers.cushion,
+      day_complete: answers.day_complete,
     }),
     "/projection": (): ProjectedDay[] =>
-      answers.days.map((day) => ({ ...day, opening_balance: "0", events: [] })),
+      answers.days.map((day) => ({ opening_balance: "0", events: [], ...day })),
     "/incomes": () => answers.incomes,
     "/bills": () => answers.bills,
     "/overrides": () => answers.overrides,
@@ -82,6 +86,8 @@ export async function mockPlan(page: Page, days: Days, rest: Partial<Answers> = 
     const path = new URL(request.url()).pathname.replace("/api/v1/accounts/1", "");
     if (request.method() !== "GET")
       sent.push({ method: request.method(), path, body: request.postDataJSON() });
+    if (request.method() === "PUT" && !path && answers.day_complete !== undefined)
+      answers.day_complete = (request.postDataJSON() as Answers).day_complete;
     return route.fulfill({
       json: request.method() === "GET" ? read[path]() : { id: 9 },
       headers: { "Access-Control-Allow-Origin": "*" },
