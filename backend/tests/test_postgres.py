@@ -39,6 +39,12 @@ def test_upgrading_one_version_at_a_time_keeps_every_plan(postgres_database):
     )
     for revision in ("20261214_0002", "20261214_0003", "20261215_0004", "20261216_0005"):
         migrate(url, revision)
+    engine = create_engine(url)
+    with engine.connect() as connection:
+        user = connection.execute(text("SELECT last_sign_in_at, token_version FROM users")).one()
+    engine.dispose()
+    assert user.last_sign_in_at is not None  # Or cleanup would have no date to count from.
+    assert user.token_version == 0
     _run(url, "UPDATE accounts SET cushion = '40'", "UPDATE users SET token_version = 3")
     migrate(url)
 

@@ -71,6 +71,7 @@ export type NewItem = Pick<
   "kind" | "name" | "amount" | "recurrence" | "flexibility" | "window_start" | "window_end"
 >;
 export type AccountExport = {
+  email: string | null; // A sample plan has none.
   account: Account;
   incomes: SavedItem[];
   bills: SavedItem[];

@@ -40,6 +40,7 @@ jobs:
         run: npm run e2e
   postgres:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:18-alpine # The same major version as Render.
