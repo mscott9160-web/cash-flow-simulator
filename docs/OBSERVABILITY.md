@@ -1,7 +1,7 @@
 # Observability and Alerting Runbook
 
 **Status:** Repository configuration complete for synthetic staging; GitHub alerts tested on 2026-12-14; failure drill passed the same day.
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-19
 
 ## Service Checks
 
@@ -18,12 +18,14 @@ Every alert below is owned by MScott and is meant to reach the owner's private e
 
 | Problem | Detected by | Alert |
 | --- | --- | --- |
-| API down, database unavailable, or web origin down | Staging Health workflow, every 30 minutes | GitHub issue `staging-health` |
+| API down, database unavailable, or web origin down | Staging Health workflow, set for every 30 minutes (see the note below) | GitHub issue `staging-health` |
 | Registration, sign-in, projection, optimizer, export, or deletion broken | Staging E2E workflow, daily | GitHub issue `staging-e2e` |
 | Failed deploy, including a failed migration or container startup | Render | Render failure email |
 | API process unhealthy | Render, using `/health` | Render failure email |
 
 Each workflow keeps one open issue per problem. It opens and assigns the issue on the first failure, comments when the list of failing checks changes or the problem has lasted another day, and closes the issue with a comment on recovery. A workflow run can be green while staging is down, so check for an open issue, not the run color. A red run means the check or the alert itself broke. During the September to December 2026 outage the owner received an email for every failed run, and the volume hid the problem. The repository is public, so issues must never contain secrets or user data.
+
+**The health check does not run every 30 minutes.** It ran about 48 times a day from October 17 to December 16, 2026. Before October 16, and again since December 17, it ran only about five times a day, with gaps of up to just over 7 hours in December. The workflow had not changed when the December drop began. GitHub says it can [delay or drop scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) when it is busy. Until a separate monitor is added, an outage can go unnoticed for hours.
 
 **Not covered on the current plan**
 
@@ -120,7 +122,7 @@ Passed. The owner suspended the staging API in Render. No check was started by h
 | 19:32 | Recovery email received, including the comment text | Owner |
 
 - **Outage:** about 12 minutes from the first confirmed failure. The exact suspend time was not recorded.
-- **Time to alert:** about 6 minutes. This was lucky timing, because a check started 2 minutes into the outage. Over the latest 100 scheduled runs, the usual gap was 30 minutes and the longest was 48. Retries add about 4 minutes, so allow up to an hour.
+- **Time to alert:** about 6 minutes. This was lucky timing, because a check started 2 minutes into the outage. Over the latest 100 scheduled runs, the usual gap was 30 minutes and the longest was 48. Retries add about 4 minutes, so allow up to an hour. Since December 17 it can take much longer: see [Alert Coverage](#alert-coverage).
 - **Time to recover:** under 6 minutes from the alert, including the owner's response. Within the 1-hour RTO, which does not count time to notice.
 - **RPO:** not tested here, because the database kept running. See the [recovery rehearsal](OPERATIONS-DECISION.md).
 - **False positives:** none. No temporary monitors or routing were added.
