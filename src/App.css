@@ -1441,7 +1441,8 @@ a:focus-visible {
 .export-option p {
   max-width: 48ch;
 }
-.export-options .form-error {
+.export-options .form-error,
+.settings-panel .export-done p {
   margin: 0;
 }
 .settings-actions {

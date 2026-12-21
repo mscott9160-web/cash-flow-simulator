@@ -29,3 +29,5 @@ export type ExportKey = (typeof EXPORTS)[number]["key"];
 
 export const MAKING_FILE = "Making the file…";
 export const COULD_NOT_MAKE_FILE = "Could not make the file. Check your connection and try again.";
+/** The file arrived, but the share menu did not open. */
+export const COULD_NOT_SHARE = "Could not open the share menu. Try again.";

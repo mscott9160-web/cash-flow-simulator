@@ -17,6 +17,13 @@ async function openSettings(page: Page) {
 const spreadsheetButton = (page: Page) =>
   page.getByRole("button", { name: /Export a spreadsheet|Making the file/ });
 
+/** Checks the message is on the page once, in a live region, so a screen reader hears it once. */
+async function expectDone(page: Page, text: string) {
+  await expect(page.getByText(text, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: text })).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: text })).toHaveText(text);
+}
+
 /** The day in the browser's own time zone, which can differ from the server's. */
 const browserDay = (page: Page) =>
   page.evaluate(() => {
@@ -51,6 +58,7 @@ test.describe("in a browser 14 hours ahead of UTC", () => {
     await expect(spreadsheetButton(page)).toBeDisabled();
     await page.clock.runFor(11_000);
     await expect(page.getByText(SLOW)).toHaveCount(0);
+    await expect(page.getByText(/downloaded/)).toHaveCount(0); // Not before it is.
     release();
 
     const file = await download;
@@ -64,6 +72,7 @@ test.describe("in a browser 14 hours ahead of UTC", () => {
     await expect(spreadsheetButton(page)).toBeEnabled();
     await expect(spreadsheetButton(page)).toBeFocused();
     await expect(page.getByText(FAILED)).toHaveCount(0);
+    await expectDone(page, "Spreadsheet downloaded");
   });
 });
 
@@ -91,6 +100,7 @@ test("a spreadsheet that cannot be made is explained, without moving the focus",
   await expect(spreadsheetButton(page)).toBeEnabled();
   expect(tries).toBe(1); // A failed export is not sent again by itself.
   expect(downloads).toBe(0);
+  await expect(page.getByText(/downloaded/)).toHaveCount(0);
 
   // Trying again after the problem is gone works, and clears the message.
   await page.unroute(SPREADSHEET);
@@ -98,6 +108,7 @@ test("a spreadsheet that cannot be made is explained, without moving the focus",
   await spreadsheetButton(page).click();
   expect((await download).suggestedFilename()).toMatch(/^cash-flow-plan-\d{4}-\d{2}-\d{2}\.xlsx$/);
   await expect(page.getByText(FAILED)).toHaveCount(0);
+  await expectDone(page, "Spreadsheet downloaded");
 });
 
 test("the full copy still downloads as JSON", async ({ page }) => {
@@ -117,4 +128,12 @@ test("the full copy still downloads as JSON", async ({ page }) => {
   };
   expect(data.incomes.length).toBeGreaterThan(0);
   expect(data.bills.length).toBeGreaterThan(0);
+  await expectDone(page, "Full copy downloaded");
+
+  // The next export replaces the message instead of adding another.
+  const next = page.waitForEvent("download");
+  await spreadsheetButton(page).click();
+  await next;
+  await expectDone(page, "Spreadsheet downloaded");
+  await expect(page.getByText("Full copy downloaded")).toHaveCount(0);
 });

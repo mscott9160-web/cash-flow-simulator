@@ -115,7 +115,7 @@ An item belongs to the day it is paid, after any weekend, holiday, or move. A bi
 
 Spreadsheet export (owner decision, 2026-12-21, an exception to the 2026-12-16 freeze):
 
-- **Excel (XLSX) export** beside the JSON copy, which stays exactly as it was. The workbook has the account, income, bills, moved bills, and the next 90 days from the same projection, with real dates and numbers.
+- **Excel (XLSX) export** beside the JSON copy. The JSON copy's content is unchanged; on the phone it is now shared as a file instead of as text. The workbook has the account, income, bills, moved bills, and the next 90 days from the same projection, with real dates and numbers.
 - Everything a person typed is stored as text, never as a formula. The file name is fixed, `cash-flow-plan-YYYY-MM-DD.xlsx`, with no personal details. Because it runs the projection, it waits in the same queue and counts toward the same per-network limit as projections.
 
 ## Open Infrastructure Inputs

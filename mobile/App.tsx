@@ -51,7 +51,7 @@ import {
   type ExportKey,
 } from "./exportFiles";
 import { safeToSpend } from "./safeToSpend";
-import { SharingUnavailable, shareFile } from "./shareFile";
+import { ShareError, shareFile } from "./shareFile";
 import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { Setup } from "./Setup";
@@ -1191,7 +1191,7 @@ function MobileSettings({
     try {
       await onExport(key);
     } catch (caught) {
-      const text = caught instanceof SharingUnavailable ? caught.message : COULD_NOT_MAKE_FILE;
+      const text = caught instanceof ShareError ? caught.message : COULD_NOT_MAKE_FILE;
       setFileError(text);
       AccessibilityInfo.announceForAccessibility(text); // Once, and the focus stays on the button.
     } finally {

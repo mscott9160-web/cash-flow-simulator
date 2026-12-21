@@ -498,7 +498,8 @@ function SettingsPanel({
   loading,
   canExport,
 }: {
-  onExport: () => void;
+  /** Whether the full copy was downloaded. */
+  onExport: () => Promise<boolean>;
   /** Rejects when the file could not be made. */
   onExportSpreadsheet: () => Promise<void>;
   onDelete: () => void;
@@ -508,13 +509,16 @@ function SettingsPanel({
 }) {
   const [makingFile, setMakingFile] = useState(false);
   const [fileError, setFileError] = useState("");
+  const [downloaded, setDownloaded] = useState("");
   const spreadsheetButton = useRef<HTMLButtonElement>(null);
 
   async function exportFile() {
     setMakingFile(true);
     setFileError("");
+    setDownloaded("");
     try {
       await onExportSpreadsheet();
+      setDownloaded("Spreadsheet downloaded");
     } catch {
       setFileError("Could not make the file. Check your connection and try again.");
     } finally {
@@ -522,6 +526,12 @@ function SettingsPanel({
       // The browser drops the keyboard from a button while it is disabled. Give it back, and nothing else.
       if (document.activeElement === document.body) spreadsheetButton.current?.focus();
     }
+  }
+
+  async function exportCopy() {
+    setFileError("");
+    setDownloaded("");
+    if (await onExport()) setDownloaded("Full copy downloaded");
   }
 
   return (
@@ -562,7 +572,7 @@ function SettingsPanel({
           <div className="export-option">
             <button
               className="outline-button"
-              onClick={onExport}
+              onClick={() => void exportCopy()}
               disabled={loading || makingFile}
               aria-describedby="full-copy-note"
             >
@@ -581,6 +591,10 @@ function SettingsPanel({
               {fileError}
             </p>
           )}
+          {/* Stays in the page while empty, so the message is read out when it appears. */}
+          <div className="export-done" role="status">
+            {downloaded && <p>{downloaded}</p>}
+          </div>
         </div>
       )}
       <div className="settings-actions">
@@ -1593,11 +1607,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     await refreshAfterSaving(accountId, `${name} was deleted`, `${name} deleted`);
   }
 
+  /** Downloads the full copy. Settings says when it is done; a failure shows above the page. */
   async function handleExport() {
-    if (!accountId) return;
+    if (!accountId) return false;
     setLoading(true);
     setError("");
-    setNotice("Preparing account export...");
     try {
       const data = await exportAccount(accountId);
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -1607,11 +1621,12 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       link.download = `cashflow-account-${accountId}.json`;
       link.click();
       URL.revokeObjectURL(url);
-      setNotice("Account export downloaded");
+      return true;
     } catch (exportError) {
       setError(
         exportError instanceof Error ? exportError.message : "Could not export your account.",
       );
+      return false;
     } finally {
       setLoading(false);
     }
@@ -1631,7 +1646,6 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     link.remove();
     // Some browsers start reading the file only after the click returns.
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setNotice("Spreadsheet downloaded");
   }
 
   async function handleDeleteAccount() {

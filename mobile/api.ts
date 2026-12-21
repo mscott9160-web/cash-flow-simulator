@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { clearExports } from "./shareFile";
 
 export type Event = {
   name: string;
@@ -214,7 +215,9 @@ export async function isActiveSession(token: string) {
   return (await SecureStore.getItemAsync(TOKEN_KEY)) === token;
 }
 
+/** Also after the server ended the session. Removes the last exported file too. */
 export async function signOut() {
+  clearExports();
   await SecureStore.deleteItemAsync(TOKEN_KEY);
   await SecureStore.deleteItemAsync(ACCOUNT_KEY);
 }
@@ -443,6 +446,7 @@ export async function exportSpreadsheet(token: string, accountId: number) {
 /** Returns false if this session had already ended on the device. */
 export async function deleteAccount(token: string) {
   await request("/api/v1/users/me", { method: "DELETE" }, token);
+  clearExports(); // Even when this session had already ended.
   if (!(await isActiveSession(token))) return false;
   await signOut();
   return true;

@@ -30,7 +30,7 @@ We may also disclose data if the law requires it.
 
 ## Your Choices
 
-- **Export:** download your login email and your plan from **Settings** at any time, as a JSON file or as an Excel spreadsheet (XLSX). The spreadsheet also shows the next 90 days. A sample plan has no email.
+- **Export:** download your login email and your plan from **Settings** at any time, as a JSON file or as an Excel spreadsheet (XLSX). The spreadsheet also shows the next 90 days. A sample plan has no email. The phone app keeps a copy of your last export inside the app until you export again, sign out or delete your account.
 - **Delete:** **Settings > Delete account** immediately removes your login and all your plans from the live database. [Data Retention](DATA-RETENTION.md) explains how long backups last.
 - **Ask:** depending on where you live, you may have other rights over your data. Contact us as described in [Support](SUPPORT.md).
 
