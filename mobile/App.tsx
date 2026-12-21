@@ -67,6 +67,7 @@ import {
   Action,
   Alert,
   AppState,
+  DateField,
   Field,
   Header,
   Keyboard,
@@ -518,14 +519,14 @@ function BalanceModal({
             // The decimal pad has no minus sign, which an overdrawn balance needs.
             keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
           />
-          <Field
+          <DateField
             label="Balance as of"
             value={asOf}
-            onChangeText={(value) => {
+            onChange={(value) => {
               setAsOf(value);
               setDayComplete(null); // The answer was about another day.
             }}
-            placeholder="YYYY-MM-DD"
+            latest={today()}
           />
           <Text style={styles.question}>{question}</Text>
           <View accessibilityRole="radiogroup" accessibilityLabel={question}>
@@ -773,14 +774,15 @@ function PurchaseModal({
                 keyboardType="decimal-pad"
                 placeholder="0.00"
               />
-              <Field
+              <DateField
                 label="Payment date"
                 value={payment}
-                onChangeText={(value) => {
+                onChange={(value) => {
                   setPayment(value);
                   setTried(null);
                 }}
-                placeholder="YYYY-MM-DD"
+                earliest={date}
+                latest={projection.at(-1)?.date} // The plan cannot show a later day.
               />
               <Text style={[styles.muted, { marginBottom: 12 }]}>
                 Use the full price, with tax and delivery. This counts all of it on one day.
@@ -2072,11 +2074,11 @@ function AddModal({
             placeholder="0.00"
           />
           {problemAt("amount")}
-          <Field
+          <DateField
             label={twiceAMonth ? "Start counting from" : "First date"}
             value={anchor}
-            onChangeText={setAnchor}
-            placeholder="YYYY-MM-DD"
+            onChange={setAnchor}
+            earliest={editingItem ? undefined : today()} // A saved item can have started already.
           />
           <RepeatChoices
             value={recurrence}
