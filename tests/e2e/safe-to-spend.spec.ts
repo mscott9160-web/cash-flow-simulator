@@ -207,8 +207,12 @@ async function expectPurchaseMatchesPage(page: Page) {
   const dialog = page.getByRole("dialog", { name: "What if I buy this?" });
   await dialog.getByLabel("Price").fill("1");
   await dialog.getByRole("button", { name: "Show the effect" }).click();
-  await expect(dialog.getByRole("status")).toContainText(`Lowest balanceNow: ${low} on `);
-  await expect(dialog.getByRole("status")).toContainText(`$50 cushionNow: ${safe}With`);
+  await expect(dialog.locator(".purchase-result[role=status]")).toContainText(
+    `Lowest balanceNow: ${low} on `,
+  );
+  await expect(dialog.locator(".purchase-result[role=status]")).toContainText(
+    `$50 cushionNow: ${safe}With`,
+  );
   await page.keyboard.press("Escape");
 }
 

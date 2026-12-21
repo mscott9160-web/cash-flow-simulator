@@ -20,7 +20,9 @@ async function requestLink(page: Page, email: string) {
   await page.getByRole("button", { name: "Forgot your password?" }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: /Email me a link/ }).click();
-  await expect(page.getByRole("status")).toContainText("If that address has an account");
+  await expect(page.locator(".auth-notice[role=status]")).toContainText(
+    "If that address has an account",
+  );
   const readLink = () => {
     const sent = readFileSync(process.env.E2E_OUTBOX!, "utf-8")
       .trim()
@@ -48,7 +50,7 @@ test("a forgotten password can be reset once, and it signs out other devices", a
   const link = await requestLink(visitor, email);
   await visitor.goto(link); // The tab already shows the app, so only the hash changes.
   await chooseNewPassword(visitor);
-  await expect(visitor.getByRole("status")).toContainText("Password changed");
+  await expect(visitor.locator(".auth-notice[role=status]")).toContainText("Password changed");
   expect(visitor.url()).not.toContain("reset=");
 
   await signIn(visitor, email, oldPassword);
@@ -106,5 +108,5 @@ test("an expired sign-in does not discard a reset link", async ({ page, browser 
   await page.goto(link);
   await page.waitForLoadState("networkidle");
   await chooseNewPassword(page);
-  await expect(page.getByRole("status")).toContainText("Password changed");
+  await expect(page.locator(".auth-notice[role=status]")).toContainText("Password changed");
 });

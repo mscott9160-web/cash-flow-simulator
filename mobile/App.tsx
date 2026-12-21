@@ -43,6 +43,7 @@ import { safeToSpend } from "./safeToSpend";
 import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { Setup } from "./Setup";
+import { SlowSaveNotice } from "./SlowSaveNotice";
 import {
   BILL_GONE,
   firstDayBelowZero,
@@ -415,6 +416,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
         {emailsLink ? null : (
           <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry />
         )}
+        <SlowSaveNotice />
         <Action
           title={
             busy
@@ -565,6 +567,7 @@ function BalanceModal({
               {error}
             </Text>
           ) : null}
+          <SlowSaveNotice />
           <Action
             title={busy ? "Saving..." : "Save balance"}
             onPress={submit}
@@ -629,6 +632,7 @@ function CushionModal({
             The least you want left in your account on any day. It applies on the web and your
             phone.
           </Text>
+          <SlowSaveNotice />
           <Action
             title={busy ? "Saving…" : "Save cushion"}
             onPress={submit}
@@ -754,6 +758,7 @@ function PurchaseModal({
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
+          <SlowSaveNotice />
           {noDays ? (
             <Text style={styles.safeText}>Update your balance to see this.</Text>
           ) : (
@@ -1016,7 +1021,11 @@ function TabbedDashboard({
     }
   }
   return (
-    <Screen scrollRef={screen}>
+    // Pausing, deleting, and moving a bill happen outside a form, so they are explained here.
+    <Screen
+      scrollRef={screen}
+      footer={<SlowSaveNotice style={{ marginHorizontal: 24, marginTop: 12 }} />}
+    >
       <Header onLogout={onLogout} onSettings={() => setShowSettings(true)} />
       <NavigationTabs tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
       <View style={styles.heading}>
@@ -1201,6 +1210,7 @@ function MobileSettings({
             <Text style={[styles.muted, { marginTop: 6 }]}>
               Permanently delete this account, saved items, and changes to your plan.
             </Text>
+            <SlowSaveNotice style={{ marginTop: 14, marginBottom: 0 }} />
             <Pressable
               accessibilityRole="button"
               testID="delete-account"
@@ -2133,6 +2143,7 @@ function AddModal({
             </>
           )}
           {problemAt("form")}
+          <SlowSaveNotice />
           <Action
             title={busy ? "Saving..." : `Save ${kind}`}
             onPress={submit}
@@ -2204,6 +2215,7 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
+          <SlowSaveNotice />
           {day && (
             <>
               <Text style={styles.muted}>

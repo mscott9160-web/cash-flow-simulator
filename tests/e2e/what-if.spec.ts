@@ -19,7 +19,7 @@ async function openPlan(page: Page, days: typeof base, cushion: string, bills = 
 const card = (page: Page) => page.getByRole("region", { name: "Safe to spend today" });
 const opener = (page: Page) => card(page).getByRole("button", { name: "What if I buy this?" });
 const form = (page: Page) => page.getByRole("dialog", { name: "What if I buy this?" });
-const result = (page: Page) => form(page).getByRole("status");
+const result = (page: Page) => form(page).locator(".purchase-result[role=status]");
 
 async function tryPurchase(page: Page, price: string, date: string) {
   await form(page).getByLabel("Price").fill(price);
