@@ -1421,10 +1421,28 @@ a:focus-visible {
 .settings-panel {
   margin-top: 13px;
 }
-.settings-panel p:not(.eyebrow) {
+.settings-panel p:not(.eyebrow):not(.form-error) {
   margin-top: 10px;
   color: var(--muted);
   font: 13px/1.5 var(--sans);
+}
+.export-options {
+  display: grid;
+  gap: 18px;
+  max-width: 560px;
+  margin-top: 18px;
+}
+.export-option .outline-button {
+  width: fit-content;
+  min-width: 240px; /* Keeps its size while the label changes. */
+  max-width: 100%;
+  margin-top: 0;
+}
+.export-option p {
+  max-width: 48ch;
+}
+.export-options .form-error {
+  margin: 0;
 }
 .settings-actions {
   display: flex;

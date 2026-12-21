@@ -10,6 +10,7 @@ import {
   deleteItem,
   deleteOverride,
   exportAccount,
+  exportSpreadsheet,
   getAccount,
   getAuthOptions,
   type AuthOptions,
@@ -491,17 +492,38 @@ function ThemePicker() {
 
 function SettingsPanel({
   onExport,
+  onExportSpreadsheet,
   onDelete,
   onLogout,
   loading,
   canExport,
 }: {
   onExport: () => void;
+  /** Rejects when the file could not be made. */
+  onExportSpreadsheet: () => Promise<void>;
   onDelete: () => void;
   onLogout: () => void;
   loading: boolean;
   canExport: boolean;
 }) {
+  const [makingFile, setMakingFile] = useState(false);
+  const [fileError, setFileError] = useState("");
+  const spreadsheetButton = useRef<HTMLButtonElement>(null);
+
+  async function exportFile() {
+    setMakingFile(true);
+    setFileError("");
+    try {
+      await onExportSpreadsheet();
+    } catch {
+      setFileError("Could not make the file. Check your connection and try again.");
+    } finally {
+      flushSync(() => setMakingFile(false));
+      // The browser drops the keyboard from a button while it is disabled. Give it back, and nothing else.
+      if (document.activeElement === document.body) spreadsheetButton.current?.focus();
+    }
+  }
+
   return (
     <section className="settings-panel panel" aria-labelledby="settings-title">
       <ThemePicker />
@@ -514,18 +536,54 @@ function SettingsPanel({
             : "Manage your session and account."}
         </p>
       </div>
+      {canExport && (
+        <div className="export-options">
+          <div className="export-option">
+            <button
+              ref={spreadsheetButton}
+              className="outline-button"
+              onClick={() => void exportFile()}
+              disabled={loading || makingFile}
+              aria-describedby="spreadsheet-note"
+            >
+              {makingFile ? (
+                "Making the file…"
+              ) : (
+                <>
+                  Export a spreadsheet <span aria-hidden="true">↓</span>
+                </>
+              )}
+            </button>
+            <p id="spreadsheet-note">
+              An Excel file of your income, bills and next 90 days. Opens in Excel, Google Sheets or
+              Numbers.
+            </p>
+          </div>
+          <div className="export-option">
+            <button
+              className="outline-button"
+              onClick={onExport}
+              disabled={loading || makingFile}
+              aria-describedby="full-copy-note"
+            >
+              {loading ? (
+                "Preparing export..."
+              ) : (
+                <>
+                  Export a full copy (JSON) <span aria-hidden="true">↓</span>
+                </>
+              )}
+            </button>
+            <p id="full-copy-note">Every detail, for moving your plan or keeping a backup.</p>
+          </div>
+          {fileError && (
+            <p className="form-error" role="alert">
+              {fileError}
+            </p>
+          )}
+        </div>
+      )}
       <div className="settings-actions">
-        {canExport && (
-          <button className="outline-button" onClick={onExport} disabled={loading}>
-            {loading ? (
-              "Preparing export..."
-            ) : (
-              <>
-                Export data <span>↓</span>
-              </>
-            )}
-          </button>
-        )}
         <button className="text-button" onClick={onLogout} disabled={loading}>
           Sign out <span>↗</span>
         </button>
@@ -1559,6 +1617,23 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
+  /** Downloads the plan as a workbook. Its name has the local date and nothing the person typed. */
+  async function handleExportSpreadsheet() {
+    if (!accountId) return;
+    const file = await exportSpreadsheet(accountId);
+    if (file.size === 0) throw new Error("The spreadsheet was empty");
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cash-flow-plan-${relativeDate(0)}.xlsx`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // Some browsers start reading the file only after the click returns.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setNotice("Spreadsheet downloaded");
+  }
+
   async function handleDeleteAccount() {
     if (!window.confirm("Delete your account and all saved cash-flow data? This cannot be undone."))
       return;
@@ -1937,6 +2012,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           <SettingsPanel
             canExport={accountId !== null}
             onExport={handleExport}
+            onExportSpreadsheet={handleExportSpreadsheet}
             onDelete={handleDeleteAccount}
             onLogout={endSession}
             loading={loading}

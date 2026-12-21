@@ -54,7 +54,7 @@ test("a new account shows setup on every tab, and no number the person did not e
   await expect(heading(page, 1)).toBeHidden();
   await press(page, "Settings");
   await expect(page.getByRole("button", { name: "Delete account" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Export data/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Export a/ })).toHaveCount(0);
   await expect(heading(page, 1)).toBeHidden();
   await press(page, "Projection");
   await expect(page.getByLabel("Balance")).toHaveValue("12");
