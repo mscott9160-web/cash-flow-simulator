@@ -18,6 +18,7 @@ import { daysProblem, daysToSave } from "./twiceAMonth";
 import {
   AccessibilityInfo,
   Action,
+  DateField,
   Field,
   Header,
   isAmount,
@@ -384,12 +385,12 @@ function ItemStep({
               {problemAt("days")}
             </>
           ) : null}
-          <Field
+          <DateField
             label={words.dateLabel}
             value={date}
-            onChangeText={change(setDate)}
+            onChange={change(setDate)}
             accessibilityHint={hintFor("date")}
-            placeholder="YYYY-MM-DD"
+            earliest={today()}
           />
           {problemAt("date")}
           {problemAt("form")}

@@ -74,6 +74,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 - Mobile: TypeScript passing.
 - Mobile: Expo Doctor `21/21` checks passing.
 - Mobile: web, iOS, and Android exports passing.
+- Mobile: dates are chosen on a calendar, with typing still possible (2026-12-21, in review). TypeScript, Expo Doctor and the exports pass; the phone tests and a real phone have not been run yet.
 - Mobile: EAS iOS staging build finished and physical-device acceptance passed on 2026-09-12, including authentication, projection, bill flexibility, optimizer Apply/Undo, Settings/export/delete, retry, and session persistence.
 - Mobile: Android staging APK build finished on 2026-09-12; physical Android validation is deferred because no Android device/account is currently available.
 - Database: fresh Alembic baseline migration passing.
