@@ -432,6 +432,14 @@ export async function exportAccount(token: string, accountId: number) {
   return (await response.json()) as AccountExport;
 }
 
+/** The plan as an Excel workbook. A read, so it is retried when the queue is full and never counted as a save. */
+export async function exportSpreadsheet(token: string, accountId: number) {
+  const response = await request(`/api/v1/accounts/${accountId}/export.xlsx`, {}, token);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length === 0) throw new Error("The spreadsheet was empty");
+  return bytes;
+}
+
 /** Returns false if this session had already ended on the device. */
 export async function deleteAccount(token: string) {
   await request("/api/v1/users/me", { method: "DELETE" }, token);
