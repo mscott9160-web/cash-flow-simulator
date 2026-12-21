@@ -88,7 +88,7 @@ Some security improvements are still in progress and are added here once they ar
 | C18 | A page left open past midnight can show yesterday until it is opened again         | The date is read only when the page is opened | Not started                                                                            | Open              |
 | C19 | At 200% text size, the website scrolls sideways                                    | Some widths are fixed                         | Not started                                                                            | Open              |
 | C20 | Chart and buttons disappeared in high contrast mode                                | They used background color only               | Borders and patterns, with a test (#43, #44)                                           | Live              |
-| C21 | On the phone, every date had to be typed as YYYY-MM-DD                             | The phone app had no calendar                 | A calendar on all four phone date fields; typing is still possible                     | Waiting           |
+| C21 | On the phone, every date had to be typed as YYYY-MM-DD                             | The phone app had no calendar                 | A calendar on all four phone date fields; typing is still possible (#61)               | Waiting           |
 
 ## Hosting
 
