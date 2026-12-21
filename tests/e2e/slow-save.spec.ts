@@ -44,6 +44,8 @@ test("a slow save is explained once after 10 seconds, without moving the focus",
   await expect(dialog.getByRole("button", { name: "Saving…" })).toBeDisabled();
   // The browser may move focus off the disabled button at its next update, so let that pass first.
   await page.clock.fastForward(9_000);
+  // That update runs on the real clock, which the fake one does not move.
+  await page.waitForTimeout(100);
   await markFocus(page);
   await expect(message).toHaveCount(0);
   // The place for it is already there, so a screen reader reads it when it appears.
@@ -72,6 +74,8 @@ test("a slow save is explained once after 10 seconds, without moving the focus",
   await page.getByRole("button", { name: "Pause Rent" }).click();
   await expect(page.getByRole("button", { name: "Pause Rent" })).toBeDisabled();
   await page.clock.fastForward(9_000);
+  // That update runs on the real clock, which the fake one does not move.
+  await page.waitForTimeout(100);
   await markFocus(page);
   await page.clock.fastForward(1_500);
   await expect(message).toHaveCount(1);
