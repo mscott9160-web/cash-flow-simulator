@@ -22,7 +22,8 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: `http://127.0.0.1:${frontendPort}`,
-    trace: "on-first-retry",
+    // Local runs have no retries, so keep the recording of a failure.
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
     ...devices["Desktop Chrome"],
   },
   webServer: [

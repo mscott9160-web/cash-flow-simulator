@@ -13,8 +13,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 ## Current Status
 
 **Overall:** Core product complete; stable portfolio release published, public production planned on Render
-**Last verified:** 2026-12-19
-**Latest commit deployed to staging:** `595ac77`
+**Last verified:** 2026-12-20
+**Latest commit deployed to staging:** `8bf0769`
 **Stable portfolio commit:** `e0b59db`
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
