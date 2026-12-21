@@ -42,8 +42,9 @@ test("a slow save is explained once after 10 seconds, without moving the focus",
   await dialog.getByLabel("Yes, or nothing was due").check();
   await dialog.getByRole("button", { name: "Save balance" }).click();
   await expect(dialog.getByRole("button", { name: "Saving…" })).toBeDisabled();
-  await markFocus(page);
+  // The browser may move focus off the disabled button at its next update, so let that pass first.
   await page.clock.fastForward(9_000);
+  await markFocus(page);
   await expect(message).toHaveCount(0);
   // The place for it is already there, so a screen reader reads it when it appears.
   await expect(dialog.locator(".slow-save[role=status]")).toBeEmpty();
@@ -70,8 +71,9 @@ test("a slow save is explained once after 10 seconds, without moving the focus",
   const releasePause = await hold(page, "**/enabled", "PATCH");
   await page.getByRole("button", { name: "Pause Rent" }).click();
   await expect(page.getByRole("button", { name: "Pause Rent" })).toBeDisabled();
+  await page.clock.fastForward(9_000);
   await markFocus(page);
-  await page.clock.fastForward(10_500);
+  await page.clock.fastForward(1_500);
   await expect(message).toHaveCount(1);
   await expect(page.locator(".slow-save.on-page")).toHaveText(SLOW);
   expect(await focusStayed(page)).toBe(true);
