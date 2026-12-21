@@ -42,6 +42,7 @@ import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
 import { onePress } from "./secondPress";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import { Setup } from "./Setup";
+import { SlowSaveNotice } from "./SlowSaveNotice";
 import { hideSetup, isSetupHidden } from "./setupHidden";
 import {
   BILL_GONE,
@@ -348,6 +349,7 @@ function AuthScreen({
               {error}
             </p>
           )}
+          <SlowSaveNotice />
           <button className="auth-submit" type="submit" disabled={loading}>
             {loading
               ? "Connecting…"
@@ -726,6 +728,7 @@ function BalanceForm({
             {error}
           </p>
         )}
+        <SlowSaveNotice />
         <button className="primary-button form-submit" disabled={saving}>
           {saving ? "Saving…" : "Save balance"}
         </button>
@@ -791,6 +794,7 @@ function CushionForm({
             {error}
           </p>
         )}
+        <SlowSaveNotice />
         <button className="primary-button form-submit" disabled={saving}>
           {saving ? "Saving…" : "Save cushion"}
         </button>
@@ -878,7 +882,10 @@ function PurchaseForm({
           </button>
         </div>
         {lastDate < today ? (
-          <p className="form-note">Update your balance to see this.</p>
+          <>
+            <p className="form-note">Update your balance to see this.</p>
+            <SlowSaveNotice />
+          </>
         ) : (
           <>
             <label>
@@ -924,6 +931,7 @@ function PurchaseForm({
             <p className="form-note">
               Use the full price, with tax and delivery. This counts all of it on one day.
             </p>
+            <SlowSaveNotice />
             <button className="primary-button form-submit">Show the effect</button>
             <div className="purchase-result" role="status" ref={resultArea}>
               {tried && result && (
@@ -1921,6 +1929,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               }}
               onItem={keepItem}
               onDone={finishSetup}
+              shown={inSetup}
             />
           </div>
         )}
@@ -2307,6 +2316,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                 {deleteError}
               </p>
             )}
+            <SlowSaveNotice />
             <div className="dialog-actions">
               <button className="outline-button" onClick={closeDelete} disabled={deleting}>
                 Cancel
@@ -2323,6 +2333,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           </section>
         </Dialog>
       )}
+      <SlowSaveNotice onPage />
       <footer>
         <span>cashflow</span>
         <span>{loading || (!settingUp && !optimization && !error) ? "Syncing…" : notice}</span>
@@ -2358,6 +2369,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               Crossing event: the listed bills reduce the opening balance below zero; the closing
               balance reflects every event posted that day.
             </p>
+            <SlowSaveNotice />
           </section>
         </Dialog>
       )}
@@ -2502,6 +2514,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                 {itemError}
               </p>
             )}
+            <SlowSaveNotice />
             <button className="primary-button form-submit" disabled={savingItem}>
               {savingItem ? "Saving…" : editingItem ? "Save changes" : "Save and project"}
             </button>

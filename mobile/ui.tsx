@@ -67,11 +67,14 @@ export function Screen({
   children,
   hasFields = false,
   scrollRef,
+  footer,
 }: {
   children: React.ReactNode;
   /** Keeps the box being typed in above the keyboard. */
   hasFields?: boolean;
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  /** Stays at the bottom of the screen, outside the part that scrolls. */
+  footer?: React.ReactNode;
 }) {
   const styles = useStyles();
   return (
@@ -89,6 +92,7 @@ export function Screen({
         >
           {children}
         </ScrollView>
+        {footer}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

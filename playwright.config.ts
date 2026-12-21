@@ -37,6 +37,9 @@ export default defineConfig({
         CORS_ORIGINS: `http://127.0.0.1:${frontendPort}`,
         WEB_URL: `http://127.0.0.1:${frontendPort}`,
         EMAIL_OUTBOX: process.env.E2E_OUTBOX,
+        // The tests sign up more than 10 times in 15 minutes, and CI retries add more.
+        // The backend tests cover the limit. The second API keeps the production limit.
+        AUTH_RATE_LIMIT_MAX_ATTEMPTS: "100",
       },
     },
     {
