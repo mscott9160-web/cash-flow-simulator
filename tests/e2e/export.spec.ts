@@ -1,8 +1,23 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { shareSample } from "./sample";
+import { sharePlan } from "./sample";
+import { signUp, startPlan } from "./start";
 
-const openSample = shareSample();
+/** A day from now in the browser's own time zone, as the date fields take it. */
+const daysAhead = (page: Page, days: number) =>
+  page.evaluate((days) => {
+    const day = new Date();
+    day.setDate(day.getDate() + days);
+    return day.toLocaleDateString("en-CA");
+  }, days);
+
+// An account rather than the sample, because the hosted suite is close to the server's limit on samples.
+const openPlan = sharePlan(async (page) => {
+  await signUp(page, `export-${crypto.randomUUID()}@example.com`);
+  const pay = { name: "Pay", amount: "900", often: "BIWEEKLY", date: await daysAhead(page, 5) };
+  const rent = { name: "Rent", amount: "700", often: "MONTHLY", date: await daysAhead(page, 10) };
+  await startPlan(page, "1200", pay, rent);
+});
 const SLOW = "This is taking longer than usual. Keep this page open and do not press again.";
 const FAILED = "Could not make the file. Check your connection and try again.";
 const SPREADSHEET = "**/export.xlsx";
@@ -39,7 +54,7 @@ test.describe("in a browser 14 hours ahead of UTC", () => {
 
   test("the plan downloads as an Excel file named with the local date", async ({ page }) => {
     await page.clock.install();
-    await openSample(page);
+    await openPlan(page);
     await openSettings(page);
     await expect(spreadsheetButton(page)).toHaveAccessibleDescription(
       "An Excel file of your income, bills and next 90 days. Opens in Excel, Google Sheets or Numbers.",
@@ -79,7 +94,7 @@ test.describe("in a browser 14 hours ahead of UTC", () => {
 test("a spreadsheet that cannot be made is explained, without moving the focus", async ({
   page,
 }) => {
-  await openSample(page);
+  await openPlan(page);
   await openSettings(page);
   let tries = 0;
   await page.route(SPREADSHEET, (route) => {
@@ -112,7 +127,7 @@ test("a spreadsheet that cannot be made is explained, without moving the focus",
 });
 
 test("the full copy still downloads as JSON", async ({ page }) => {
-  await openSample(page);
+  await openPlan(page);
   await openSettings(page);
   const button = page.getByRole("button", { name: /Export a full copy \(JSON\)/ });
   await expect(button).toHaveAccessibleDescription(
