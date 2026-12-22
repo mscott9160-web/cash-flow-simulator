@@ -54,7 +54,7 @@ test("a new account shows setup on every tab, and no number the person did not e
   await expect(heading(page, 1)).toBeHidden();
   await press(page, "Settings");
   await expect(page.getByRole("button", { name: "Delete account" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Export data/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Export a/ })).toHaveCount(0);
   await expect(heading(page, 1)).toBeHidden();
   await press(page, "Projection");
   await expect(page.getByLabel("Balance")).toHaveValue("12");
@@ -94,7 +94,7 @@ test("four steps save the plan and show the answer", async ({ page }) => {
   await press(page, "Save and add another");
   await expect(page.getByText("Added: Rent, $1,500")).toBeVisible();
   await expect(page.getByText("You can change these later.")).toBeVisible();
-  await expect(page.locator(".setup-form").getByRole("status")).toHaveText("Rent added.");
+  await expect(page.locator(".setup-form .sr-only[role=status]")).toHaveText("Rent added.");
   await expect(page.getByLabel("Name")).toBeFocused();
   for (const label of ["Name", "Amount", "Next due date"])
     await expect(page.getByLabel(label, { exact: true })).toHaveValue("");

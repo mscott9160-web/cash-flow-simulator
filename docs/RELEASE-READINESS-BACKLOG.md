@@ -1,7 +1,7 @@
 # Release Readiness Backlog
 
 **Release target:** Broader production readiness after the stable portfolio release
-**Scope rule:** Do not add new product functionality during this phase. The projection chart/list, account workflows, optimizer, web client, mobile client, and current US/USD planning contract are frozen. Exception approved on 2026-12-15: password reset, email verification, and app store releases, as ordered in the [production plan](PRODUCTION-PLAN.md).
+**Scope rule:** Do not add new product functionality during this phase. The projection chart/list, account workflows, optimizer, web client, mobile client, and current US/USD planning contract are frozen. Exception approved on 2026-12-15: password reset, email verification, and app store releases, as ordered in the [production plan](PRODUCTION-PLAN.md). Exception approved on 2026-12-21: a spreadsheet (XLSX) export beside the JSON copy; see [DECISIONS.md](DECISIONS.md#approved-product-additions).
 **Current stable branch:** `master`
 **Current development branch:** `test-com/development`
 

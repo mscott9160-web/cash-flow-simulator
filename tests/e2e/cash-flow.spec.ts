@@ -92,7 +92,7 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
     await route.continue().catch(() => undefined);
   });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: /Export data/ }).click();
+  await page.getByRole("button", { name: /Export a full copy \(JSON\)/ }).click();
   await page.getByRole("button", { name: "Sign out" }).first().click();
   await signUp(page, `second-${email}`);
   await page.getByRole("button", { name: "Bills", exact: true }).click();
@@ -158,9 +158,9 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await expect(
     page.getByRole("heading", { name: "Keep your account in your hands", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Export data/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Export a full copy \(JSON\)/ })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Export data/ }).click();
+  await page.getByRole("button", { name: /Export a full copy \(JSON\)/ }).click();
   await expect(downloadPromise).resolves.toBeTruthy();
   page.once("dialog", (dialog) => {
     expect(dialog.type()).toBe("confirm");

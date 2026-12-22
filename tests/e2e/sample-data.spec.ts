@@ -2,49 +2,65 @@ import { expect, test, type Page } from "@playwright/test";
 
 const password = "correct-horse-battery-staple";
 
-test("a visitor can explore, fix, and reset the sample plan without an account", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto("/");
-  await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute(
-    "href",
-    /docs\/PRIVACY\.md$/,
-  );
-  await page.getByRole("button", { name: "Try with sample data" }).click();
+/** Checks that the sample plan made by `press` starts on the visitor's own date, not the UTC date. */
+async function expectLocalDate(page: Page, press: () => Promise<void>) {
+  const request = page.waitForRequest("**/api/v1/auth/demo");
+  await press();
+  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  expect((await request).postDataJSON()).toEqual({ as_of: today });
+}
 
-  const apply = page.getByRole("button", { name: "Apply this change" }).first();
-  const undo = page.getByRole("button", { name: "Undo change" }).first();
-  const applied = page.getByText(/Change applied to your plan for Car insurance/);
-  const lowest = page.locator(".metric-card", { hasText: "Lowest projected" });
+test.describe("far ahead of UTC", () => {
+  // Its date is a day after the UTC date for most of the day.
+  // Here rather than in a test of its own, because the server limits how many samples one network can make.
+  test.use({ timezoneId: "Pacific/Kiritimati" });
 
-  await expect(
-    page.getByText("Sample data: this income and these bills are made up."),
-  ).toBeVisible();
-  await expect(lowest).toContainText(/\d negative days/);
-  await apply.click();
-  await expect(applied).toBeVisible();
-  await expect(lowest).toContainText("No negative days");
+  test("a visitor can explore, fix, and reset the sample plan without an account", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+      "href",
+      /docs\/PRIVACY\.md$/,
+    );
+    await expectLocalDate(page, () =>
+      page.getByRole("button", { name: "Try with sample data" }).click(),
+    );
 
-  // The copy survives a reload, and undo restores the problem.
-  await page.reload();
-  await expect(applied).toBeVisible();
-  await undo.click();
-  await expect(lowest).toContainText(/\d negative days/);
+    const apply = page.getByRole("button", { name: "Apply this change" }).first();
+    const undo = page.getByRole("button", { name: "Undo change" }).first();
+    const applied = page.getByText(/Change applied to your plan for Car insurance/);
+    const lowest = page.locator(".metric-card", { hasText: "Lowest projected" });
 
-  // Starting over replaces a changed plan with a fresh one.
-  await apply.click();
-  await expect(applied).toBeVisible();
-  await page.getByRole("button", { name: "Start over" }).click();
-  await expect(lowest).toContainText(/\d negative days/);
-  await expect(applied).toBeHidden();
+    await expect(
+      page.getByText("Sample data: this income and these bills are made up."),
+    ).toBeVisible();
+    await expect(lowest).toContainText("3 negative days");
+    await apply.click();
+    await expect(applied).toBeVisible();
+    await expect(lowest).toContainText("No negative days");
 
-  // Leaving the sample must not mark the next visitor's workspace as sample data.
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "Delete account" }).click();
-  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("cashflow-demo"))).toBeNull();
+    // The copy survives a reload, and undo restores the problem.
+    await page.reload();
+    await expect(applied).toBeVisible();
+    await undo.click();
+    await expect(lowest).toContainText(/\d negative days/);
+
+    // Starting over replaces a changed plan with a fresh one.
+    await apply.click();
+    await expect(applied).toBeVisible();
+    await expectLocalDate(page, () => page.getByRole("button", { name: "Start over" }).click());
+    await expect(lowest).toContainText(/\d negative days/);
+    await expect(applied).toBeHidden();
+
+    // Leaving the sample must not mark the next visitor's workspace as sample data.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "Delete account" }).click();
+    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("cashflow-demo"))).toBeNull();
+  });
 });
 
 async function register(page: Page, email: string) {
@@ -83,6 +99,8 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   // Registering while the sample is open elsewhere: both tabs end up on the real account.
   await other.getByRole("button", { name: "Try with sample data" }).click();
   await expect(banner(other)).toBeVisible();
+  // Kept for later, because the server limits how many samples one network can make.
+  const sample = await other.evaluate(() => Object.entries(localStorage));
   await register(page, email);
   await expect(banner(page)).toHaveCount(0);
   await expect(banner(other)).toHaveCount(0);
@@ -95,9 +113,13 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   await expect(other.getByRole("button", { name: "Try with sample data" })).toBeVisible();
 
   // A tab that has not noticed a change yet still acts only on its own session.
-  await other.getByRole("button", { name: "Try with sample data" }).click();
+  // Registering left the sample's account in place, so the other tab can open it again.
+  await other.evaluate((saved) => {
+    for (const [key, value] of saved) localStorage.setItem(key, value);
+  }, sample);
+  await other.reload();
   await expect(banner(other)).toBeVisible();
-  const sampleToken = await other.evaluate(() => localStorage.getItem("cashflow-access-token"));
+  const sampleToken = new Map(sample).get("cashflow-access-token");
   await other.evaluate((token) => {
     localStorage.clear();
     localStorage.setItem("cashflow-access-token", token);
@@ -121,19 +143,6 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
   await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
   await deleteAccount(page);
-});
-
-test.describe("far ahead of UTC", () => {
-  test.use({ timezoneId: "Pacific/Kiritimati" });
-
-  test("the sample plan starts on the visitor's own date", async ({ page }) => {
-    await page.goto("/");
-    const request = page.waitForRequest("**/api/v1/auth/demo");
-    await page.getByRole("button", { name: "Try with sample data" }).click();
-    const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
-    expect((await request).postDataJSON()).toEqual({ as_of: today });
-    await expect(page.getByText(/3 negative days/).first()).toBeVisible();
-  });
 });
 
 test("the item form explains failures and never mixes up items", async ({ page }) => {

@@ -30,6 +30,7 @@ from .core.projection import MAX_SHIFT, posted_date, project
 from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, sign_in_limiter, verify_password, warn_limit
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
+from . import spreadsheet
 from .storage import ItemRecord, ScenarioStore
 from .settings import Settings, plain_address
 
@@ -993,6 +994,24 @@ def saved_projection(account_id: Id, http_request: Request, horizon_days: Horizo
         days = _projection_response(account, store.get_items(account_id, "income"), store.get_items(account_id, "bill"), horizon_days, store.get_core_overrides(account_id))
         # Written here rather than by FastAPI, which would do it outside the queue.
         return Response(_projection_json.dump_json(days), media_type="application/json")
+
+
+@app.get("/api/v1/accounts/{account_id}/export.xlsx", response_class=Response, responses={200: {"content": {spreadsheet.MEDIA_TYPE: {}}}})
+def export_account_spreadsheet(account_id: Id, http_request: Request, user_id: int = Depends(current_user_id)) -> Response:
+    """The same plan as the export above, with the next 90 days, as a workbook. Its name has no personal details."""
+    account = store.get_account(account_id, user_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    email, overrides = store.login_email(user_id), store.list_overrides(account_id)
+    incomes, bills = store.list_items(account_id, "income"), store.list_items(account_id, "bill")
+    # The workbook comes from the same projection, so it waits its turn with the others.
+    with calculations.turn(_limit_calculations(http_request)):
+        # Only what is turned on, as store.get_items gives the projection endpoint.
+        turned_on = {kind: [record.item for record in records if record.enabled] for kind, records in (("income", incomes), ("bill", bills))}
+        days = project(account, turned_on["income"], turned_on["bill"], MAX_HORIZON_DAYS, store.get_core_overrides(account_id))
+        content = spreadsheet.build_workbook(email, account, incomes, bills, overrides, days)
+    name = spreadsheet.file_name(datetime.now(timezone.utc).date())
+    return Response(content, media_type=spreadsheet.MEDIA_TYPE, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 def _optimization_response(result: OptimizationResult) -> OptimizationResponse:

@@ -57,12 +57,15 @@ appId: com.developerfromspace.cashflow
     timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
 - tapOn: Once
+# The date is typed, so the calendar does not have to be driven.
 - scrollUntilVisible:
     element:
-      id: field-next-payday
+      id: type-date-next-payday
     centerElement: true
     timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
+- tapOn:
+    id: type-date-next-payday
 - tapOn:
     id: field-next-payday
 - inputText: ${output.payDate}

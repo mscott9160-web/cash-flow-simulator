@@ -29,7 +29,9 @@ test.beforeEach(async ({ page }) => {
 async function askForLink(page: Page, email: string) {
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: /Email me a link/ }).click();
-  await expect(page.getByRole("status")).toContainText("If that address was invited");
+  await expect(page.locator(".auth-notice[role=status]")).toContainText(
+    "If that address was invited",
+  );
 }
 
 test("an invited person starts with an emailed link", async ({ page }, testInfo) => {

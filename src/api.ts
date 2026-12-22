@@ -106,16 +106,47 @@ export class ServerError extends Error {
   }
 }
 
+/** When each change still waiting for the server was sent. Reads are left out. */
+const waitingChanges = new Set<{ since: number }>();
+const changeListeners = new Set<() => void>();
+
+/** When the oldest change still waiting was sent, or null when none is. */
+export function oldestWaitingChange() {
+  let oldest: number | null = null;
+  for (const { since } of waitingChanges) if (oldest === null || since < oldest) oldest = since;
+  return oldest;
+}
+
+/** Calls the listener whenever a change is sent or answered. */
+export function onWaitingChanges(listener: () => void) {
+  changeListeners.add(listener);
+  return () => void changeListeners.delete(listener);
+}
+
+async function send(path: string, init: RequestInit) {
+  if (!init.method) return fetch(`${API_URL}${path}`, init);
+  // Counted until the browser gives up or the server answers, even with an error.
+  const change = { since: Date.now() };
+  waitingChanges.add(change);
+  changeListeners.forEach((listener) => listener());
+  try {
+    return await fetch(`${API_URL}${path}`, init);
+  } finally {
+    waitingChanges.delete(change);
+    changeListeners.forEach((listener) => listener());
+  }
+}
+
 async function request(path: string, init: RequestInit = {}) {
   const { token } = getSession();
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  let response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  let response = await send(path, { ...init, headers });
   // Calculations wait in a short queue, which can be full for a moment.
   for (let retry = 1; response.status === 503 && !init.method && retry <= 3; retry += 1) {
     await new Promise((resolve) => setTimeout(resolve, retry * 500 + Math.random() * 500));
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+    response = await send(path, { ...init, headers });
   }
   // The sign-in expired, or a password reset on another device cancelled it.
   // A late answer for an earlier sign-in must not end the current one.
@@ -265,6 +296,12 @@ export async function getOverrides(accountId: number) {
 export async function exportAccount(accountId: number) {
   const response = await request(`/api/v1/accounts/${accountId}/export`);
   return (await response.json()) as AccountExport;
+}
+
+/** The plan as an Excel workbook. It is a read, so a full calculation queue is retried like the others. */
+export async function exportSpreadsheet(accountId: number) {
+  const response = await request(`/api/v1/accounts/${accountId}/export.xlsx`);
+  return await response.blob();
 }
 
 export async function deleteAccount() {

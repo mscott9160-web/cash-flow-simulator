@@ -15,6 +15,7 @@ import { AmountInput, DayFields, RecurrenceOptions } from "./fields";
 import { isAmount, money, plainAmount } from "./money";
 import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
 import { onePress } from "./secondPress";
+import { SlowSaveNotice } from "./SlowSaveNotice";
 import { daysProblem, daysToSave } from "./twiceAMonth";
 
 const words = {
@@ -69,6 +70,7 @@ export function Setup({
   onPlanFound,
   onItem,
   onDone,
+  shown = true,
 }: {
   accountId: number | null;
   items: SavedItem[];
@@ -77,6 +79,8 @@ export function Setup({
   onPlanFound: (id: number) => void;
   onItem: (id: number, item: NewItem) => void;
   onDone: () => void;
+  /** Setup stays while another page is open, but must not hold the slow save message then. */
+  shown?: boolean;
 }) {
   // Chosen once, so a step does not go away as soon as its first item is saved.
   const [steps] = useState<Step[]>(() => [
@@ -319,6 +323,7 @@ export function Setup({
           {failure}
         </p>
       )}
+      <SlowSaveNotice active={shown} />
       <div className="setup-actions">
         <button className="primary-button" data-save="next" disabled={Boolean(saving)}>
           {saving === "next"

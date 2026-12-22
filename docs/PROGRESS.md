@@ -13,9 +13,11 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 ## Current Status
 
 **Overall:** Core product complete; stable portfolio release published, public production planned on Render
-**Last verified:** 2026-12-19
-**Latest commit deployed to staging:** `595ac77`
+**Last verified:** 2026-12-22
+**Latest commit deployed to staging:** `ca6e153`
 **Stable portfolio commit:** `e0b59db`
+
+**Spreadsheet export (2026-12-21):** Owner-approved exception to the freeze. The API's XLSX export (`GET /api/v1/accounts/{id}/export.xlsx`) is built and tested. The website has "Export a spreadsheet" next to "Export a full copy (JSON)" in Settings, with browser tests in `tests/e2e/export.spec.ts`. The phone app's Settings has the same two options; each makes a real file (`cash-flow-plan-YYYY-MM-DD.xlsx` or the JSON copy) and opens the share sheet, or downloads it in a browser. It was merged in #62 on 2026-12-22 and is live on staging, where a real spreadsheet downloaded from the API. It is still not tried on a real phone.
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
@@ -23,7 +25,7 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
-| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 372 backend tests |
+| 1. Projection engine | Complete | Recurrence, holidays, settlement shifts, decimal balances, 407 backend tests |
 | 2. FastAPI and persistence | Complete | Auth, ownership, CRUD, SQLite, Alembic, SQLAlchemy, PostgreSQL URL support |
 | 3. Web product workflow | Complete | Login, setup, projection, item CRUD, pause/resume, optimizer, Apply/Undo |
 | 4. Mobile product workflow | Complete | Expo SDK 57 development client, projection, item management, optimizer Apply/Undo |
@@ -67,13 +69,14 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 
 ## Verified Quality Gates
 
-- Backend: `372` tests passing, including auth abuse-limit coverage.
+- Backend: `407` tests passing, including auth abuse-limit coverage.
 - Web: ESLint passing.
 - Web: production build passing.
 - Browser: Playwright critical workflow passing locally and enforced in GitHub Actions; separate staging mode targets the Render URLs with synthetic accounts and no local servers.
 - Mobile: TypeScript passing.
 - Mobile: Expo Doctor `21/21` checks passing.
 - Mobile: web, iOS, and Android exports passing.
+- Mobile: dates are chosen on a calendar, with typing still possible (merged in #61). The Android and iPhone tests pass in CI; it is not yet tried on a real phone.
 - Mobile: EAS iOS staging build finished and physical-device acceptance passed on 2026-09-12, including authentication, projection, bill flexibility, optimizer Apply/Undo, Settings/export/delete, retry, and session persistence.
 - Mobile: Android staging APK build finished on 2026-09-12; physical Android validation is deferred because no Android device/account is currently available.
 - Database: fresh Alembic baseline migration passing.

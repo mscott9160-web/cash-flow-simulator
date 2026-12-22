@@ -22,7 +22,9 @@
     "plugins": [
       "expo-secure-store",
       "expo-font",
-      "expo-dev-client"
+      "expo-dev-client",
+      "@react-native-community/datetimepicker",
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

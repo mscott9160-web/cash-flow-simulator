@@ -14,6 +14,7 @@ import {
   deleteItem,
   deleteOverride,
   exportAccount,
+  exportSpreadsheet,
   getAccount,
   getAuthOptions,
   getBills,
@@ -39,10 +40,22 @@ import {
   type SavedItem,
   ServerError,
 } from "./api";
+import {
+  COULD_NOT_MAKE_FILE,
+  EXPORTS,
+  FULL_COPY,
+  MAKING_FILE,
+  SPREADSHEET,
+  fullCopyName,
+  spreadsheetName,
+  type ExportKey,
+} from "./exportFiles";
 import { safeToSpend } from "./safeToSpend";
+import { ShareError, shareFile } from "./shareFile";
 import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { Setup } from "./Setup";
+import { SlowSaveNotice } from "./SlowSaveNotice";
 import {
   BILL_GONE,
   firstDayBelowZero,
@@ -66,6 +79,7 @@ import {
   Action,
   Alert,
   AppState,
+  DateField,
   Field,
   Header,
   Keyboard,
@@ -78,7 +92,6 @@ import {
   RepeatChoices,
   Screen,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TwoDays,
@@ -415,6 +428,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
         {emailsLink ? null : (
           <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry />
         )}
+        <SlowSaveNotice />
         <Action
           title={
             busy
@@ -516,14 +530,14 @@ function BalanceModal({
             // The decimal pad has no minus sign, which an overdrawn balance needs.
             keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "default"}
           />
-          <Field
+          <DateField
             label="Balance as of"
             value={asOf}
-            onChangeText={(value) => {
+            onChange={(value) => {
               setAsOf(value);
               setDayComplete(null); // The answer was about another day.
             }}
-            placeholder="YYYY-MM-DD"
+            latest={today()}
           />
           <Text style={styles.question}>{question}</Text>
           <View accessibilityRole="radiogroup" accessibilityLabel={question}>
@@ -565,6 +579,7 @@ function BalanceModal({
               {error}
             </Text>
           ) : null}
+          <SlowSaveNotice />
           <Action
             title={busy ? "Saving..." : "Save balance"}
             onPress={submit}
@@ -629,6 +644,7 @@ function CushionModal({
             The least you want left in your account on any day. It applies on the web and your
             phone.
           </Text>
+          <SlowSaveNotice />
           <Action
             title={busy ? "Saving…" : "Save cushion"}
             onPress={submit}
@@ -754,6 +770,7 @@ function PurchaseModal({
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
+          <SlowSaveNotice />
           {noDays ? (
             <Text style={styles.safeText}>Update your balance to see this.</Text>
           ) : (
@@ -768,14 +785,15 @@ function PurchaseModal({
                 keyboardType="decimal-pad"
                 placeholder="0.00"
               />
-              <Field
+              <DateField
                 label="Payment date"
                 value={payment}
-                onChangeText={(value) => {
+                onChange={(value) => {
                   setPayment(value);
                   setTried(null);
                 }}
-                placeholder="YYYY-MM-DD"
+                earliest={date}
+                latest={projection.at(-1)?.date} // The plan cannot show a later day.
               />
               <Text style={[styles.muted, { marginBottom: 12 }]}>
                 Use the full price, with tax and delivery. This counts all of it on one day.
@@ -1001,22 +1019,21 @@ function TabbedDashboard({
     setModalItem(null);
     setShowAdd(true);
   };
-  async function handleExport() {
-    try {
-      const data = await exportAccount(token, accountId);
-      await Share.share({
-        title: "Cashflow account export",
-        message: JSON.stringify(data, null, 2),
-      });
-    } catch (caught) {
-      Alert.alert(
-        "Export failed",
-        caught instanceof Error ? caught.message : "Could not export your account.",
-      );
+  /** Rejects when the file could not be made. */
+  async function handleExport(key: ExportKey) {
+    if (key === "spreadsheet") {
+      const bytes = await exportSpreadsheet(token, accountId);
+      return shareFile(spreadsheetName(), bytes, SPREADSHEET);
     }
+    const data = await exportAccount(token, accountId);
+    await shareFile(fullCopyName(accountId), JSON.stringify(data, null, 2), FULL_COPY);
   }
   return (
-    <Screen scrollRef={screen}>
+    // Pausing, deleting, and moving a bill happen outside a form, so they are explained here.
+    <Screen
+      scrollRef={screen}
+      footer={<SlowSaveNotice style={{ marginHorizontal: 24, marginTop: 12 }} />}
+    >
       <Header onLogout={onLogout} onSettings={() => setShowSettings(true)} />
       <NavigationTabs tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
       <View style={styles.heading}>
@@ -1156,7 +1173,8 @@ function MobileSettings({
 }: {
   visible: boolean;
   onClose: () => void;
-  onExport: () => void;
+  /** Rejects when the file could not be made. */
+  onExport: (key: ExportKey) => Promise<void>;
   onDelete: () => void;
   onLogout: () => void;
 }) {
@@ -1164,6 +1182,22 @@ function MobileSettings({
   const styles = useStyles();
   const itemStyles = useItemStyles();
   const accountActionStyles = useAccountActionStyles();
+  const [making, setMaking] = useState<ExportKey | null>(null);
+  const [fileError, setFileError] = useState("");
+  // Reading a file is not a save, so the slow-save notice below does not count it.
+  async function exportFile(key: ExportKey) {
+    setMaking(key);
+    setFileError("");
+    try {
+      await onExport(key);
+    } catch (caught) {
+      const text = caught instanceof ShareError ? caught.message : COULD_NOT_MAKE_FILE;
+      setFileError(text);
+      AccessibilityInfo.announceForAccessibility(text); // Once, and the focus stays on the button.
+    } finally {
+      setMaking(null);
+    }
+  }
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
@@ -1183,24 +1217,36 @@ function MobileSettings({
           </View>
           <Text style={styles.intro}>Manage your saved cash-flow plan and account data.</Text>
           <ThemePicker />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Export account data"
-            onPress={onExport}
-            style={accountActionStyles.settingsAction}
-          >
-            <Ionicons name="download-outline" size={20} color={color.accent} />
-            <View style={accountActionStyles.settingsCopy}>
-              <Text style={accountActionStyles.settingsTitle}>Export account data</Text>
-              <Text style={styles.muted}>Share a JSON copy of this account.</Text>
-            </View>
-          </Pressable>
+          {EXPORTS.map(({ key, title, note }) => {
+            const label = making === key ? MAKING_FILE : title;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                accessibilityLabel={label} // The note is read after it, as the hint.
+                accessibilityHint={note}
+                accessibilityState={{ disabled: making !== null, busy: making === key }}
+                testID={`export-${key}`}
+                onPress={() => void exportFile(key)}
+                disabled={making !== null}
+                style={[accountActionStyles.settingsAction, making !== null && styles.disabled]}
+              >
+                <Ionicons name="download-outline" size={20} color={color.accent} />
+                <View style={accountActionStyles.settingsCopy}>
+                  <Text style={accountActionStyles.settingsTitle}>{label}</Text>
+                  <Text style={styles.muted}>{note}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          {fileError ? <Text style={[styles.error, { marginTop: 12 }]}>{fileError}</Text> : null}
           <View style={accountActionStyles.dangerZone}>
             <Text style={styles.kicker}>DANGER ZONE</Text>
             <Text style={accountActionStyles.settingsTitle}>Delete account</Text>
             <Text style={[styles.muted, { marginTop: 6 }]}>
               Permanently delete this account, saved items, and changes to your plan.
             </Text>
+            <SlowSaveNotice style={{ marginTop: 14, marginBottom: 0 }} />
             <Pressable
               accessibilityRole="button"
               testID="delete-account"
@@ -2062,11 +2108,11 @@ function AddModal({
             placeholder="0.00"
           />
           {problemAt("amount")}
-          <Field
+          <DateField
             label={twiceAMonth ? "Start counting from" : "First date"}
             value={anchor}
-            onChangeText={setAnchor}
-            placeholder="YYYY-MM-DD"
+            onChange={setAnchor}
+            earliest={editingItem ? undefined : today()} // A saved item can have started already.
           />
           <RepeatChoices
             value={recurrence}
@@ -2133,6 +2179,7 @@ function AddModal({
             </>
           )}
           {problemAt("form")}
+          <SlowSaveNotice />
           <Action
             title={busy ? "Saving..." : `Save ${kind}`}
             onPress={submit}
@@ -2204,6 +2251,7 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
           </View>
+          <SlowSaveNotice />
           {day && (
             <>
               <Text style={styles.muted}>

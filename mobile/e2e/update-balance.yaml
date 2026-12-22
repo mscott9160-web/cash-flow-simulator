@@ -23,6 +23,9 @@ appId: com.developerfromspace.cashflow
     when:
       true: ${typeof DATE !== 'undefined' && DATE !== ''}
     commands:
+      # The date is typed, so the calendar does not have to be driven.
+      - tapOn:
+          id: type-date-balance-as-of
       - tapOn:
           id: field-balance-as-of
       - eraseText: 15

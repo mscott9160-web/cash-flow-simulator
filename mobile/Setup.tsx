@@ -13,10 +13,12 @@ import {
 } from "./api";
 import { startPlan } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
+import { SlowSaveNotice } from "./SlowSaveNotice";
 import { daysProblem, daysToSave } from "./twiceAMonth";
 import {
   AccessibilityInfo,
   Action,
+  DateField,
   Field,
   Header,
   isAmount,
@@ -215,6 +217,7 @@ function BalanceStep({
           />
           {problemAt("balance")}
           {problemAt("form")}
+          <SlowSaveNotice />
           <Action
             title={saving ? "Saving…" : "Save and continue"}
             onPress={save}
@@ -382,15 +385,16 @@ function ItemStep({
               {problemAt("days")}
             </>
           ) : null}
-          <Field
+          <DateField
             label={words.dateLabel}
             value={date}
-            onChangeText={change(setDate)}
+            onChange={change(setDate)}
             accessibilityHint={hintFor("date")}
-            placeholder="YYYY-MM-DD"
+            earliest={today()}
           />
           {problemAt("date")}
           {problemAt("form")}
+          <SlowSaveNotice />
           <SecondButton
             title={saving === "another" ? "Saving…" : "Save and add another"}
             onPress={() => save("another")}
@@ -475,6 +479,7 @@ function SpendingStep({
             We count this once a week, starting today. You can change it later under Bills.
           </Text>
           {problemAt("form")}
+          <SlowSaveNotice />
           <Action
             title={saving ? "Saving…" : "Save and see my plan"}
             onPress={save}

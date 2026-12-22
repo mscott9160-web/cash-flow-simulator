@@ -21,18 +21,14 @@ export const {
 } = ReactNative as unknown as typeof import("react-native");
 
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { RecurrenceKind } from "./api";
+import { asDay, asText, dayLimits, today } from "./days";
 import { dayChoices, repeats } from "./twiceAMonth";
 import { themed, useTheme } from "./useTheme";
 
-/** The phone's own date. In the evening, UTC is already tomorrow. */
-export const today = () => {
-  const now = new Date();
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-    .map((part) => String(part).padStart(2, "0"))
-    .join("-");
-};
+export { today };
 
 /** Accepts an amount as people type it, such as $1,200.50. Anything unclear, such as 1200,50, stays as it is. */
 export const plainAmount = (value: string) => {
@@ -67,11 +63,14 @@ export function Screen({
   children,
   hasFields = false,
   scrollRef,
+  footer,
 }: {
   children: React.ReactNode;
   /** Keeps the box being typed in above the keyboard. */
   hasFields?: boolean;
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  /** Stays at the bottom of the screen, outside the part that scrolls. */
+  footer?: React.ReactNode;
 }) {
   const styles = useStyles();
   return (
@@ -89,6 +88,7 @@ export function Screen({
         >
           {children}
         </ScrollView>
+        {footer}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -175,6 +175,183 @@ export function Action({
       <Text style={styles.actionText}>{title}</Text>
       <Ionicons name="arrow-forward" size={18} color={color.onAccent} />
     </Pressable>
+  );
+}
+
+/**
+ * A date chosen on a calendar, kept as YYYY-MM-DD. Android shows its own calendar window, and an
+ * iPhone shows one at the bottom of the screen. A link shows a box to type the date in instead.
+ */
+export function DateField({
+  label,
+  value,
+  onChange,
+  earliest,
+  latest,
+  accessibilityHint,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** The first day the calendar offers, as YYYY-MM-DD. */
+  earliest?: string;
+  /** The last day the calendar offers, as YYYY-MM-DD. */
+  latest?: string;
+  /** Read before "Opens a calendar.", such as what is wrong with the date. */
+  accessibilityHint?: string;
+}) {
+  const { color, isDark } = useTheme();
+  const styles = useStyles();
+  const { bottom } = useSafeAreaInsets();
+  const button = useRef<ComponentRef<typeof View>>(null);
+  // The calendar only works on phones, so the web version starts with the box to type in.
+  const [typing, setTyping] = useState(Platform.OS === "web");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [draft, setDraft] = useState(() => new Date());
+  const slug = label.toLowerCase().replaceAll(" ", "-");
+  const day = asDay(value);
+  const shown = day
+    ? day.toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : "Choose a date";
+  const spoken = day
+    ? day
+        .toLocaleDateString(undefined, {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+        })
+        .replaceAll(",", "")
+    : "no date chosen";
+  const limits = dayLimits(earliest, latest);
+
+  function open() {
+    Keyboard.dismiss();
+    // Opens on the chosen day, or today, inside the days that can be chosen.
+    let start = day ?? asDay(today())!;
+    if (limits.minimumDate && start < limits.minimumDate) start = asDay(earliest!)!;
+    if (limits.maximumDate && start > limits.maximumDate) start = asDay(latest!)!;
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: start,
+        mode: "date",
+        ...limits,
+        onValueChange: (_event, chosen) => onChange(asText(chosen)),
+      });
+      return;
+    }
+    setDraft(start);
+    setSheetOpen(true);
+  }
+  function close(chosen?: Date) {
+    if (chosen) onChange(asText(chosen));
+    setSheetOpen(false);
+  }
+
+  return (
+    <View style={styles.field}>
+      <View style={styles.dateLabelRow}>
+        <Text style={[styles.label, styles.dateLabel]}>{label}</Text>
+        {Platform.OS === "web" ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={typing ? `Use the calendar for ${label}` : `Type ${label} instead`}
+            testID={`type-date-${slug}`}
+            onPress={() => setTyping(!typing)}
+            hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+          >
+            <Text style={styles.typeLink}>
+              {typing ? "Use the calendar" : "Type the date instead"}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      {typing ? (
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          autoFocus={Platform.OS !== "web"} // Only after the link was used.
+          accessibilityLabel={label}
+          accessibilityHint={accessibilityHint}
+          testID={`field-${slug}`}
+          placeholder="YYYY-MM-DD"
+          placeholderTextColor={color.muted}
+          keyboardAppearance={isDark ? "dark" : "light"}
+          style={styles.input}
+        />
+      ) : (
+        <Pressable
+          ref={button}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}, ${spoken}`}
+          accessibilityHint={[accessibilityHint, "Opens a calendar."].filter(Boolean).join(" ")}
+          testID={`date-${slug}`}
+          onPress={open}
+          style={styles.dayButton}
+        >
+          <Text style={[styles.radioText, styles.dateValue]}>{shown}</Text>
+          <Ionicons name="calendar-outline" size={18} color={color.muted} />
+        </Pressable>
+      )}
+      {Platform.OS === "ios" ? (
+        <Modal
+          visible={sheetOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => close()}
+          onDismiss={() => {
+            // Give a screen reader the date again once the calendar has gone.
+            if (button.current) AccessibilityInfo.sendAccessibilityEvent(button.current, "focus");
+          }}
+        >
+          <View style={styles.modalBackdrop}>
+            <Pressable
+              accessible={false} // Cancel does the same for a screen reader.
+              onPress={() => close()}
+              style={{ flex: 1 }}
+            />
+            <View style={styles.sheet}>
+              <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 16 + bottom }}>
+                <View style={styles.dateSheetHeader}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => close()}
+                    style={styles.sheetButton}
+                  >
+                    <Text style={styles.sheetButtonText}>Cancel</Text>
+                  </Pressable>
+                  <Text accessibilityRole="header" style={styles.dateSheetTitle}>
+                    {label}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    testID={`date-${slug}-done`}
+                    onPress={() => close(draft)}
+                    style={styles.sheetButton}
+                  >
+                    <Text style={[styles.sheetButtonText, styles.sheetButtonDone]}>Done</Text>
+                  </Pressable>
+                </View>
+                <DateTimePicker
+                  value={draft}
+                  mode="date"
+                  display="inline"
+                  {...limits}
+                  themeVariant={isDark ? "dark" : "light"}
+                  accentColor={color.accent}
+                  onValueChange={(_event, chosen) => setDraft(chosen)}
+                />
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+    </View>
   );
 }
 
@@ -636,6 +813,29 @@ export const useStyles = themed((color) =>
       paddingHorizontal: 12,
       paddingVertical: 8,
     },
+    dateLabelRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      alignItems: "baseline",
+      columnGap: 12,
+    },
+    dateLabel: { flexShrink: 1 },
+    typeLink: { color: color.accent, fontSize: 12, fontWeight: "700", marginBottom: 8 },
+    dateValue: { fontFamily: "Georgia", fontSize: 16 },
+    dateSheetHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: color.line,
+      marginBottom: 8,
+    },
+    dateSheetTitle: { color: color.ink, fontSize: 15, fontWeight: "700", flexShrink: 1 },
+    sheetButton: { minHeight: 44, minWidth: 44, justifyContent: "center" },
+    sheetButtonText: { color: color.accent, fontSize: 15 },
+    sheetButtonDone: { fontWeight: "800" },
     dayList: {
       maxHeight: 242, // Half a row shows that the list goes on.
       backgroundColor: color.panel,

@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { clearExports } from "./shareFile";
 
 export type Event = {
   name: string;
@@ -104,7 +105,35 @@ export function onSessionEnded(handler: () => void) {
   sessionEnded = handler;
 }
 
+// When each request that changes data started, oldest first. Reads are not counted.
+let waiting: number[] = [];
+const waitingListeners = new Set<() => void>();
+/** Start times, from performance.now(), of the saves that have not finished yet. */
+export const waitingSaves = () => waiting;
+/** Runs the listener whenever a save starts or finishes. Returns a function that stops it. */
+export function onSavesChange(listener: () => void) {
+  waitingListeners.add(listener);
+  return () => void waitingListeners.delete(listener);
+}
+function setWaiting(next: number[]) {
+  waiting = next;
+  waitingListeners.forEach((listener) => listener());
+}
+
 async function request(path: string, init: RequestInit = {}, token?: string) {
+  if (!init.method || init.method === "GET") return send(path, init, token);
+  const startedAt = performance.now();
+  setWaiting([...waiting, startedAt]);
+  try {
+    return await send(path, init, token);
+  } finally {
+    // Counted until it has finished, even when it failed.
+    const index = waiting.indexOf(startedAt);
+    setWaiting(waiting.filter((_, at) => at !== index));
+  }
+}
+
+async function send(path: string, init: RequestInit, token?: string) {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -186,7 +215,9 @@ export async function isActiveSession(token: string) {
   return (await SecureStore.getItemAsync(TOKEN_KEY)) === token;
 }
 
+/** Also after the server ended the session. Removes the last exported file too. */
 export async function signOut() {
+  clearExports();
   await SecureStore.deleteItemAsync(TOKEN_KEY);
   await SecureStore.deleteItemAsync(ACCOUNT_KEY);
 }
@@ -404,9 +435,18 @@ export async function exportAccount(token: string, accountId: number) {
   return (await response.json()) as AccountExport;
 }
 
+/** The plan as an Excel workbook. A read, so it is retried when the queue is full and never counted as a save. */
+export async function exportSpreadsheet(token: string, accountId: number) {
+  const response = await request(`/api/v1/accounts/${accountId}/export.xlsx`, {}, token);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length === 0) throw new Error("The spreadsheet was empty");
+  return bytes;
+}
+
 /** Returns false if this session had already ended on the device. */
 export async function deleteAccount(token: string) {
   await request("/api/v1/users/me", { method: "DELETE" }, token);
+  clearExports(); // Even when this session had already ended.
   if (!(await isActiveSession(token))) return false;
   await signOut();
   return true;
