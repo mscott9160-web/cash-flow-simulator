@@ -13,11 +13,11 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 ## Current Status
 
 **Overall:** Core product complete; stable portfolio release published, public production planned on Render
-**Last verified:** 2026-12-20
-**Latest commit deployed to staging:** `8bf0769`
+**Last verified:** 2026-12-22
+**Latest commit deployed to staging:** `ca6e153`
 **Stable portfolio commit:** `e0b59db`
 
-**Spreadsheet export (2026-12-21):** Owner-approved exception to the freeze. The API's XLSX export (`GET /api/v1/accounts/{id}/export.xlsx`) is built and tested. The website has "Export a spreadsheet" next to "Export a full copy (JSON)" in Settings, with browser tests in `tests/e2e/export.spec.ts`. The phone app's Settings has the same two options; each makes a real file (`cash-flow-plan-YYYY-MM-DD.xlsx` or the JSON copy) and opens the share sheet, or downloads it in a browser. It is not yet tried on a real phone.
+**Spreadsheet export (2026-12-21):** Owner-approved exception to the freeze. The API's XLSX export (`GET /api/v1/accounts/{id}/export.xlsx`) is built and tested. The website has "Export a spreadsheet" next to "Export a full copy (JSON)" in Settings, with browser tests in `tests/e2e/export.spec.ts`. The phone app's Settings has the same two options; each makes a real file (`cash-flow-plan-YYYY-MM-DD.xlsx` or the JSON copy) and opens the share sheet, or downloads it in a browser. It was merged in #62 on 2026-12-22 and is live on staging, where a real spreadsheet downloaded from the API. It is still not tried on a real phone.
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
@@ -76,7 +76,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for the rationale, acceptance criteria, an
 - Mobile: TypeScript passing.
 - Mobile: Expo Doctor `21/21` checks passing.
 - Mobile: web, iOS, and Android exports passing.
-- Mobile: dates are chosen on a calendar, with typing still possible (2026-12-21, in review). TypeScript, Expo Doctor and the exports pass; the phone tests and a real phone have not been run yet.
+- Mobile: dates are chosen on a calendar, with typing still possible (merged in #61). The Android and iPhone tests pass in CI; it is not yet tried on a real phone.
 - Mobile: EAS iOS staging build finished and physical-device acceptance passed on 2026-09-12, including authentication, projection, bill flexibility, optimizer Apply/Undo, Settings/export/delete, retry, and session persistence.
 - Mobile: Android staging APK build finished on 2026-09-12; physical Android validation is deferred because no Android device/account is currently available.
 - Database: fresh Alembic baseline migration passing.
