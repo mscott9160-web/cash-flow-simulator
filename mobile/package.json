@@ -19,7 +19,7 @@
   "dependencies": {
     "@expo/metro-runtime": "~57.0.15",
     "@expo/vector-icons": "^15.0.2",
-    "@react-native-community/datetimepicker": "9.1.0",
+    "@react-native-community/datetimepicker": "9.3.1",
     "expo": "~57.0.34",
     "expo-dev-client": "~57.0.22",
     "expo-file-system": "~57.0.7",
@@ -35,7 +35,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "~19.2.2",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "typescript": "~6.0.3"
   },
   "overrides": {
