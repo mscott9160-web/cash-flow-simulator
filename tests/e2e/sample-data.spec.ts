@@ -4,9 +4,10 @@ const password = "correct-horse-battery-staple";
 
 /** Checks that the sample plan made by `press` starts on the visitor's own date, not the UTC date. */
 async function expectLocalDate(page: Page, press: () => Promise<void>) {
+  // Read before pressing: the page may reload right after, which would end the evaluate.
+  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
   const request = page.waitForRequest("**/api/v1/auth/demo");
   await press();
-  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
   expect((await request).postDataJSON()).toEqual({ as_of: today });
 }
 
