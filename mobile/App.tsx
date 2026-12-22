@@ -14,6 +14,7 @@ import {
   deleteItem,
   deleteOverride,
   exportAccount,
+  exportSpreadsheet,
   getAccount,
   getAuthOptions,
   getBills,
@@ -39,7 +40,18 @@ import {
   type SavedItem,
   ServerError,
 } from "./api";
+import {
+  COULD_NOT_MAKE_FILE,
+  EXPORTS,
+  FULL_COPY,
+  MAKING_FILE,
+  SPREADSHEET,
+  fullCopyName,
+  spreadsheetName,
+  type ExportKey,
+} from "./exportFiles";
 import { safeToSpend } from "./safeToSpend";
+import { ShareError, shareFile } from "./shareFile";
 import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { Setup } from "./Setup";
@@ -80,7 +92,6 @@ import {
   RepeatChoices,
   Screen,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TwoDays,
@@ -1008,19 +1019,14 @@ function TabbedDashboard({
     setModalItem(null);
     setShowAdd(true);
   };
-  async function handleExport() {
-    try {
-      const data = await exportAccount(token, accountId);
-      await Share.share({
-        title: "Cashflow account export",
-        message: JSON.stringify(data, null, 2),
-      });
-    } catch (caught) {
-      Alert.alert(
-        "Export failed",
-        caught instanceof Error ? caught.message : "Could not export your account.",
-      );
+  /** Rejects when the file could not be made. */
+  async function handleExport(key: ExportKey) {
+    if (key === "spreadsheet") {
+      const bytes = await exportSpreadsheet(token, accountId);
+      return shareFile(spreadsheetName(), bytes, SPREADSHEET);
     }
+    const data = await exportAccount(token, accountId);
+    await shareFile(fullCopyName(accountId), JSON.stringify(data, null, 2), FULL_COPY);
   }
   return (
     // Pausing, deleting, and moving a bill happen outside a form, so they are explained here.
@@ -1167,7 +1173,8 @@ function MobileSettings({
 }: {
   visible: boolean;
   onClose: () => void;
-  onExport: () => void;
+  /** Rejects when the file could not be made. */
+  onExport: (key: ExportKey) => Promise<void>;
   onDelete: () => void;
   onLogout: () => void;
 }) {
@@ -1175,6 +1182,22 @@ function MobileSettings({
   const styles = useStyles();
   const itemStyles = useItemStyles();
   const accountActionStyles = useAccountActionStyles();
+  const [making, setMaking] = useState<ExportKey | null>(null);
+  const [fileError, setFileError] = useState("");
+  // Reading a file is not a save, so the slow-save notice below does not count it.
+  async function exportFile(key: ExportKey) {
+    setMaking(key);
+    setFileError("");
+    try {
+      await onExport(key);
+    } catch (caught) {
+      const text = caught instanceof ShareError ? caught.message : COULD_NOT_MAKE_FILE;
+      setFileError(text);
+      AccessibilityInfo.announceForAccessibility(text); // Once, and the focus stays on the button.
+    } finally {
+      setMaking(null);
+    }
+  }
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
@@ -1194,18 +1217,29 @@ function MobileSettings({
           </View>
           <Text style={styles.intro}>Manage your saved cash-flow plan and account data.</Text>
           <ThemePicker />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Export account data"
-            onPress={onExport}
-            style={accountActionStyles.settingsAction}
-          >
-            <Ionicons name="download-outline" size={20} color={color.accent} />
-            <View style={accountActionStyles.settingsCopy}>
-              <Text style={accountActionStyles.settingsTitle}>Export account data</Text>
-              <Text style={styles.muted}>Share a JSON copy of this account.</Text>
-            </View>
-          </Pressable>
+          {EXPORTS.map(({ key, title, note }) => {
+            const label = making === key ? MAKING_FILE : title;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                accessibilityLabel={label} // The note is read after it, as the hint.
+                accessibilityHint={note}
+                accessibilityState={{ disabled: making !== null, busy: making === key }}
+                testID={`export-${key}`}
+                onPress={() => void exportFile(key)}
+                disabled={making !== null}
+                style={[accountActionStyles.settingsAction, making !== null && styles.disabled]}
+              >
+                <Ionicons name="download-outline" size={20} color={color.accent} />
+                <View style={accountActionStyles.settingsCopy}>
+                  <Text style={accountActionStyles.settingsTitle}>{label}</Text>
+                  <Text style={styles.muted}>{note}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          {fileError ? <Text style={[styles.error, { marginTop: 12 }]}>{fileError}</Text> : null}
           <View style={accountActionStyles.dangerZone}>
             <Text style={styles.kicker}>DANGER ZONE</Text>
             <Text style={accountActionStyles.settingsTitle}>Delete account</Text>

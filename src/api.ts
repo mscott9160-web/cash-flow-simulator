@@ -298,6 +298,12 @@ export async function exportAccount(accountId: number) {
   return (await response.json()) as AccountExport;
 }
 
+/** The plan as an Excel workbook. It is a read, so a full calculation queue is retried like the others. */
+export async function exportSpreadsheet(accountId: number) {
+  const response = await request(`/api/v1/accounts/${accountId}/export.xlsx`);
+  return await response.blob();
+}
+
 export async function deleteAccount() {
   await request("/api/v1/users/me", { method: "DELETE" });
 }
