@@ -5,19 +5,23 @@
   },
   "build": {
     "development": {
+      "node": "22.23.2",
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
+      "node": "22.23.2",
       "distribution": "internal"
     },
     "staging": {
+      "node": "22.23.2",
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://cash-flow-simulator-staging-api.onrender.com"
       }
     },
     "production": {
+      "node": "22.23.2",
       "autoIncrement": true
     }
   },
