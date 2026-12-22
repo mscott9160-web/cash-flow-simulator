@@ -42,7 +42,7 @@ On 2026-12-14 the owner accepted these gaps while staging holds only synthetic d
 2. If `/ready` fails but `/health` passes, the database is the problem. Check its status in Render. If data is lost or damaged, follow [Render point-in-time recovery](POSTGRES-BACKUP-RESTORE-REHEARSAL.md#render-point-in-time-recovery). **Recovery reaches back only 3 days.**
 3. If `/health` fails, check the API's latest deploy and logs in Render. Roll back the deploy if it caused the failure, unless it added a file in `alembic/versions`: the previous version cannot start against a newer database. In that case, revert the faulty code in a new PR and keep the migration file.
 4. If only the web origin fails, check the static site's latest deploy.
-5. If only the E2E fails, run `npm run e2e:staging` locally to find the failing step.
+5. If only the E2E fails, download the `staging-e2e-failure-1` artifact from the bottom of the run's summary page (the number is the run attempt). It is kept for 7 days. For each failed attempt of a test it holds a screenshot and `error-context.md` with the error and the page's contents. The retry's folder also has `failed-requests.txt` with the time, method, address, and HTTP status of each failed request. It also lists failures that some tests cause on purpose, such as a blocked request or a made-up 503. The full trace stays on the runner, because it holds the test users' sign-in tokens and anyone signed in to GitHub can download artifacts from this public repository. If that is not enough, run `npm run e2e:staging` locally to find the failing step.
 6. Run the workflow by hand from the Actions tab after fixing it. A pass closes the issue. If sign-in reports too many attempts, wait 15 minutes first.
 
 ## Request Correlation and Redaction
