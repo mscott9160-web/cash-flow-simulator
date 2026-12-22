@@ -31,6 +31,62 @@ jobs:
         env:
           STAGING_WEB_URL: https://cash-flow-simulator-staging-web.onrender.com
           STAGING_API_URL: https://cash-flow-simulator-staging-api.onrender.com
+      # The repository is public, so anyone signed in to GitHub can download the artifact.
+      # Traces hold the synthetic users' bearer tokens, so they stay on the runner.
+      - name: List failed requests from the traces
+        if: steps.e2e.outcome == 'failure'
+        continue-on-error: true # Missing evidence must not stop the alert.
+        run: |
+          node <<'EOF'
+          const { execFileSync } = require("node:child_process");
+          const { readdirSync, writeFileSync } = require("node:fs");
+          const path = require("node:path");
+          for (const file of readdirSync("test-results", { recursive: true })) {
+            if (path.basename(file) !== "trace.zip") continue;
+            const trace = path.join("test-results", file);
+            let network = "";
+            try {
+              network = execFileSync("unzip", ["-p", trace, "*.network"], { maxBuffer: 1 << 30 }).toString();
+            } catch {
+              writeFileSync(path.join(path.dirname(trace), "failed-requests.txt"), "Could not read this trace.\n");
+              continue;
+            }
+            const lines = [];
+            for (const line of network.split("\n")) {
+              if (!line.trim()) continue;
+              let entry;
+              try {
+                entry = JSON.parse(line);
+              } catch {
+                continue; // Two files can run together where one has no final newline.
+              }
+              if (entry.type !== "resource-snapshot") continue;
+              const { startedDateTime, request, response } = entry.snapshot ?? {};
+              if (!request || !response) continue;
+              // The same test as Playwright's own list of failed requests.
+              if (response.status > 0 && response.status < 400 && !response._failureText) continue;
+              // Only the method, address without its query, and status: no headers or bodies.
+              const url = new URL(request.url);
+              if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+              const failure = response._failureText ? ` ${response._failureText}` : "";
+              lines.push(`${startedDateTime} ${request.method} ${url.origin}${url.pathname} ${response.status}${failure}`);
+            }
+            const summary = lines.length ? lines.join("\n") : "No request failed.";
+            writeFileSync(path.join(path.dirname(trace), "failed-requests.txt"), `${summary}\n`);
+          }
+          EOF
+      - name: Upload screenshots, error details, and failed requests
+        if: steps.e2e.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-e2e-failure-${{ github.run_attempt }}
+          path: |
+            test-results/**/*.png
+            test-results/**/error-context.md
+            test-results/**/failed-requests.txt
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Update alert
         env:
           GH_TOKEN: ${{ github.token }}

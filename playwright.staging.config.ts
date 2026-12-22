@@ -23,7 +23,9 @@ export default defineConfig({
   globalSetup: "./tests/e2e/staging-setup.ts",
   use: {
     baseURL: stagingWebUrl,
+    // The trace holds request headers, so CI keeps it on the runner and uploads only a summary of it.
     trace: "on-first-retry",
+    screenshot: "only-on-failure",
     ...devices["Desktop Chrome"],
   },
 });

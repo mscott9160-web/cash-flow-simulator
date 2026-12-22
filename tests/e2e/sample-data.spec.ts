@@ -130,10 +130,13 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   await other.getByRole("button", { name: "Settings", exact: true }).click();
   other.once("dialog", (dialog) => void dialog.accept());
   await other.getByRole("button", { name: "Delete account" }).click();
-  expect(await (await request).headerValue("authorization")).toBe(`Bearer ${sampleToken}`);
+  // Compared without printing, so a failure never shows a token in a public log.
+  const sent = await (await request).headerValue("authorization");
+  expect(sent === `Bearer ${sampleToken}`, "Delete used the sample's own token").toBe(true);
   await expect(banner(other)).toHaveCount(0);
   await expect(other.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("cashflow-access-token"))).toBe(realToken);
+  const kept = await page.evaluate(() => localStorage.getItem("cashflow-access-token"));
+  expect(kept === realToken, "The real tab kept its own token").toBe(true);
   await page.evaluate(() => localStorage.clear());
 
   // The real account survived all of it.
