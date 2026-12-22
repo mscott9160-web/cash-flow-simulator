@@ -25,7 +25,7 @@ from backend.storage import ScenarioStore
 web = TestClient(api.app)
 SITE = {"Origin": "http://localhost:5173"}
 PRIVATE = "Private-7731"
-SERVER_VALUES = re.compile(r"request_id=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|duration_ms=\d+\.\d{2}")
+SERVER_VALUES = re.compile(r"request_id=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|duration_ms=\d+\.\d{2}|server process \[\d+\]|127\.0\.0\.1:\d+")
 
 
 def _leaks(text):
@@ -37,6 +37,7 @@ def test_the_leak_check_ignores_only_what_the_server_makes_up():
     made_up = "request_id=05e55744-867d-455a-8fe0-977731608b00"
     assert not _leaks(f"request method=GET path=unknown status=200 duration_ms=0.77 {made_up}")
     assert not _leaks("duration_ms=7731.00")
+    assert not _leaks("Started server process [17731] Uvicorn running on http://127.0.0.1:37731")
     for leak in (f"{made_up} 7731.00", f"{made_up}7731", f"balance=7731 {made_up}", "request_id=7731", "duration_ms=7731", "path=/accounts/7731", PRIVATE):
         assert _leaks(leak), leak
 
