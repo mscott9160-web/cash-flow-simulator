@@ -64,7 +64,7 @@ test("the calendar opens on the plan's first month and stops at its last", async
   await expect(month(page)).toHaveText("December 2026");
   await expect(previous).toBeDisabled();
   await expect(panel(page).locator(".calendar-summary")).toHaveText(
-    "December: 4 days below zero, 8 under your cushion",
+    "Below zero Dec 28–31 · lowest −$610 on Dec 28 · 8 under your cushion",
   );
   await expect(panel(page).locator("th")).toHaveText(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]);
 
@@ -79,9 +79,9 @@ test("the calendar opens on the plan's first month and stops at its last", async
   await expect(grid.locator(".calendar-day.tight")).toHaveCount(8);
 
   for (const [name, summary] of [
-    ["January 2027", "January: 3 days below zero"],
-    ["February 2027", "February: no short days"],
-    ["March 2027", "March: no short days"],
+    ["January 2027", "Below zero Jan 1–3 · lowest −$610 on Jan 1"],
+    ["February 2027", "No days below zero · lowest $290 on Feb 1"],
+    ["March 2027", "No days below zero · lowest $290 on Mar 1"],
   ]) {
     await next.click();
     await expect(month(page)).toHaveText(name);
@@ -119,8 +119,14 @@ test("each day says everything, not only its colour", async ({ page }) => {
     "~Under your cushion",
     "✓OK",
     "Has income or bills",
-    "Not in this projection",
   ]);
+  // Bills and pay only add the dot: a day keeps the fill of its status.
+  const fill = (date: string) =>
+    grid
+      .getByRole("button", { name: date })
+      .evaluate((button) => getComputedStyle(button).backgroundColor);
+  expect(await fill("Monday, December 28")).toBe(await fill("Tuesday, December 29"));
+  expect(await fill("Friday, December 18")).toBe(await fill("Saturday, December 19"));
 });
 
 test("any day in the plan opens its details, also from the keyboard", async ({ page }) => {
@@ -142,7 +148,9 @@ test("any day in the plan opens its details, also from the keyboard", async ({ p
   await page.keyboard.press("Tab");
   await expect(panel(page).getByRole("button", { name: "Next month" })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(panel(page).getByRole("button", { name: /^Wednesday, December 16/ })).toBeFocused();
+  await expect(
+    panel(page).getByRole("button", { name: /^Today, Wednesday, December 16/ }),
+  ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog).toContainText("No scheduled items.");
   await expect(dialog).toContainText("✓ OK");
@@ -214,7 +222,13 @@ for (const timezoneId of ["Pacific/Kiritimati", "Pacific/Honolulu"])
       // December 16, 2026 is a Wednesday: the fourth square of the third row.
       const first = grid.locator("tbody tr").nth(2).locator("td").nth(3);
       await expect(first.getByRole("button")).toHaveAccessibleName(
-        "Wednesday, December 16: $300, OK, no scheduled items",
+        /^(Today, )?Wednesday, December 16: \$300, OK, no scheduled items$/,
+      );
+      // Today is the device's own date there, which can be a day after the plan's first day.
+      const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+      await expect(grid.locator(".calendar-day.today")).toHaveCount(1);
+      await expect(grid.locator(".calendar-day.today")).toHaveAccessibleName(
+        new RegExp(`^Today, \\w+, December ${Number(today.slice(8))}:`),
       );
       await expect(grid.locator("button.calendar-day")).toHaveCount(16);
       await grid.getByRole("button", { name: /^Friday, December 18/ }).click();
@@ -222,3 +236,53 @@ for (const timezoneId of ["Pacific/Kiritimati", "Pacific/Honolulu"])
       await expect(page.getByRole("dialog")).toContainText("Phone: -$60");
     });
   });
+
+test("today is marked when the plan covers it, also when the plan starts earlier", async ({
+  page,
+}) => {
+  // The balance date is December 10, and the device's date is December 16.
+  await mockPlan(page, plan("2026-12-10", 300, []), { cushion: "100" });
+  await view(page, "Calendar").click();
+  const grid = panel(page).locator(".calendar-grid");
+  const today = grid.locator(".calendar-day.today");
+  await expect(today).toHaveCount(1);
+  await expect(today).toHaveAccessibleName(
+    "Today, Wednesday, December 16: $300, OK, no scheduled items",
+  );
+  await expect(grid.getByRole("button", { name: /^Thursday, December 10/ })).not.toHaveClass(
+    /today/,
+  );
+  // A filled circle in the accent color, with its text color on top.
+  const number = today.locator(".calendar-number");
+  const [fill, text, accent, onAccent] = await number.evaluate((part) => {
+    const style = getComputedStyle(document.documentElement);
+    const probe = (name: string) => {
+      const span = document.body.appendChild(document.createElement("span"));
+      span.style.color = style.getPropertyValue(name);
+      const color = getComputedStyle(span).color;
+      span.remove();
+      return color;
+    };
+    return [
+      getComputedStyle(part).backgroundColor,
+      getComputedStyle(part).color,
+      probe("--accent"),
+      probe("--on-accent"),
+    ];
+  });
+  expect([fill, text]).toEqual([accent, onAccent]);
+  await expect(grid.getByRole("button", { name: /^Today, / })).toHaveCount(1);
+});
+
+test("no day is marked as today when the plan does not cover today", async ({ page }) => {
+  // Ninety days from September 1 end on November 29, before December 16.
+  await mockPlan(page, plan("2026-09-01", 300, []));
+  await view(page, "Calendar").click();
+  const next = panel(page).getByRole("button", { name: "Next month" });
+  for (const name of ["September 2026", "October 2026", "November 2026"]) {
+    await expect(month(page)).toHaveText(name);
+    await expect(panel(page).locator(".calendar-day.today")).toHaveCount(0);
+    await expect(panel(page).getByRole("button", { name: /^Today, / })).toHaveCount(0);
+    if (name !== "November 2026") await next.click();
+  }
+});

@@ -11,6 +11,7 @@ import {
   statusWords,
 } from "./calendar";
 import type { DayStatus } from "./calendar";
+import { relativeDate } from "./dates";
 
 const weekdays = [
   ["Su", "Sunday"],
@@ -41,31 +42,35 @@ export function ProjectionCalendar({
   if (!month) return null;
   const index = months.indexOf(month);
   const title = monthName(month);
+  // The device's date, not the plan's first day: the balance date can be earlier than today.
+  const today = relativeDate(0);
 
   return (
     <div className="calendar">
       <div className="calendar-heading">
-        <button
-          type="button"
-          className="calendar-step"
-          onClick={() => setChosen(months[index - 1])}
-          disabled={index === 0}
-          aria-label="Previous month"
-        >
-          ‹
-        </button>
         <h3 id="calendar-month" aria-live="polite">
           {title}
         </h3>
-        <button
-          type="button"
-          className="calendar-step"
-          onClick={() => setChosen(months[index + 1])}
-          disabled={index === months.length - 1}
-          aria-label="Next month"
-        >
-          ›
-        </button>
+        <div className="calendar-steps">
+          <button
+            type="button"
+            className="calendar-step"
+            onClick={() => setChosen(months[index - 1])}
+            disabled={index === 0}
+            aria-label="Previous month"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            className="calendar-step"
+            onClick={() => setChosen(months[index + 1])}
+            disabled={index === months.length - 1}
+            aria-label="Next month"
+          >
+            ›
+          </button>
+        </div>
       </div>
       <p className="calendar-summary">{monthSummary(days, month, cushion)}</p>
       <table className="calendar-grid" aria-labelledby="calendar-month">
@@ -89,8 +94,8 @@ export function ProjectionCalendar({
                         type="button"
                         className={`calendar-day ${cell.status}${
                           cell.projected.events.length ? " has-events" : ""
-                        }`}
-                        aria-label={dayLabel(cell.projected, cushion)}
+                        }${cell.date === today ? " today" : ""}`}
+                        aria-label={dayLabel(cell.projected, cushion, today)}
                         onClick={() => onOpen(cell.projected!)}
                       >
                         <span className="calendar-number">{cell.day}</span>
@@ -116,22 +121,16 @@ export function ProjectionCalendar({
       </table>
       <ul className="calendar-legend" aria-label="What the colors mean">
         {legend.map((status) => (
-          <li key={status}>
-            <span className={`calendar-swatch ${status}`} aria-hidden="true">
+          <li key={status} className={`calendar-chip ${status}`}>
+            <span className="calendar-mark" aria-hidden="true">
               {statusMarks[status]}
             </span>
             {statusWords[status]}
           </li>
         ))}
-        <li>
-          <span className="calendar-swatch dot" aria-hidden="true">
-            <i className="calendar-dot"></i>
-          </span>
+        <li className="calendar-chip items">
+          <i className="calendar-dot" aria-hidden="true"></i>
           Has income or bills
-        </li>
-        <li>
-          <span className="calendar-swatch outside" aria-hidden="true"></span>
-          Not in this projection
         </li>
       </ul>
     </div>

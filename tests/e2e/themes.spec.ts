@@ -192,9 +192,10 @@ test("the projection calendar and its day details are readable in every theme", 
     await mockPlan(page, days, { cushion: "100" });
     await page.getByRole("button", { name: "Calendar", exact: true }).click();
     await expect(page.locator(".calendar-day.tight").first()).toBeVisible();
+    await expect(page.locator(".calendar-day.today")).toHaveCount(1); // Its circle is checked too.
     expect.soft(await faintText(page), `${theme}, calendar`).toEqual([]);
     for (const day of ["December 16", "December 20", "December 28"]) {
-      await page.getByRole("button", { name: new RegExp(`^\\w+, ${day}:`) }).click();
+      await page.getByRole("button", { name: new RegExp(`^(Today, )?\\w+, ${day}:`) }).click();
       expect.soft(await faintText(page), `${theme}, ${day}`).toEqual([]);
       await page.keyboard.press("Escape");
     }

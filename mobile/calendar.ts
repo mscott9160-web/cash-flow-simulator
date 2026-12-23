@@ -73,12 +73,22 @@ export type CalendarCell = {
   date: string;
   day: number;
   status: DayStatus;
+  /** The phone's own date, only when the projection has it. */
+  today?: boolean;
   /** Only for a projected day. */
   projected?: ProjectedDay;
 };
 
-/** Sunday to Saturday rows for a month. Dates from the months before and after are left empty. */
-export function monthGrid(month: string, days: ProjectedDay[], cushion: string | number = 0) {
+/**
+ * Sunday to Saturday rows for a month. Dates from the months before and after are left empty.
+ * Today is the phone's own date, not the plan's first day, because the balance can be older.
+ */
+export function monthGrid(
+  month: string,
+  days: ProjectedDay[],
+  cushion: string | number = 0,
+  today = "",
+) {
   const [year, number] = parts(month);
   const byDate = new Map(days.map((day) => [day.date, day]));
   const cells: (CalendarCell | null)[] = Array(weekday(year, number, 1)).fill(null);
@@ -87,7 +97,13 @@ export function monthGrid(month: string, days: ProjectedDay[], cushion: string |
     const projected = byDate.get(date);
     cells.push(
       projected
-        ? { date, day, status: dayStatus(projected.closing_balance, cushion), projected }
+        ? {
+            date,
+            day,
+            status: dayStatus(projected.closing_balance, cushion),
+            projected,
+            ...(date === today && { today: true }),
+          }
         : { date, day, status: "outside" },
     );
   }
@@ -100,20 +116,72 @@ export function monthGrid(month: string, days: ProjectedDay[], cushion: string |
 const count = (number: number, one: string, many = `${one}s`) =>
   `${number} ${number === 1 ? one : many}`;
 
-/** "March: 4 days below zero, 3 under your cushion", so a month of red explains itself. */
+/** "Dec 22". */
+const shortDay = (date: string) => `${MONTHS[parts(date)[1] - 1].slice(0, 3)} ${parts(date)[2]}`;
+/** As the website writes a balance: "$212", "-$340", "$150.50". */
+const money = (value: string | number) => {
+  const number = Number(value);
+  return `${number < 0 ? "-" : ""}$${Math.abs(number).toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(number) ? 0 : 2, maximumFractionDigits: 2 })}`;
+};
+/** A balance with a real minus sign: −$610. */
+const signed = (value: string | number) => money(value).replace("-", "−");
+
+/**
+ * The line above the grid, so a month full of red explains itself. The same as the website:
+ * "Below zero Dec 22–31 · lowest −$610 on Dec 29 · 8 under your cushion".
+ * One unbroken run of days below zero is named by its first and last day ("Dec 29" for one day).
+ * Days below zero in more than one run are counted instead: "Below zero on 5 days".
+ * Without days below zero: "No days below zero · lowest $90 on Dec 20".
+ * The cushion part is left out when no day is under the cushion.
+ */
 export function monthSummary(month: string, days: ProjectedDay[], cushion: string | number = 0) {
-  const name = MONTHS[parts(month)[1] - 1];
-  const statuses = days
-    .filter((day) => monthOf(day.date) === month)
-    .map((day) => dayStatus(day.closing_balance, cushion));
-  const short = statuses.filter((status) => status === "short").length;
+  const inMonth = days.filter((day) => monthOf(day.date) === month);
+  if (!inMonth.length) return "";
+  const statuses = inMonth.map((day) => dayStatus(day.closing_balance, cushion));
+  const short = inMonth.filter((_, index) => statuses[index] === "short");
   const tight = statuses.filter((status) => status === "tight").length;
-  if (!short && !tight) return `${name}: no short days`;
-  const said = [
-    short ? `${count(short, "day")} below zero` : "",
-    tight ? `${short ? tight : count(tight, "day")} under your cushion` : "",
-  ];
-  return `${name}: ${said.filter(Boolean).join(", ")}`;
+  // The first day that reaches the lowest balance, in cents so equal amounts tie.
+  const lowest = inMonth.reduce((low, day) =>
+    cents(day.closing_balance) < cents(low.closing_balance) ? day : low,
+  );
+  // One run when the short days are next to each other in the projection.
+  const first = inMonth.indexOf(short[0]);
+  const oneRun = short.every((day, index) => inMonth[first + index] === day);
+  let below = "No days below zero";
+  if (short.length && oneRun) {
+    const [start, last] = [short[0].date, short[short.length - 1].date];
+    below =
+      start === last
+        ? `Below zero ${shortDay(start)}`
+        : `Below zero ${shortDay(start)}–${Number(last.slice(8))}`;
+  } else if (short.length) below = `Below zero on ${count(short.length, "day")}`;
+  return [
+    below,
+    `lowest ${signed(lowest.closing_balance)} on ${shortDay(lowest.date)}`,
+    tight ? `${tight} under your cushion` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** A balance short enough for a cell, as the website shows it: "$212", "−$340", "$1.2k". */
+export function cellAmount(value: string | number) {
+  const number = Number(value);
+  const whole = Math.round(Math.abs(number));
+  const sign = number < 0 && whole > 0 ? "−" : "";
+  if (whole < 1000) return `${sign}$${whole}`;
+  let short = "";
+  for (const [unit, name] of [
+    [1e3, "k"],
+    [1e6, "M"],
+    [1e9, "B"],
+    [1e12, "T"],
+  ] as const) {
+    const rounded = Math.round((Math.max(Math.abs(number), 1000) / unit) * 10) / 10;
+    short = `${sign}$${rounded}${name}`;
+    if (rounded < 1000) break;
+  }
+  return short;
 }
 
 /** "2 bills", "1 income, 1 bill", or "no scheduled items". */
@@ -127,10 +195,13 @@ export function itemCount(day: ProjectedDay) {
   return said.length ? said.join(", ") : "no scheduled items";
 }
 
-/** What a screen reader says for a day: "Tuesday, March 4: $212, under your cushion, 2 bills". */
-export function dayLabel(cell: CalendarCell, money: (value: string) => string) {
+/**
+ * What a screen reader says for a day, the same as the website:
+ * "Tuesday, March 4: $212, under your cushion, 2 bills", with "Today, " first on today.
+ */
+export function dayLabel(cell: CalendarCell) {
   if (!cell.projected || cell.status === "outside")
     return `${longDate(cell.date)}: not in this projection`;
   const words = cell.status === "ok" ? "OK" : STATUS[cell.status].words.toLowerCase();
-  return `${longDate(cell.date)}: ${money(cell.projected.closing_balance)}, ${words}, ${itemCount(cell.projected)}`;
+  return `${cell.today ? "Today, " : ""}${longDate(cell.date)}: ${money(cell.projected.closing_balance)}, ${words}, ${itemCount(cell.projected)}`;
 }

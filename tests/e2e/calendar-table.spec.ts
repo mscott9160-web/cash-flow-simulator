@@ -82,20 +82,47 @@ test("the grid uses the same days, not new ones", () => {
   expect(cell?.status).toBe("short");
 });
 
+// One run of days below zero is named by its first and last day. More than one run is counted instead.
 const summaryRows: [name: string, events: [string, number][], cushion: string, expected: string][] =
   [
-    ["no short days", [], "0", "December: no short days"],
-    ["one day below zero", [["2026-12-31", -200]], "0", "December: 1 day below zero"],
+    ["no days below zero", [], "0", "No days below zero · lowest $100 on Dec 16"],
     [
-      "below zero and under the cushion",
+      "one day below zero",
+      [["2026-12-31", -200]],
+      "0",
+      "Below zero Dec 31 · lowest −$100 on Dec 31",
+    ],
+    [
+      "one run, and days under the cushion",
       [
         ["2026-12-25", -60],
         ["2026-12-28", -100],
       ],
       "50",
-      "December: 4 days below zero, 3 under your cushion",
+      "Below zero Dec 28–31 · lowest −$60 on Dec 28 · 3 under your cushion",
     ],
-    ["only under the cushion", [["2026-12-30", -60]], "50", "December: 2 days under your cushion"],
+    [
+      "two runs are counted",
+      [
+        ["2026-12-20", -150],
+        ["2026-12-22", 200],
+        ["2026-12-26", -300],
+      ],
+      "0",
+      "Below zero on 8 days · lowest −$150 on Dec 26",
+    ],
+    [
+      "only under the cushion",
+      [["2026-12-30", -60]],
+      "50",
+      "No days below zero · lowest $40 on Dec 30 · 2 under your cushion",
+    ],
+    [
+      "the lowest is the first day it is reached, in cents",
+      [["2026-12-20", -100.5]],
+      "0",
+      "Below zero Dec 20–31 · lowest −$0.50 on Dec 20",
+    ],
   ];
 
 for (const [name, events, cushion, expected] of summaryRows)
@@ -105,8 +132,9 @@ for (const [name, events, cushion, expected] of summaryRows)
 
 test("only days in the month count toward its summary", () => {
   const days = plan("2026-12-16", 100, [["2027-01-02", -200]]);
-  expect(monthSummary(days, "2026-12", 0)).toBe("December: no short days");
-  expect(monthSummary(days, "2027-01", 0)).toBe("January: 30 days below zero");
+  expect(monthSummary(days, "2026-12", 0)).toBe("No days below zero · lowest $100 on Dec 16");
+  expect(monthSummary(days, "2027-01", 0)).toBe("Below zero Jan 2–31 · lowest −$100 on Jan 2");
+  expect(monthSummary(days, "2027-06", 0)).toBe("");
 });
 
 const amounts: [value: string | number, expected: string][] = [
@@ -147,4 +175,10 @@ test("a day's label says the date, balance, status and items", () => {
     "Thursday, March 4: $900, OK, 1 income",
   );
   expect(monthName("2027-03")).toBe("March 2027");
+});
+
+test("today's label starts with Today, and no other day's does", () => {
+  const day = { date: "2027-03-04", closing_balance: "900", events: [income] };
+  expect(dayLabel(day, 0, "2027-03-04")).toBe("Today, Thursday, March 4: $900, OK, 1 income");
+  expect(dayLabel(day, 0, "2027-03-05")).toBe("Thursday, March 4: $900, OK, 1 income");
 });

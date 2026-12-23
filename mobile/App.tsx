@@ -1507,7 +1507,12 @@ function ProjectionTab({
       </View>
       {upcoming.length ? <ViewSwitch view={daysView} onChange={setDaysView} /> : null}
       {daysView === "calendar" ? (
-        <ProjectionCalendar days={upcoming} cushion={cushion} onOpen={setSelectedDay} />
+        <ProjectionCalendar
+          days={upcoming}
+          cushion={cushion}
+          today={date}
+          onOpen={setSelectedDay}
+        />
       ) : (
         days.map((day) => <DayRow day={day} key={day.date} onPress={setSelectedDay} />)
       )}

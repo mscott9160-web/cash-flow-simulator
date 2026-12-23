@@ -95,20 +95,52 @@ export function monthName(month: string, withYear = true) {
 const count = (number: number, one: string, many = `${one}s`) =>
   `${number} ${number === 1 ? one : many}`;
 
-/** The line above the grid, so a month full of red explains itself. */
+/** "Dec 22". Fixed English, like the phone. */
+export function shortDay(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** A balance with a real minus sign: −$610. */
+const signed = (value: string | number) => money(Number(value)).replace("-", "−");
+
+/**
+ * The line above the grid, so a month full of red explains itself:
+ * "Below zero Dec 22–31 · lowest −$610 on Dec 29 · 8 under your cushion".
+ * One unbroken run of days below zero is named by its first and last day ("Dec 29" for one day).
+ * Days below zero in more than one run are counted instead: "Below zero on 5 days".
+ * Without days below zero: "No days below zero · lowest $90 on Dec 20".
+ * The cushion part is left out when no day is under the cushion.
+ */
 export function monthSummary(days: Day[], month: string, cushion: string | number) {
-  const statuses = days
-    .filter((day) => monthOf(day.date) === month)
-    .map((day) => dayStatus(day.closing_balance, cushion));
-  const short = statuses.filter((status) => status === "short").length;
+  const inMonth = days.filter((day) => monthOf(day.date) === month);
+  if (!inMonth.length) return "";
+  const statuses = inMonth.map((day) => dayStatus(day.closing_balance, cushion));
+  const short = inMonth.filter((_, index) => statuses[index] === "short");
   const tight = statuses.filter((status) => status === "tight").length;
-  const name = monthName(month, false);
-  if (!short && !tight) return `${name}: no short days`;
-  const said = [
-    short ? `${count(short, "day")} below zero` : "",
-    tight ? `${short ? tight : count(tight, "day")} under your cushion` : "",
-  ];
-  return `${name}: ${said.filter(Boolean).join(", ")}`;
+  const lowest = inMonth.reduce((low, day) =>
+    cents(day.closing_balance) < cents(low.closing_balance) ? day : low,
+  );
+  // One run when the short days are next to each other in the projection.
+  const first = inMonth.indexOf(short[0]);
+  const oneRun = short.every((day, index) => inMonth[first + index] === day);
+  let below = "No days below zero";
+  if (short.length && oneRun) {
+    const [start, last] = [short[0].date, short.at(-1)!.date];
+    below =
+      start === last
+        ? `Below zero ${shortDay(start)}`
+        : `Below zero ${shortDay(start)}–${Number(last.slice(8))}`;
+  } else if (short.length) below = `Below zero on ${count(short.length, "day")}`;
+  return [
+    below,
+    `lowest ${signed(lowest.closing_balance)} on ${shortDay(lowest.date)}`,
+    tight ? `${tight} under your cushion` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** A balance short enough for a cell: $212, -$340, $1.2k. */
@@ -139,9 +171,12 @@ export function longDate(date: string) {
   });
 }
 
-/** What a screen reader says for a day: "Tuesday, March 4: $212, under your cushion, 2 bills". */
-export function dayLabel(day: Day, cushion: string | number) {
-  const date = longDate(day.date);
+/**
+ * What a screen reader says for a day: "Tuesday, March 4: $212, under your cushion, 2 bills".
+ * The device's own date today starts with "Today, ".
+ */
+export function dayLabel(day: Day, cushion: string | number, today = "") {
+  const date = `${day.date === today ? "Today, " : ""}${longDate(day.date)}`;
   const status = statusWords[dayStatus(day.closing_balance, cushion)];
   const words = status === "OK" ? status : status.toLowerCase();
   return `${date}: ${money(Number(day.closing_balance))}, ${words}, ${itemsText(day.events)}`;
