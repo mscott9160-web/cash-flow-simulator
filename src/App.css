@@ -1456,6 +1456,234 @@ a:focus-visible {
   color: var(--muted);
 }
 
+/* The projected days as a month. Sizes are in rem so the cells grow with the person's text size. */
+/* The switch moves under the heading when there is no room beside it. */
+.activity .panel-heading {
+  flex-wrap: wrap;
+  gap: 12px 18px;
+}
+.activity .panel-heading > div:first-child {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+.day-view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 18px;
+}
+.segmented.day-view button {
+  flex: none;
+  min-width: 5.5rem;
+}
+.calendar {
+  margin-top: 20px;
+}
+.calendar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.calendar-heading h3 {
+  margin: 0;
+  color: var(--ink);
+  font:
+    400 1.25rem Georgia,
+    serif;
+}
+.calendar-step {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--control);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.calendar-step:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.calendar-summary {
+  margin-top: 10px;
+  color: var(--ink);
+  font: 0.8125rem/1.4 var(--sans);
+}
+.calendar-grid {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: separate;
+  border-spacing: 4px;
+  table-layout: fixed;
+}
+.calendar-grid th {
+  color: var(--muted);
+  font: 700 0.6875rem var(--sans);
+  padding-bottom: 2px;
+}
+.calendar-grid td {
+  padding: 0;
+  vertical-align: top;
+}
+.calendar-day {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0 0.25rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  font: 0.75rem/1.25 var(--sans);
+  overflow-wrap: anywhere;
+}
+button.calendar-day {
+  cursor: pointer;
+}
+button.calendar-day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* The same colors as the phone. A day with items is filled more strongly than a quiet one. */
+.calendar-day.ok {
+  border-color: var(--line);
+}
+.calendar-day.ok.has-events {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.calendar-day.tight {
+  border: 2px dashed var(--danger);
+}
+.calendar-day.tight.has-events {
+  background: var(--danger-tint);
+}
+.calendar-day.short {
+  border: 2px solid var(--danger);
+  background: var(--danger-tint);
+}
+.calendar-day.short.has-events {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+.calendar-day.outside {
+  border-color: var(--page);
+  background: var(--page);
+  color: var(--muted);
+}
+.calendar-day.outside .calendar-number {
+  font-weight: 400;
+}
+.calendar-number {
+  font-weight: 700;
+}
+.calendar-mark {
+  color: var(--danger);
+  font-weight: 700;
+}
+.calendar-day.ok .calendar-mark,
+.calendar-swatch.ok {
+  color: var(--accent);
+}
+.calendar-amount {
+  flex-basis: 100%;
+  font-size: 0.6875rem;
+}
+.calendar-day.short .calendar-amount {
+  color: var(--danger);
+}
+.calendar-day.short.has-events .calendar-mark,
+.calendar-day.short.has-events .calendar-amount {
+  color: var(--on-accent);
+}
+.calendar-day.short.has-events .calendar-dot {
+  background: var(--on-accent);
+}
+.calendar-dot {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink);
+  font: 0.75rem var(--sans);
+}
+.calendar-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.calendar-swatch {
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--danger);
+  font-weight: 700;
+}
+.calendar-swatch.ok {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.calendar-swatch.tight {
+  border: 2px dashed var(--danger);
+}
+.calendar-swatch.short {
+  border: 2px solid var(--danger);
+  background: var(--danger-tint);
+}
+.calendar-swatch.dot {
+  position: relative;
+  border-color: transparent;
+  background: transparent;
+}
+.calendar-swatch.dot .calendar-dot {
+  position: static;
+}
+.calendar-swatch.outside {
+  border-color: var(--page);
+  background: var(--page);
+}
+.day-status {
+  margin-top: 12px;
+  font: 700 0.8125rem var(--sans);
+  color: var(--danger);
+}
+.day-status.ok {
+  color: var(--accent);
+}
+@media (max-width: 420px) {
+  .calendar-grid {
+    border-spacing: 2px;
+  }
+  .calendar-day {
+    padding: 0.2rem;
+  }
+  /* No room for the amount. It is still in each day's label and its details. */
+  .calendar-amount {
+    display: none;
+  }
+}
+
 /* Windows high contrast replaces most colors. These are the parts it would hide. */
 @media (forced-colors: active) {
   .chart {
@@ -1484,5 +1712,13 @@ a:focus-visible {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
+  }
+  /* The status stays in the borders and marks. The dot keeps a color. */
+  .calendar-dot {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+  .calendar-day.outside {
+    border: 1px dashed CanvasText;
   }
 }

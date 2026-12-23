@@ -182,6 +182,25 @@ test("a suggestion, unchosen days, and form errors are readable in every theme",
   }
 });
 
+test("the projection calendar and its day details are readable in every theme", async ({
+  page,
+}) => {
+  // Fine, under the cushion and below zero, so every kind of day is on the screen.
+  const days = plan(TODAY, 300, [["2026-12-18", -60], ["2026-12-20", -150], rent]);
+  for (const theme of Object.keys(palettes)) {
+    await page.addInitScript((saved) => localStorage.setItem("cashflow-theme", saved), theme);
+    await mockPlan(page, days, { cushion: "100" });
+    await page.getByRole("button", { name: "Calendar", exact: true }).click();
+    await expect(page.locator(".calendar-day.tight").first()).toBeVisible();
+    expect.soft(await faintText(page), `${theme}, calendar`).toEqual([]);
+    for (const day of ["December 16", "December 20", "December 28"]) {
+      await page.getByRole("button", { name: new RegExp(`^\\w+, ${day}:`) }).click();
+      expect.soft(await faintText(page), `${theme}, ${day}`).toEqual([]);
+      await page.keyboard.press("Escape");
+    }
+  }
+});
+
 test("setup is readable in every theme", async ({ page }) => {
   for (const theme of Object.keys(palettes)) {
     await page.addInitScript((saved) => localStorage.setItem("cashflow-theme", saved), theme);

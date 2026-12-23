@@ -54,6 +54,69 @@ env:
     element: 7 negative days
 - takeScreenshot: ${maestro.platform}-shortfall
 
+# The calendar shows the same days. It opens on this month, and the bill is next month.
+- waitForAnimationToEnd
+- tapOn:
+    id: view-calendar
+- scrollUntilVisible:
+    element:
+      id: next-month
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: next-month
+- scrollUntilVisible:
+    element:
+      id: day-${output.billDate}
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- assertVisible: ".*: -[$]50, below zero, .*" # What a screen reader says for the day.
+- takeScreenshot: ${maestro.platform}-calendar
+- waitForAnimationToEnd
+- tapOn:
+    id: day-${output.billDate}
+- extendedWaitUntil:
+    visible: NEGATIVE DAY
+    timeout: 60000
+- assertVisible: .*Below zero
+- tapOn:
+    id: close-day-details
+- extendedWaitUntil:
+    notVisible: NEGATIVE DAY
+    timeout: 60000
+# Payday ends the shortfall, so any day can be opened, not only a negative one.
+- scrollUntilVisible:
+    element:
+      id: day-${output.payDate}
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: day-${output.payDate}
+- extendedWaitUntil:
+    visible: PROJECTED DAY
+    timeout: 60000
+- assertVisible: .*OK
+- tapOn:
+    id: close-day-details
+- extendedWaitUntil:
+    notVisible: PROJECTED DAY
+    timeout: 60000
+# The switch is above the calendar, and may be off a short screen.
+- scrollUntilVisible:
+    element:
+      id: view-list
+    direction: UP
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: view-list
+- runFlow: go-to-top.yaml
+- scrollUntilVisible:
+    element: 7 negative days
+
 # The suggestion fixes it, undo brings it back, and it can be applied again.
 # The day count is just below these buttons. Scrolling to it keeps them clear of the screen's edge.
 # The suggestion changes height, so wait at the top of the page for the new result.

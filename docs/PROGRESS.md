@@ -19,6 +19,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 **Spreadsheet export (2026-12-21):** Owner-approved exception to the freeze. The API's XLSX export (`GET /api/v1/accounts/{id}/export.xlsx`) is built and tested. The website has "Export a spreadsheet" next to "Export a full copy (JSON)" in Settings, with browser tests in `tests/e2e/export.spec.ts`. The phone app's Settings has the same two options; each makes a real file (`cash-flow-plan-YYYY-MM-DD.xlsx` or the JSON copy) and opens the share sheet, or downloads it in a browser. It was merged in #62 on 2026-12-22 and is live on staging, where a real spreadsheet downloaded from the API. It is still not tried on a real phone.
 
+**Projection calendar (2026-12-23):** In progress. Owner-approved exception to the freeze. A "List | Calendar" switch beside the projected days on the website and phone; the list stays the default. Each day shows below zero, under the cushion, or OK, and any day opens its details. No backend change; see [DECISIONS.md](DECISIONS.md#approved-product-additions).
+
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
 ## Delivery Board

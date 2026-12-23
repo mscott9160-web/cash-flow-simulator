@@ -54,6 +54,8 @@ import { safeToSpend } from "./safeToSpend";
 import { ShareError, shareFile } from "./shareFile";
 import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
+import { dayStatus, itemCount, longDate, STATUS } from "./calendar";
+import { ProjectionCalendar, ViewSwitch, type DaysView } from "./ProjectionCalendar";
 import { Setup } from "./Setup";
 import { SlowSaveNotice } from "./SlowSaveNotice";
 import {
@@ -1309,7 +1311,8 @@ function ProjectionTab({
   const styles = useStyles();
   const itemStyles = useItemStyles();
   const [showAll, setShowAll] = useState(false);
-  const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
+  const [selectedDay, setSelectedDay] = useState<ProjectedDay | null>(null);
+  const [daysView, setDaysView] = useState<DaysView>("list");
   const [showBalance, setShowBalance] = useState(false);
   const [changed, setChanged] = useState<Changed | null>(null);
   // Stays after the plan has loaded again, until the next change here.
@@ -1502,10 +1505,13 @@ function ProjectionTab({
           {summary.negatives ? `${summary.negatives} negative days` : "No negative days"}
         </Text>
       </View>
-      {days.map((day) => (
-        <DayRow day={day} key={day.date} onPress={(day) => setSelectedNegative(day)} />
-      ))}
-      {upcoming.length > 5 && (
+      {upcoming.length ? <ViewSwitch view={daysView} onChange={setDaysView} /> : null}
+      {daysView === "calendar" ? (
+        <ProjectionCalendar days={upcoming} cushion={cushion} onOpen={setSelectedDay} />
+      ) : (
+        days.map((day) => <DayRow day={day} key={day.date} onPress={setSelectedDay} />)
+      )}
+      {daysView === "list" && upcoming.length > 5 && (
         <Pressable
           accessibilityRole="button"
           onPress={() => setShowAll(!showAll)}
@@ -1524,7 +1530,7 @@ function ProjectionTab({
         <Ionicons name="add" size={20} color={color.onAccent} />
         <Text style={styles.actionText}>Add income or bill</Text>
       </Pressable>
-      <NegativeDayModal day={selectedNegative} onClose={() => setSelectedNegative(null)} />
+      <DayDetailsModal day={selectedDay} cushion={cushion} onClose={() => setSelectedDay(null)} />
     </>
   );
 }
@@ -2231,22 +2237,36 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
     <View style={styles.dayRow}>{content}</View>
   );
 }
-function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose: () => void }) {
+/** Any projected day: a negative one from the list, or any day from the calendar. */
+function DayDetailsModal({
+  day,
+  cushion,
+  onClose,
+}: {
+  day: ProjectedDay | null;
+  cushion: string;
+  onClose: () => void;
+}) {
   const { color } = useTheme();
   const styles = useStyles();
+  const status = day ? dayStatus(day.closing_balance, cushion) : "ok";
   return (
     <Modal visible={Boolean(day)} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
         <Sheet>
           <View style={styles.sheetHeader}>
             <View>
-              <Text style={styles.kicker}>NEGATIVE DAY</Text>
-              <Text style={styles.sectionTitle}>{day ? dateLabel(day.date) : ""}</Text>
+              <Text style={styles.kicker}>
+                {status === "short" ? "NEGATIVE DAY" : "PROJECTED DAY"}
+              </Text>
+              <Text style={styles.sectionTitle}>{day ? longDate(day.date) : ""}</Text>
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close negative day details"
+              accessibilityLabel="Close day details"
+              testID="close-day-details"
               onPress={onClose}
+              style={{ minWidth: 44, minHeight: 44, alignItems: "flex-end" }}
             >
               <Ionicons name="close" size={26} color={color.muted} />
             </Pressable>
@@ -2259,6 +2279,9 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
                 <Text style={styles.sectionTitle}>{money(day.opening_balance)}</Text>
               </Text>
               <Text style={[styles.label, { marginTop: 18 }]}>EVENTS</Text>
+              {day.events.length ? null : (
+                <Text style={styles.muted}>{itemCount(day).replace(/^n/, "N")}.</Text>
+              )}
               {day.events.map((event, index) => (
                 <View style={styles.event} key={`${event.name}-${index}`}>
                   <Text style={styles.eventName}>{event.name}</Text>
@@ -2269,7 +2292,12 @@ function NegativeDayModal({ day, onClose }: { day: ProjectedDay | null; onClose:
               ))}
               <Text style={[styles.muted, { marginTop: 18 }]}>
                 Closing balance:{" "}
-                <Text style={[styles.sectionTitle, styles.red]}>{money(day.closing_balance)}</Text>
+                <Text style={[styles.sectionTitle, status === "short" && styles.red]}>
+                  {money(day.closing_balance)}
+                </Text>
+              </Text>
+              <Text style={[styles.belowZero, status === "ok" && { color: color.accent }]}>
+                {STATUS[status].mark} {STATUS[status].words}
               </Text>
             </>
           )}
