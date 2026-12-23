@@ -25,6 +25,21 @@ from backend.storage import ScenarioStore
 web = TestClient(api.app)
 SITE = {"Origin": "http://localhost:5173"}
 PRIVATE = "Private-7731"
+SERVER_VALUES = re.compile(r"request_id=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|duration_ms=\d+\.\d{2}|server process \[\d+\]|127\.0\.0\.1:\d+")
+
+
+def _leaks(text):
+    """True if the marker appears outside the values the server makes up itself: a random request id can hold "7731" too."""
+    return "7731" in SERVER_VALUES.sub("", text)
+
+
+def test_the_leak_check_ignores_only_what_the_server_makes_up():
+    made_up = "request_id=05e55744-867d-455a-8fe0-977731608b00"
+    assert not _leaks(f"request method=GET path=unknown status=200 duration_ms=0.77 {made_up}")
+    assert not _leaks("duration_ms=7731.00")
+    assert not _leaks("Started server process [17731] Uvicorn running on http://127.0.0.1:37731")
+    for leak in (f"{made_up} 7731.00", f"{made_up}7731", f"balance=7731 {made_up}", "request_id=7731", "duration_ms=7731", "path=/accounts/7731", PRIVATE):
+        assert _leaks(leak), leak
 
 
 @pytest.fixture
@@ -91,7 +106,7 @@ def test_every_request_gets_one_log_line_without_personal_details(plan, monkeypa
         assert len(lines) == 1 and lines[0].levelno == logging.INFO
         pattern = rf"request method=[A-Z]+ path={re.escape(template)} status={status} duration_ms=[\d.]+ request_id={answer.headers['x-request-id']}"
         assert re.fullmatch(pattern, lines[0].getMessage())
-        assert "7731" not in caplog.text
+        assert not _leaks(caplog.text)
         caplog.clear()
 
 
@@ -103,7 +118,7 @@ def test_nothing_a_visitor_types_reaches_the_log(caplog):
         answer = web.get("/api/v1/auth/options", headers={"X-Request-ID": request_id})
         assert len(answer.headers["x-request-id"]) == 36 and answer.headers["x-request-id"] != request_id
     assert len(caplog.records) >= 6
-    assert "7731" not in caplog.text
+    assert not _leaks(caplog.text)
 
 
 def test_an_unexpected_error_is_logged_by_kind_and_place_only(plan, monkeypatch, caplog):
@@ -112,7 +127,7 @@ def test_an_unexpected_error_is_logged_by_kind_and_place_only(plan, monkeypatch,
     assert (answer.status_code, answer.json()) == (500, {"detail": "Something went wrong. Try again in a moment."})
     (error,) = [record.getMessage() for record in caplog.records if record.levelno == logging.ERROR]
     assert re.fullmatch(rf"unhandled error: RuntimeError at .*api\.py:\d+.* request_id={answer.headers['x-request-id']}", error)
-    assert "7731" not in caplog.text
+    assert not _leaks(caplog.text)
 
 
 def test_a_failed_cleanup_is_logged_without_its_message(monkeypatch, caplog):
@@ -126,7 +141,7 @@ def test_a_failed_cleanup_is_logged_without_its_message(monkeypatch, caplog):
     monkeypatch.setattr(api.asyncio, "sleep", stop)
     with pytest.raises(Stop):
         api.asyncio.run(api._delete_old_data_hourly())
-    assert "data cleanup failed: RuntimeError at" in caplog.text and "7731" not in caplog.text
+    assert "data cleanup failed: RuntimeError at" in caplog.text and not _leaks(caplog.text)
 
 
 def _limit_warnings(caplog):
@@ -274,7 +289,7 @@ def test_the_real_server_logs_each_request_once(tmp_path):
     finally:
         server.terminate()
         output, errors = server.communicate(timeout=10)
-    assert "7731" not in output + errors and "GET" not in errors and f":{visitor_port}" not in errors
+    assert not _leaks(output + errors) and "GET" not in errors and f":{visitor_port}" not in errors
     lines = output.splitlines()
     assert len(lines) == 3
     assert re.fullmatch(r"INFO cashflow\.api request method=GET path=/api/v1/accounts/{account_id} status=401 duration_ms=[\d.]+ request_id=made-up-1", lines[0])
@@ -293,7 +308,7 @@ def test_every_deletion_is_logged_by_number_only(plan, tmp_path, caplog):
     store.delete_user(inactive)  # Already gone, so there is nothing to report.
     lines = [record.getMessage() for record in caplog.records if record.name == "cashflow.storage"]
     assert lines == [f"deleted user {number}" for number in (owner, sample, inactive)]
-    assert "7731" not in caplog.text and "demo.invalid" not in caplog.text
+    assert not _leaks(caplog.text) and "demo.invalid" not in caplog.text
 
 
 def test_limits_for_one_person_or_network_warn_without_saying_who(plan, tmp_path, monkeypatch, caplog):
