@@ -56,6 +56,11 @@ env:
 
 # The calendar shows the same days. It opens on this month, and the bill is next month.
 - waitForAnimationToEnd
+# The switch sits under the heading, which can stop just below the screen.
+- scrollUntilVisible:
+    element:
+      id: view-calendar
+    centerElement: true
 - tapOn:
     id: view-calendar
 - scrollUntilVisible:
