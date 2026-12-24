@@ -245,13 +245,13 @@ Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 20
 | 6 | Four accuracy fixes | Done (PR #45) |
 | 7 | Guided setup | Done (PR #49, PR #51) |
 | 8 | Clearer first screen | Done (PR #49) |
-| 9 | Projection calendar, beside the list | In progress |
+| 9 | Projection calendar, beside the list | Done (#72) |
 
 ## Explicitly Deferred Product Work
 
 Do not add these during this release-readiness phase:
 
-- Calendar replacement for the canonical chart/list projection. Update 2026-12-23: a calendar is now in progress as a second view beside the list, not a replacement (item 9 above). Replacing the chart or list stays deferred.
+- Calendar replacement for the canonical chart/list projection. Update 2026-12-23: a calendar shipped in #72 as a second view beside the list, not a replacement (item 9 above). Replacing the chart or list stays deferred.
 - Bank or Plaid connections.
 - Budgeting, categorization, or transaction analysis.
 - Net worth, debt payoff, or investment forecasting.
