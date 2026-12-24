@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { FormEvent, MouseEvent, ReactNode, RefObject } from "react";
 import { flushSync } from "react-dom";
 import { answerText, missingParts } from "./answer";
+import { dayStatus, longDate, statusMarks, statusWords } from "./calendar";
 import {
   confirmSignUp,
   updateAccount,
@@ -40,6 +41,7 @@ import { AmountInput, DayFields, RecurrenceOptions } from "./fields";
 import { chartBalance, money, plainAmount } from "./money";
 import { safeToSpend } from "./safeToSpend";
 import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
+import { ProjectionCalendar } from "./ProjectionCalendar";
 import { onePress } from "./secondPress";
 import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
 import { Setup } from "./Setup";
@@ -1289,7 +1291,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [selectedNegative, setSelectedNegative] = useState<ProjectedDay | null>(null);
+  const [selectedDay, setSelectedDay] = useState<ProjectedDay | null>(null);
+  const [dayView, setDayView] = useState<"list" | "calendar">("list");
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -2323,61 +2326,92 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                           : "No shortfalls in this projection"}
                       </p>
                     </div>
-                    <button className="text-button" onClick={() => setShowAllDays(!showAllDays)}>
-                      {showAllDays ? "Show less" : "View all days"} <span>→</span>
-                    </button>
-                  </div>
-                  <div className="day-list">
-                    {visibleDays.map((day, index) => (
-                      <button
-                        className={
-                          amount(day.closing_balance) < 0
-                            ? "day-row danger day-button"
-                            : "day-row day-button"
-                        }
-                        key={`${day.date}-${index}`}
-                        onClick={() => amount(day.closing_balance) < 0 && setSelectedNegative(day)}
-                      >
-                        <div className="date-block">
-                          <strong>
-                            {new Date(`${day.date}T12:00:00`).getDate().toString().padStart(2, "0")}
-                          </strong>
-                          <span>
-                            {new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, {
-                              month: "short",
-                            })}
-                          </span>
-                        </div>
-                        <div className="events">
-                          {day.events.length ? (
-                            day.events.map((event, index) => (
-                              <span
-                                className={event.kind === "income" ? "event income" : "event bill"}
-                                key={`${event.name}-${index}`}
-                              >
-                                <i></i>
-                                {event.name}{" "}
-                                <em>
-                                  {amount(event.amount) > 0 ? "+" : ""}
-                                  {money(amount(event.amount))}
-                                </em>
-                              </span>
-                            ))
-                          ) : (
-                            <span className="quiet">No scheduled events</span>
-                          )}
-                        </div>
-                        <strong
-                          className={
-                            amount(day.closing_balance) < 0 ? "day-balance negative" : "day-balance"
-                          }
+                    <div className="day-view-actions">
+                      <div className="segmented day-view" role="group" aria-label="Show days as">
+                        {(["list", "calendar"] as const).map((view) => (
+                          <button
+                            type="button"
+                            key={view}
+                            className={dayView === view ? "selected" : undefined}
+                            aria-pressed={dayView === view}
+                            onClick={() => setDayView(view)}
+                          >
+                            {view === "list" ? "List" : "Calendar"}
+                          </button>
+                        ))}
+                      </div>
+                      {dayView === "list" && (
+                        <button
+                          className="text-button"
+                          onClick={() => setShowAllDays(!showAllDays)}
                         >
-                          {money(amount(day.closing_balance))}
-                          {amount(day.closing_balance) < 0 && <small>Below zero</small>}
-                        </strong>
-                      </button>
-                    ))}
+                          {showAllDays ? "Show less" : "View all days"} <span>→</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  {dayView === "calendar" ? (
+                    <ProjectionCalendar days={days} cushion={cushion} onOpen={setSelectedDay} />
+                  ) : (
+                    <div className="day-list">
+                      {visibleDays.map((day, index) => (
+                        <button
+                          className={
+                            amount(day.closing_balance) < 0
+                              ? "day-row danger day-button"
+                              : "day-row day-button"
+                          }
+                          key={`${day.date}-${index}`}
+                          onClick={() => amount(day.closing_balance) < 0 && setSelectedDay(day)}
+                        >
+                          <div className="date-block">
+                            <strong>
+                              {new Date(`${day.date}T12:00:00`)
+                                .getDate()
+                                .toString()
+                                .padStart(2, "0")}
+                            </strong>
+                            <span>
+                              {new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, {
+                                month: "short",
+                              })}
+                            </span>
+                          </div>
+                          <div className="events">
+                            {day.events.length ? (
+                              day.events.map((event, index) => (
+                                <span
+                                  className={
+                                    event.kind === "income" ? "event income" : "event bill"
+                                  }
+                                  key={`${event.name}-${index}`}
+                                >
+                                  <i></i>
+                                  {event.name}{" "}
+                                  <em>
+                                    {amount(event.amount) > 0 ? "+" : ""}
+                                    {money(amount(event.amount))}
+                                  </em>
+                                </span>
+                              ))
+                            ) : (
+                              <span className="quiet">No scheduled events</span>
+                            )}
+                          </div>
+                          <strong
+                            className={
+                              amount(day.closing_balance) < 0
+                                ? "day-balance negative"
+                                : "day-balance"
+                            }
+                          >
+                            {money(amount(day.closing_balance))}
+                            {amount(day.closing_balance) < 0 && <small>Below zero</small>}
+                          </strong>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </section>
               </>
             )}
@@ -2429,36 +2463,48 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         <span>{loading || (!settingUp && !optimization && !error) ? "Syncing…" : notice}</span>
         <span>90 day horizon · USD</span>
       </footer>
-      {selectedNegative && (
-        <Dialog labelledBy="shortfall-title" onClose={() => setSelectedNegative(null)}>
+      {selectedDay && (
+        <Dialog labelledBy="shortfall-title" onClose={() => setSelectedDay(null)}>
           <section className="detail-panel">
             <button
               className="close-button"
-              onClick={() => setSelectedNegative(null)}
+              onClick={() => setSelectedDay(null)}
               aria-label="Close"
             >
               ×
             </button>
-            <p className="eyebrow">Shortfall investigation</p>
-            <h2 id="shortfall-title">{shortDate(selectedNegative.date)}</h2>
-            <p>
-              Opening balance: <strong>{money(amount(selectedNegative.opening_balance))}</strong>
+            <p className="eyebrow">
+              {amount(selectedDay.closing_balance) < 0 ? "Negative day" : "Projected day"}
             </p>
-            {selectedNegative.events.map((event, index) => (
-              <p key={`${event.name}-${index}`}>
-                {event.name}: {money(amount(event.amount))}
-              </p>
-            ))}
+            <h2 id="shortfall-title">{longDate(selectedDay.date)}</h2>
+            <p>
+              Opening balance: <strong>{money(amount(selectedDay.opening_balance))}</strong>
+            </p>
+            {selectedDay.events.length ? (
+              selectedDay.events.map((event, index) => (
+                <p key={`${event.name}-${index}`}>
+                  {event.name}: {money(amount(event.amount))}
+                </p>
+              ))
+            ) : (
+              <p>No scheduled items.</p>
+            )}
             <p>
               Closing balance:{" "}
-              <strong className="negative">
-                {money(amount(selectedNegative.closing_balance))}
+              <strong className={amount(selectedDay.closing_balance) < 0 ? "negative" : undefined}>
+                {money(amount(selectedDay.closing_balance))}
               </strong>
             </p>
-            <p className="fine-print">
-              Crossing event: the listed bills reduce the opening balance below zero; the closing
-              balance reflects every event posted that day.
+            <p className={`day-status ${dayStatus(selectedDay.closing_balance, cushion)}`}>
+              {statusMarks[dayStatus(selectedDay.closing_balance, cushion)]}{" "}
+              {statusWords[dayStatus(selectedDay.closing_balance, cushion)]}
             </p>
+            {amount(selectedDay.closing_balance) < 0 && (
+              <p className="fine-print">
+                Crossing event: the listed bills reduce the opening balance below zero; the closing
+                balance reflects every event posted that day.
+              </p>
+            )}
             <SlowSaveNotice />
           </section>
         </Dialog>

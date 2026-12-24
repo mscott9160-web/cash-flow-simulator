@@ -1,0 +1,114 @@
+import { expect, test } from "@playwright/test";
+import type { ProjectedDay } from "../../mobile/api";
+import * as phone from "../../mobile/calendar";
+import * as web from "../../src/calendar";
+
+// The website and the phone must say the same about every day. Made-up days and amounts only.
+
+const balances = [-0.01, 0, 0.01, -0.4, 0.4, 999.5, -999.5, 1234.56, -1234.56];
+for (let value = -2000; value <= 2000; value += 37) balances.push(value);
+const cushions = [0, 50, 100, "0.00", "50.00", "100.00"];
+
+/** Consecutive days from a start, one closing balance each, with some income and bills. */
+function run(start: string, closings: number[]): ProjectedDay[] {
+  const [year, month, date] = start.split("-").map(Number);
+  return closings.map((closing, index) => {
+    const at = new Date(Date.UTC(year, month - 1, date + index)).toISOString().slice(0, 10);
+    const kinds = (["income", "bill", "bill"] as const).slice(0, index % 4);
+    return {
+      date: at,
+      opening_balance: "0.00",
+      closing_balance: closing.toFixed(2),
+      events: kinds.map((kind) => ({
+        name: kind,
+        amount: kind === "bill" ? "-10.00" : "10.00",
+        source_date: at,
+        posted_date: at,
+        kind,
+      })),
+    };
+  });
+}
+
+// 90 days over four months, with several runs below zero and days under the cushion.
+const wavy = run(
+  "2027-01-25",
+  Array.from({ length: 90 }, (_, index) => Math.round(Math.sin(index / 4) * 700 + 100)),
+);
+const projections = {
+  wavy,
+  "one run": run("2027-03-01", [50, -10, -20, -30, 20, 300]),
+  "leap February": run(
+    "2028-02-01",
+    Array.from({ length: 29 }, (_, i) => (i % 7) * 40 - 80),
+  ),
+  // November 1, 2026 is a Sunday and May 1, 2027 a Saturday.
+  "starting on a Sunday": run(
+    "2026-10-20",
+    Array.from({ length: 30 }, (_, i) => 60 - i * 5),
+  ),
+  "starting on a Saturday": run(
+    "2027-04-25",
+    Array.from({ length: 40 }, (_, i) => i * 3 - 20),
+  ),
+  "equal lows": run("2027-06-01", [-5, 5, -5, 90]),
+};
+
+test("day status is the same for every balance and cushion", async () => {
+  for (const cushion of cushions)
+    for (const balance of balances)
+      for (const value of [balance, balance.toFixed(2)])
+        expect(phone.dayStatus(value, cushion), `${value} with ${cushion}`).toBe(
+          web.dayStatus(value, cushion),
+        );
+});
+
+test("the amount in a day is the same", async () => {
+  for (const balance of [...balances, 999_999, -1_500_000, 2_500_000_000])
+    for (const value of [balance, balance.toFixed(2)])
+      expect(phone.cellAmount(value), String(value)).toBe(web.cellAmount(value));
+});
+
+test("the marks and words are the same", async () => {
+  for (const status of ["short", "tight", "ok"] as const) {
+    expect(phone.STATUS[status].mark).toBe(web.statusMarks[status]);
+    expect(phone.STATUS[status].words).toBe(web.statusWords[status]);
+  }
+});
+
+for (const [name, days] of Object.entries(projections))
+  test(`${name}: months, grids, summaries and labels are the same`, async () => {
+    const months = phone.calendarMonths(days);
+    expect(months).toEqual(web.calendarMonths(days));
+    for (const cushion of cushions)
+      for (const month of months) {
+        expect(phone.monthSummary(month, days, cushion), `${month} with ${cushion}`).toBe(
+          web.monthSummary(days, month, cushion),
+        );
+        expect(phone.monthTitle(month)).toBe(web.monthName(month));
+        const phoneGrid = phone.monthGrid(month, days, cushion);
+        const webGrid = web.monthGrid(days, month, cushion);
+        const shape = (cell: { date: string; day: number; status: string } | null) =>
+          cell && { date: cell.date, day: cell.day, status: cell.status };
+        expect(phoneGrid.map((week) => week.map(shape))).toEqual(
+          webGrid.map((week) => week.map(shape)),
+        );
+        // A label for every projected day, on an ordinary day and when it is today.
+        for (const day of days.filter((found) => found.date.startsWith(month))) {
+          for (const today of ["", day.date]) {
+            const cell = phone
+              .monthGrid(month, days, cushion, today)
+              .flat()
+              .find((found) => found?.date === day.date)!;
+            expect(phone.dayLabel(cell), `${day.date}, today ${today}`).toBe(
+              web.dayLabel(day, cushion, today),
+            );
+          }
+        }
+      }
+  });
+
+test("a month without projected days has no summary on either", async () => {
+  expect(phone.monthSummary("2027-09", wavy, 0)).toBe("");
+  expect(web.monthSummary(wavy, "2027-09", 0)).toBe("");
+});

@@ -1,0 +1,207 @@
+// The projection as a month calendar. Only arranges the projected days, never works them out again.
+import type { ProjectedDay } from "./api";
+import { cents } from "./safeToSpend";
+
+/** Below zero, under the cushion, fine, or a date the projection does not cover. */
+export type DayStatus = "short" | "tight" | "ok" | "outside";
+
+/** The same rules as the website. A cushion only counts when it is above $0. */
+export function dayStatus(
+  closingBalance: string | number,
+  cushion: string | number = 0,
+): Exclude<DayStatus, "outside"> {
+  const closing = cents(closingBalance);
+  const floor = cents(cushion);
+  if (closing < 0) return "short";
+  if (floor > 0 && closing < floor) return "tight";
+  return "ok";
+}
+
+/** Colour is never the only sign: each state also has a mark and words. */
+export const STATUS: Record<Exclude<DayStatus, "outside">, { mark: string; words: string }> = {
+  short: { mark: "−", words: "Below zero" },
+  tight: { mark: "~", words: "Under your cushion" },
+  ok: { mark: "✓", words: "OK" },
+};
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** Sunday first, as the week rows are. */
+export const WEEKDAY_HEADERS = WEEKDAYS.map((name) => ({ short: name.slice(0, 2), name }));
+
+const parts = (date: string) => date.split("-").map(Number) as [number, number, number];
+/** In UTC, so a change to or from summer time never moves a day. */
+const weekday = (year: number, month: number, day: number) =>
+  new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+const pad = (number: number) => String(number).padStart(2, "0");
+
+/** A month as YYYY-MM. */
+export const monthOf = (date: string) => date.slice(0, 7);
+
+/** "March 2027". */
+export function monthTitle(month: string) {
+  const [year, number] = parts(month);
+  return `${MONTHS[number - 1]} ${year}`;
+}
+
+/** "Tuesday, March 4". */
+export function longDate(date: string) {
+  const [year, month, day] = parts(date);
+  return `${WEEKDAYS[weekday(year, month, day)]}, ${MONTHS[month - 1]} ${day}`;
+}
+
+/** Every month with at least one projected day, in order. The calendar opens on the first. */
+export function calendarMonths(days: ProjectedDay[]) {
+  return [...new Set(days.map((day) => monthOf(day.date)))].sort();
+}
+
+export type CalendarCell = {
+  date: string;
+  day: number;
+  status: DayStatus;
+  /** The phone's own date, only when the projection has it. */
+  today?: boolean;
+  /** Only for a projected day. */
+  projected?: ProjectedDay;
+};
+
+/**
+ * Sunday to Saturday rows for a month. Dates from the months before and after are left empty.
+ * Today is the phone's own date, not the plan's first day, because the balance can be older.
+ */
+export function monthGrid(
+  month: string,
+  days: ProjectedDay[],
+  cushion: string | number = 0,
+  today = "",
+) {
+  const [year, number] = parts(month);
+  const byDate = new Map(days.map((day) => [day.date, day]));
+  const cells: (CalendarCell | null)[] = Array(weekday(year, number, 1)).fill(null);
+  for (let day = 1; day <= daysIn(year, number); day++) {
+    const date = `${month}-${pad(day)}`;
+    const projected = byDate.get(date);
+    cells.push(
+      projected
+        ? {
+            date,
+            day,
+            status: dayStatus(projected.closing_balance, cushion),
+            projected,
+            ...(date === today && { today: true }),
+          }
+        : { date, day, status: "outside" },
+    );
+  }
+  while (cells.length % 7) cells.push(null);
+  const weeks: (CalendarCell | null)[][] = [];
+  for (let start = 0; start < cells.length; start += 7) weeks.push(cells.slice(start, start + 7));
+  return weeks;
+}
+
+const count = (number: number, one: string, many = `${one}s`) =>
+  `${number} ${number === 1 ? one : many}`;
+
+/** "Dec 22". */
+const shortDay = (date: string) => `${MONTHS[parts(date)[1] - 1].slice(0, 3)} ${parts(date)[2]}`;
+/** As the website writes a balance: "$212", "-$340", "$150.50". */
+const money = (value: string | number) => {
+  const number = Number(value);
+  return `${number < 0 ? "-" : ""}$${Math.abs(number).toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(number) ? 0 : 2, maximumFractionDigits: 2 })}`;
+};
+/** A balance with a real minus sign: −$610. */
+const signed = (value: string | number) => money(value).replace("-", "−");
+
+/**
+ * The line above the grid, so a month full of red explains itself. The same as the website:
+ * "Below zero Dec 22–31 · lowest −$610 on Dec 29 · 8 under your cushion".
+ * One unbroken run of days below zero is named by its first and last day ("Dec 29" for one day).
+ * Days below zero in more than one run are counted instead: "Below zero on 5 days".
+ * Without days below zero: "No days below zero · lowest $90 on Dec 20".
+ * The cushion part is left out when no day is under the cushion.
+ */
+export function monthSummary(month: string, days: ProjectedDay[], cushion: string | number = 0) {
+  const inMonth = days.filter((day) => monthOf(day.date) === month);
+  if (!inMonth.length) return "";
+  const statuses = inMonth.map((day) => dayStatus(day.closing_balance, cushion));
+  const short = inMonth.filter((_, index) => statuses[index] === "short");
+  const tight = statuses.filter((status) => status === "tight").length;
+  // The first day that reaches the lowest balance, in cents so equal amounts tie.
+  const lowest = inMonth.reduce((low, day) =>
+    cents(day.closing_balance) < cents(low.closing_balance) ? day : low,
+  );
+  // One run when the short days are next to each other in the projection.
+  const first = inMonth.indexOf(short[0]);
+  const oneRun = short.every((day, index) => inMonth[first + index] === day);
+  let below = "No days below zero";
+  if (short.length && oneRun) {
+    const [start, last] = [short[0].date, short[short.length - 1].date];
+    below =
+      start === last
+        ? `Below zero ${shortDay(start)}`
+        : `Below zero ${shortDay(start)}–${Number(last.slice(8))}`;
+  } else if (short.length) below = `Below zero on ${count(short.length, "day")}`;
+  return [
+    below,
+    `lowest ${signed(lowest.closing_balance)} on ${shortDay(lowest.date)}`,
+    tight ? `${tight} under your cushion` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** A balance short enough for a cell, as the website shows it: "$212", "−$340", "$1.2k". */
+export function cellAmount(value: string | number) {
+  const number = Number(value);
+  const whole = Math.round(Math.abs(number));
+  const sign = number < 0 && whole > 0 ? "−" : "";
+  if (whole < 1000) return `${sign}$${whole}`;
+  let short = "";
+  for (const [unit, name] of [
+    [1e3, "k"],
+    [1e6, "M"],
+    [1e9, "B"],
+    [1e12, "T"],
+  ] as const) {
+    const rounded = Math.round((Math.max(Math.abs(number), 1000) / unit) * 10) / 10;
+    short = `${sign}$${rounded}${name}`;
+    if (rounded < 1000) break;
+  }
+  return short;
+}
+
+/** "2 bills", "1 income, 1 bill", or "no scheduled items". */
+export function itemCount(day: ProjectedDay) {
+  const incomes = day.events.filter((event) => event.kind === "income").length;
+  const bills = day.events.length - incomes;
+  const said = [
+    incomes ? count(incomes, "income", "incomes") : "",
+    bills ? count(bills, "bill") : "",
+  ].filter(Boolean);
+  return said.length ? said.join(", ") : "no scheduled items";
+}
+
+/**
+ * What a screen reader says for a day, the same as the website:
+ * "Tuesday, March 4: $212, under your cushion, 2 bills", with "Today, " first on today.
+ */
+export function dayLabel(cell: CalendarCell) {
+  if (!cell.projected || cell.status === "outside")
+    return `${longDate(cell.date)}: not in this projection`;
+  const words = cell.status === "ok" ? "OK" : STATUS[cell.status].words.toLowerCase();
+  return `${cell.today ? "Today, " : ""}${longDate(cell.date)}: ${money(cell.projected.closing_balance)}, ${words}, ${itemCount(cell.projected)}`;
+}

@@ -1,7 +1,7 @@
 # Release Readiness Backlog
 
 **Release target:** Broader production readiness after the stable portfolio release
-**Scope rule:** Do not add new product functionality during this phase. The projection chart/list, account workflows, optimizer, web client, mobile client, and current US/USD planning contract are frozen. Exception approved on 2026-12-15: password reset, email verification, and app store releases, as ordered in the [production plan](PRODUCTION-PLAN.md). Exception approved on 2026-12-21: a spreadsheet (XLSX) export beside the JSON copy; see [DECISIONS.md](DECISIONS.md#approved-product-additions).
+**Scope rule:** Do not add new product functionality during this phase. The projection chart/list, account workflows, optimizer, web client, mobile client, and current US/USD planning contract are frozen. Exception approved on 2026-12-15: password reset, email verification, and app store releases, as ordered in the [production plan](PRODUCTION-PLAN.md). Exception approved on 2026-12-21: a spreadsheet (XLSX) export beside the JSON copy; see [DECISIONS.md](DECISIONS.md#approved-product-additions). Exception approved on 2026-12-23: a calendar view of the projection beside the list; see [DECISIONS.md](DECISIONS.md#approved-product-additions).
 **Current stable branch:** `master`
 **Current development branch:** `test-com/development`
 
@@ -233,7 +233,7 @@ The release candidate is traceable, tested for its intended audience, and distri
 
 ## Approved Product Additions
 
-Approved by the owner on 2026-12-16. See [DECISIONS.md](DECISIONS.md#approved-product-additions) for what each one means. Sage verifies each before it is marked done.
+Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 2026-12-23 as an exception to the freeze. See [DECISIONS.md](DECISIONS.md#approved-product-additions) for what each one means. Sage verifies each before it is marked done.
 
 | Order | Feature | Status |
 | --- | --- | --- |
@@ -245,12 +245,13 @@ Approved by the owner on 2026-12-16. See [DECISIONS.md](DECISIONS.md#approved-pr
 | 6 | Four accuracy fixes | Done (PR #45) |
 | 7 | Guided setup | Done (PR #49, PR #51) |
 | 8 | Clearer first screen | Done (PR #49) |
+| 9 | Projection calendar, beside the list | In progress |
 
 ## Explicitly Deferred Product Work
 
 Do not add these during this release-readiness phase:
 
-- Calendar replacement for the canonical chart/list projection.
+- Calendar replacement for the canonical chart/list projection. Update 2026-12-23: a calendar is now in progress as a second view beside the list, not a replacement (item 9 above). Replacing the chart or list stays deferred.
 - Bank or Plaid connections.
 - Budgeting, categorization, or transaction analysis.
 - Net worth, debt payoff, or investment forecasting.

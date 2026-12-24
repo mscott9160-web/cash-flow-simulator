@@ -1,0 +1,262 @@
+import { expect, test } from "@playwright/test";
+import type { ProjectedDay } from "../../mobile/api";
+import {
+  calendarMonths,
+  cellAmount,
+  dayLabel,
+  dayStatus,
+  itemCount,
+  longDate,
+  monthGrid,
+  monthSummary,
+  monthTitle,
+  STATUS,
+} from "../../mobile/calendar";
+
+// Made-up days and amounts only.
+
+function day(date: string, closing: number, kinds: ("income" | "bill")[] = []): ProjectedDay {
+  return {
+    date,
+    opening_balance: "100.00",
+    closing_balance: closing.toFixed(2),
+    events: kinds.map((kind, index) => ({
+      name: `${kind} ${index}`,
+      amount: kind === "bill" ? "-10.00" : "10.00",
+      source_date: date,
+      posted_date: date,
+      kind,
+    })),
+  };
+}
+
+/** Consecutive days from a start, one closing balance each. */
+function run(start: string, closings: number[]) {
+  const [year, month, date] = start.split("-").map(Number);
+  return closings.map((closing, index) => {
+    const at = new Date(Date.UTC(year, month - 1, date + index));
+    return day(at.toISOString().slice(0, 10), closing);
+  });
+}
+
+test.describe("a day's status on the phone", () => {
+  for (const [closing, cushion, status] of [
+    [-0.01, 100, "short"],
+    [-340, 0, "short"],
+    [0, 0, "ok"], // Exactly $0 is not below zero.
+    [0, 100, "tight"],
+    [99.99, 100, "tight"],
+    [100, 100, "ok"], // Exactly the cushion is enough.
+    [5, 0, "ok"], // No cushion, nothing is tight.
+    [5, -50, "ok"],
+  ] as const)
+    test(`${closing} with a ${cushion} cushion is ${status}`, async () => {
+      expect(dayStatus(closing, cushion)).toBe(status);
+      expect(dayStatus(closing.toFixed(2), cushion.toFixed(2))).toBe(status);
+    });
+  test("without a cushion given, only below zero is short", async () => {
+    expect([dayStatus("-1"), dayStatus("0"), dayStatus("1")]).toEqual(["short", "ok", "ok"]);
+  });
+  test("every state has its own mark and words", async () => {
+    const marks = Object.values(STATUS).map(({ mark }) => mark);
+    expect(new Set(marks).size).toBe(3);
+    expect(STATUS.short.words).toBe("Below zero");
+    expect(STATUS.tight.words).toBe("Under your cushion");
+  });
+});
+
+test.describe("the month grid on the phone", () => {
+  const dates = (weeks: ReturnType<typeof monthGrid>) =>
+    weeks.map((week) => week.map((cell) => cell?.day ?? 0));
+
+  test("a month starting on a Sunday has no empty days before it", async () => {
+    const weeks = monthGrid("2026-11", []); // November 1, 2026 is a Sunday.
+    expect(dates(weeks)[0]).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(dates(weeks).at(-1)).toEqual([29, 30, 0, 0, 0, 0, 0]);
+  });
+  test("a month starting on a Saturday has six empty days before it", async () => {
+    const weeks = monthGrid("2027-05", []); // May 1, 2027 is a Saturday.
+    expect(dates(weeks)[0]).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    expect(weeks).toHaveLength(6);
+    expect(dates(weeks).at(-1)).toEqual([30, 31, 0, 0, 0, 0, 0]);
+  });
+  test("a leap February has 29 days", async () => {
+    const days = monthGrid("2028-02", []).flat().filter(Boolean);
+    expect(days).toHaveLength(29);
+    expect(days.at(-1)?.date).toBe("2028-02-29");
+  });
+  test("a February that fills exactly four weeks", async () => {
+    expect(monthGrid("2026-02", [])).toHaveLength(4); // Starts on a Sunday, 28 days.
+  });
+  test("every row is a full week", async () => {
+    for (const month of ["2026-11", "2027-05", "2028-02", "2027-03"])
+      for (const week of monthGrid(month, [])) expect(week).toHaveLength(7);
+  });
+  test("days before the plan starts and after it ends are outside", async () => {
+    const days = run("2027-03-10", [50, 50, 50]);
+    const cells = monthGrid("2027-03", days, 0)
+      .flat()
+      .filter((cell) => cell !== null);
+    const statuses = Object.fromEntries(cells.map((cell) => [cell.day, cell.status]));
+    expect([statuses[9], statuses[10], statuses[12], statuses[13]]).toEqual([
+      "outside",
+      "ok",
+      "ok",
+      "outside",
+    ]);
+    expect(cells.find((cell) => cell.day === 9)?.projected).toBeUndefined();
+    expect(cells.find((cell) => cell.day === 11)?.projected).toBe(days[1]);
+  });
+  test("each projected day keeps its status and data", async () => {
+    const days = [day("2027-03-01", -5), day("2027-03-02", 20), day("2027-03-03", 200)];
+    const cells = monthGrid("2027-03", days, "100")
+      .flat()
+      .filter((cell) => cell?.projected);
+    expect(cells.map((cell) => cell?.status)).toEqual(["short", "tight", "ok"]);
+  });
+});
+
+test.describe("moving between months on the phone", () => {
+  test("only months with projected days, in order, starting with the plan's first", async () => {
+    // 90 days from late in a month reach into four months.
+    const days = run("2027-01-25", Array(90).fill(10));
+    expect(calendarMonths(days)).toEqual(["2027-01", "2027-02", "2027-03", "2027-04"]);
+  });
+  test("a plan inside one month has one month", async () => {
+    expect(calendarMonths(run("2027-03-02", [1, 2, 3]))).toEqual(["2027-03"]);
+  });
+  test("no days, no months", async () => {
+    expect(calendarMonths([])).toEqual([]);
+  });
+  test("month names", async () => {
+    expect(monthTitle("2027-03")).toBe("March 2027");
+    expect(monthTitle("2026-12")).toBe("December 2026");
+  });
+});
+
+test.describe("the month summary on the phone", () => {
+  for (const [closings, cushion, summary] of [
+    [
+      [-1, -2, -3, -4, 10, 20, 30, 500],
+      100,
+      "Below zero Mar 1–4 · lowest −$4 on Mar 4 · 3 under your cushion",
+    ],
+    [[-1, 500], 100, "Below zero Mar 1 · lowest −$1 on Mar 1"],
+    [[50, 500], 100, "No days below zero · lowest $50 on Mar 1 · 1 under your cushion"],
+    [[0, 50, 500], 0, "No days below zero · lowest $0 on Mar 1"],
+    [[100, 500], 100, "No days below zero · lowest $100 on Mar 1"],
+    // More than one run below zero: the days are counted.
+    [[-10, 5, -600, -610, -20, 5], 0, "Below zero on 4 days · lowest −$610 on Mar 4"],
+    [[-5, 5, -5], 0, "Below zero on 2 days · lowest −$5 on Mar 1"], // The first of equal lows.
+    [[90, -1234.6], 0, "Below zero Mar 2 · lowest −$1,234.60 on Mar 2"],
+    [[-0.4, 5], 0, "Below zero Mar 1 · lowest −$0.40 on Mar 1"],
+  ] as const)
+    test(`${closings.join(", ")} with a ${cushion} cushion: ${summary}`, async () => {
+      expect(monthSummary("2027-03", run("2027-03-01", [...closings]), cushion)).toBe(summary);
+    });
+  test("only counts the month shown", async () => {
+    const days = [...run("2027-02-27", [-1, -1]), ...run("2027-03-01", [-1, 50])];
+    expect(monthSummary("2027-02", days, 0)).toBe("Below zero Feb 27–28 · lowest −$1 on Feb 27");
+    expect(monthSummary("2027-03", days, 100)).toBe(
+      "Below zero Mar 1 · lowest −$1 on Mar 1 · 1 under your cushion",
+    );
+  });
+  test("a month without projected days has no summary", async () => {
+    expect(monthSummary("2027-04", run("2027-03-01", [1]), 0)).toBe("");
+  });
+});
+
+test.describe("today on the phone", () => {
+  const days = run("2027-03-10", [50, -5, 50]);
+  const find = (today: string, date: string) =>
+    monthGrid("2027-03", days, 0, today)
+      .flat()
+      .find((cell) => cell?.date === date)!;
+
+  test("today inside the projection is marked and said first", async () => {
+    expect(find("2027-03-11", "2027-03-11").today).toBe(true);
+    expect(dayLabel(find("2027-03-11", "2027-03-11"))).toBe(
+      "Today, Thursday, March 11: -$5, below zero, no scheduled items",
+    );
+    expect(find("2027-03-11", "2027-03-10").today).toBeUndefined();
+  });
+  test("today before the projection starts is not marked", async () => {
+    // Today comes from the phone, not from the plan's first day.
+    const cell = find("2027-03-09", "2027-03-09");
+    expect(cell.today).toBeUndefined();
+    expect(dayLabel(cell)).toBe("Tuesday, March 9: not in this projection");
+  });
+  test("today in another month marks nothing", async () => {
+    const marked = monthGrid("2027-03", days, 0, "2027-04-11")
+      .flat()
+      .filter((cell) => cell?.today);
+    expect(marked).toEqual([]);
+  });
+  test("without today, nothing is marked", async () => {
+    expect(
+      monthGrid("2027-03", days)
+        .flat()
+        .filter((cell) => cell?.today),
+    ).toEqual([]);
+  });
+});
+
+test.describe("the amount in a phone day", () => {
+  for (const [value, shown] of [
+    ["212", "$212"],
+    ["212.60", "$213"],
+    ["-340", "−$340"],
+    ["0", "$0"],
+    ["-0.40", "$0"],
+    ["999.40", "$999"],
+    ["-999.60", "−$1k"],
+    ["1234", "$1.2k"],
+    ["-1250", "−$1.3k"],
+    ["999999", "$1M"],
+    ["1500000", "$1.5M"],
+  ] as const)
+    test(`${value} is ${shown}`, async () => {
+      expect(cellAmount(value)).toBe(shown);
+    });
+});
+
+test.describe("what a screen reader says for a day on the phone", () => {
+  const cell = (projected: ProjectedDay, cushion = 100) =>
+    monthGrid(projected.date.slice(0, 7), [projected], cushion)
+      .flat()
+      .find((found) => found?.date === projected.date)!;
+
+  test("a day under the cushion with two bills", async () => {
+    expect(dayLabel(cell(day("2027-03-02", 212, ["bill", "bill"]), 300))).toBe(
+      "Tuesday, March 2: $212, under your cushion, 2 bills",
+    );
+  });
+  test("a day below zero with income and a bill", async () => {
+    expect(dayLabel(cell(day("2027-03-04", -340, ["income", "bill"])))).toBe(
+      "Thursday, March 4: -$340, below zero, 1 income, 1 bill",
+    );
+  });
+  test("a quiet day that is fine", async () => {
+    expect(dayLabel(cell(day("2027-03-07", 150.5)))).toBe(
+      "Sunday, March 7: $150.50, OK, no scheduled items",
+    );
+  });
+  test("a day outside the projection", async () => {
+    const outside = monthGrid("2027-03", [day("2027-03-07", 1)])
+      .flat()
+      .find((found) => found?.day === 1)!;
+    expect(dayLabel(outside)).toBe("Monday, March 1: not in this projection");
+  });
+  for (const [kinds, said] of [
+    [[], "no scheduled items"],
+    [["income"], "1 income"],
+    [["income", "income", "bill"], "2 incomes, 1 bill"],
+    [["bill", "bill", "bill"], "3 bills"],
+  ] as const)
+    test(`counts ${said}`, async () => {
+      expect(itemCount(day("2027-03-01", 1, [...kinds]))).toBe(said);
+    });
+  test("weekday and date, also on a leap day", async () => {
+    expect(longDate("2028-02-29")).toBe("Tuesday, February 29");
+  });
+});

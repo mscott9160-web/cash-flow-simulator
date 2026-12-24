@@ -118,6 +118,13 @@ Spreadsheet export (owner decision, 2026-12-21, an exception to the 2026-12-16 f
 - **Excel (XLSX) export** beside the JSON copy. The JSON copy's content is unchanged; on the phone it is now shared as a file instead of as text. The workbook has the account, income, bills, moved bills, and the next 90 days from the same projection, with real dates and numbers.
 - Everything a person typed is stored as text, never as a formula. The file name is fixed, `cash-flow-plan-YYYY-MM-DD.xlsx`, with no personal details. Because it runs the projection, it waits in the same queue and counts toward the same per-network limit as projections.
 
+Projection calendar (owner decision, 2026-12-23, an exception to the 2026-12-16 freeze). Riley advised waiting until the private trial ends; the owner chose to build it now.
+
+- **A second view, not a replacement.** A "List | Calendar" switch sits beside the projected days on the website and the phone. The list stays the default and does not change. The calendar shows the same projection; it never works out its own numbers. There is no backend change.
+- **Three day states:** below zero (the day ends under $0), under the cushion (the day ends at or above $0 but below the person's cushion, only when a cushion is set), and OK. Days outside the 90-day plan are grayed out and cannot be opened.
+- **Color is never the only signal.** Each day also has a mark, and the website shows a short amount where there is room. Every day has a full spoken label, a one-line month summary explains how many days are short, and a legend names the states. It uses the existing themes, including high contrast and large text.
+- **Any day opens its details:** opening balance, each income and bill, closing balance, and its state, not only the days below zero.
+
 ## Open Infrastructure Inputs
 
 These require owner credentials or account decisions before implementation:
