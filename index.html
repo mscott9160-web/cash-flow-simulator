@@ -5,10 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Daily cash-flow projection that finds negative days and constrained scheduling changes." />
     <title>Cashflow Simulator</title>
-    <script>
-      // Runs before the first paint, so a saved theme never flashes. src/theme.ts saves it.
-      document.documentElement.dataset.theme = localStorage.getItem("cashflow-theme") ?? "device";
-    </script>
+    <!-- Not a module, so it runs before the first paint. -->
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>
