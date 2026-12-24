@@ -38,6 +38,14 @@ Build again after changing `app.json`. For example, "Match device" cannot show D
 
 Install the resulting development build on the registered device, then run Metro with `npx expo start --dev-client --lan`.
 
+## Release Builds
+
+An EAS build with any profile other than `development` requires a server address for release builds. `app.config.ts` stops the build unless `EXPO_PUBLIC_API_URL` is an `https://` address that is not on the build computer. The `staging` profile sets the staging address in `eas.json`. The `production` and `preview` profiles have no address yet, so they do not build until one is added to `eas.json` or the EAS environment.
+
+Only a development run uses `http://localhost:8000` when no address is set. A release build without an address shows a message instead of connecting to the phone itself.
+
+Ship releases only through EAS Build. A release built another way (for example `npx expo run:android --variant release`) is not checked.
+
 ## Checks
 
 ```powershell
