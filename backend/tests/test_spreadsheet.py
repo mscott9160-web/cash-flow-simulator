@@ -20,8 +20,8 @@ SHEETS = ["Account", "Income", "Bills", "Moved bills", "Next 90 days"]
 
 
 def _sign_in(email):
-    user_id = api.store.create_user(email, "unused")
-    return {"Authorization": f"Bearer {create_access_token(user_id, api.settings.auth_secret)}"}
+    user_id, key = api.store.create_user(email, "unused")
+    return {"Authorization": f"Bearer {create_access_token(user_id, api.settings.auth_secret, key)}"}
 
 
 @pytest.fixture

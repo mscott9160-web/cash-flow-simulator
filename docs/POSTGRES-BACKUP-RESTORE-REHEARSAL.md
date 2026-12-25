@@ -91,16 +91,22 @@ The service owner approves every restore, service switch, and database deletion.
    **After a break-in, make everyone choose a new password.** The app has no button for this, so run:
 
    ```powershell
-   python -c "from sqlalchemy import text; from backend.storage import ScenarioStore
-   with ScenarioStore()._connect() as database:
-       print(database.execute(text('''UPDATE users SET password_hash = '', token_version = token_version + 1 WHERE expires_at IS NULL''')).rowcount, 'passwords cancelled')"
+   python scripts/end_all_sessions.py --cancel-passwords --confirm
    ```
 
-   Old passwords stop working, and plans stay. Each person gets back in with **Forgot your password?**, so check first that the hosted API can send email. It sends at most 90 emails a day, so with more accounts than that, some people have to wait a day or more.
+   It first prints `Target:` and the database it changes, without the user name or password. Check that it names the copy; if it does not, tell the owner at once. After the changes are saved, it prints how many passwords it cancelled and how many users it signed out. Every user gets a new random session key, so every sign-in and reset link made before this stops working. Old passwords stop working, and plans stay. Each person gets back in with **Forgot your password?**, so check first that the hosted API can send email. It sends at most 90 emails a day, so with more accounts than that, some people have to wait a day or more.
 
    Finally, run `Remove-Item Env:DATABASE_URL` and remove your IP address from the copy.
-6. **Switch the API to the copy, with a new secret.** In Render, set `DATABASE_URL` to the copy's internal URL and `AUTH_SECRET` to a new random value of at least 32 characters, then save and deploy both together. If the API is suspended, choose **Save only** and continue. Everyone has to sign in again, and links in emails that were already sent stop working. Do not reuse the old secret. After a break-in, also replace the database password and the email service's key, update them in Render, and cancel the old ones.
-7. **Open the site.** Turn off Maintenance Mode, or resume the API and make sure it deployed with the new values. Verify `/health`, `/ready`, and the hosted E2E.
+6. **Switch the API to the copy, with a new secret.** A new `AUTH_SECRET` is required after every restore, not only after a break-in: the copy holds older session keys, so without a new secret, sign-ins and reset links that had ended since the restore point would work again. Before you change it, find the line `auth secret fingerprint=` in the API's logs from its last start, and write down the 8 characters after it. If the logs no longer have that line, work out the new secret's fingerprint yourself instead, from the repository root. The secret goes in through an environment variable, so it stays out of the shell history:
+
+   ```powershell
+   $env:NEW_AUTH_SECRET = Read-Host 'Paste the new secret'
+   python -c "import os; from backend.auth import secret_fingerprint; print(secret_fingerprint(os.environ['NEW_AUTH_SECRET']))"
+   Remove-Item Env:NEW_AUTH_SECRET
+   ```
+
+   Write down the 8 characters it prints. In Render, set `DATABASE_URL` to the copy's internal URL and `AUTH_SECRET` to the new random value of at least 32 characters, then save and deploy both together. If the API is suspended, choose **Save only** and continue. Everyone has to sign in again, and links in emails that were already sent stop working. Do not reuse the old secret. After a break-in, also replace the database password and the email service's key, update them in Render, and cancel the old ones.
+7. **Open the site.** Turn off Maintenance Mode, or resume the API and make sure it deployed with the new values. Check the `auth secret fingerprint=` line from this start. It must differ from the old fingerprint you wrote down in step 6, or, if you worked out the new secret's fingerprint there, show exactly that value. If it does not, the new secret is not in use: close the site again and repeat step 6. Verify `/health`, `/ready`, and the hosted E2E.
 8. **Tell people what to check.** Anything saved after the restore point is not in the copy. That includes new accounts, plan changes, and password changes, so ask anyone who changed or reset their password after the restore point to reset it again. If you cancelled every password in step 5, tell everyone to choose a new one with **Forgot your password?**.
 9. **Keep the original for up to 7 days.** Within 7 days of the restore, and once the owner confirms the result, delete the original database and the private list of account numbers. This matches [Data Retention](DATA-RETENTION.md). Keep the number printed in step 4.
 

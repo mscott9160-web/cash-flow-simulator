@@ -30,8 +30,8 @@ def plan(tmp_path, monkeypatch):
     """A signed-in visitor with an empty plan. Returns its path."""
     auth_rate_limiter.clear()
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "limits.sqlite")))
-    user_id = api.store.create_user("limits@example.com", "unused")
-    web.headers["Authorization"] = f"Bearer {create_access_token(user_id, api.settings.auth_secret)}"
+    user_id, key = api.store.create_user("limits@example.com", "unused")
+    web.headers["Authorization"] = f"Bearer {create_access_token(user_id, api.settings.auth_secret, key)}"
     account_id = web.post("/api/v1/accounts", json={"starting_balance": "100.00", "as_of": "2025-06-13"}).json()["id"]
     yield f"/api/v1/accounts/{account_id}"
     del web.headers["Authorization"]

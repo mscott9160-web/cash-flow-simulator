@@ -7,7 +7,7 @@ from backend.storage import ScenarioStore
 
 def test_repository_preserves_items_overrides_and_ownership(tmp_path):
     store = ScenarioStore(str(tmp_path / "repository.sqlite"))
-    owner, other = (store.create_user(f"{name}@example.com", "unused") for name in ("owner", "other"))
+    owner, other = (store.create_user(f"{name}@example.com", "unused").user_id for name in ("owner", "other"))
     account_id = store.create_account(Account(Decimal("100.00"), date(2025, 1, 1)), user_id=owner)
     income_id = store.create_income(
         account_id,

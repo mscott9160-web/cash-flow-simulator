@@ -1,6 +1,8 @@
+import hashlib
 import logging
 import os
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -25,7 +27,7 @@ from backend.storage import ScenarioStore
 web = TestClient(api.app)
 SITE = {"Origin": "http://localhost:5173"}
 PRIVATE = "Private-7731"
-SERVER_VALUES = re.compile(r"request_id=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|duration_ms=\d+\.\d{2}|server process \[\d+\]|127\.0\.0\.1:\d+")
+SERVER_VALUES = re.compile(r"auth secret fingerprint=[0-9a-f]{8}|request_id=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|duration_ms=\d+\.\d{2}|server process \[\d+\]|127\.0\.0\.1:\d+")
 
 
 def _leaks(text):
@@ -45,8 +47,8 @@ def test_the_leak_check_ignores_only_what_the_server_makes_up():
 @pytest.fixture
 def plan(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "security.sqlite")))
-    user_id = api.store.create_user("private-7731@example.com", "unused")
-    headers = {**SITE, "Authorization": f"Bearer {create_access_token(user_id, api.settings.auth_secret)}"}
+    user_id, key = api.store.create_user("private-7731@example.com", "unused")
+    headers = {**SITE, "Authorization": f"Bearer {create_access_token(user_id, api.settings.auth_secret, key)}"}
     account_id = web.post("/api/v1/accounts", headers=headers, json={"starting_balance": "7731.00", "as_of": "2025-06-13"}).json()["id"]
     return f"/api/v1/accounts/{account_id}", headers
 
@@ -262,7 +264,8 @@ def test_the_real_server_logs_each_request_once(tmp_path):
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
     options = options.replace("0.0.0.0", "127.0.0.1").replace("8000", str(port)).split()
-    environment = {**os.environ, "DATABASE_URL": f"sqlite:///{(tmp_path / 'server.sqlite').as_posix()}"}
+    secret = secrets.token_hex(24)
+    environment = {**os.environ, "DATABASE_URL": f"sqlite:///{(tmp_path / 'server.sqlite').as_posix()}", "AUTH_SECRET": secret}
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", *options], cwd=root, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def ask(path, **headers):
@@ -290,7 +293,9 @@ def test_the_real_server_logs_each_request_once(tmp_path):
         server.terminate()
         output, errors = server.communicate(timeout=10)
     assert not _leaks(output + errors) and "GET" not in errors and f":{visitor_port}" not in errors
-    lines = output.splitlines()
+    assert secret not in output + errors
+    fingerprint, *lines = output.splitlines()
+    assert fingerprint == f"INFO cashflow.api auth secret fingerprint={hashlib.sha256(secret.encode()).hexdigest()[:8]}"
     assert len(lines) == 3
     assert re.fullmatch(r"INFO cashflow\.api request method=GET path=/api/v1/accounts/{account_id} status=401 duration_ms=[\d.]+ request_id=made-up-1", lines[0])
     assert re.fullmatch(r"INFO cashflow\.api request method=GET path=unknown status=404 duration_ms=[\d.]+ request_id=[0-9a-f-]{36}", lines[1])
@@ -301,9 +306,9 @@ def test_every_deletion_is_logged_by_number_only(plan, tmp_path, caplog):
     store, now = api.store, datetime.now(timezone.utc)
     owner = store.get_user_by_email("private-7731@example.com")["id"]
     assert web.delete("/api/v1/users/me", headers=plan[1]).status_code == 204
-    sample, _ = store.create_sample_user("sample@demo.invalid", now - timedelta(days=1), Account(Decimal(1), now.date()), [], [])
+    sample, _, _ = store.create_sample_user("sample@demo.invalid", now - timedelta(days=1), Account(Decimal(1), now.date()), [], [])
     store.delete_expired_users(now, 500)
-    inactive = store.create_user("private-7731@example.com", "unused")
+    inactive, _ = store.create_user("private-7731@example.com", "unused")
     store.delete_inactive_users(now + timedelta(days=1))
     store.delete_user(inactive)  # Already gone, so there is nothing to report.
     lines = [record.getMessage() for record in caplog.records if record.name == "cashflow.storage"]
@@ -313,8 +318,8 @@ def test_every_deletion_is_logged_by_number_only(plan, tmp_path, caplog):
 
 def test_limits_for_one_person_or_network_warn_without_saying_who(plan, tmp_path, monkeypatch, caplog):
     path, headers = plan
-    api.store.reset_password(1, 0, api.hash_password("synthetic password"))
-    headers["Authorization"] = f"Bearer {create_access_token(1, api.settings.auth_secret, 1)}"
+    api.store.reset_password(1, api.store.session_key(1), api.hash_password("synthetic password"))
+    headers["Authorization"] = f"Bearer {create_access_token(1, api.settings.auth_secret, api.store.session_key(1))}"
     monkeypatch.setattr(api, "settings", api.Settings(email_outbox=str(tmp_path / "outbox.jsonl"), auth_rate_limit_max_attempts=3, client_ip_header="X-Client-IP"))
 
     def warnings():

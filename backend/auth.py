@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from collections import OrderedDict, deque
 import gzip
+import hashlib
 from ipaddress import ip_address, ip_network
 import logging
 from pathlib import Path
@@ -168,7 +169,7 @@ def verify_password(password: str, password_hash: str | None) -> bool:
 
 class TokenClaims(NamedTuple):
     user_id: int
-    version: int
+    key: str  # The user's random session key. A token only works while it matches the saved one.
 
 
 # The audience keeps each kind of token from working as another.
@@ -179,21 +180,34 @@ EMAIL_LINK_HOURS = 6  # Also how long each email counts toward its address's lim
 EMAIL_LINK_LIFETIME = timedelta(hours=EMAIL_LINK_HOURS, minutes=5)
 
 
-def create_access_token(user_id: int, secret: str, version: int = 0) -> str:
+def secret_fingerprint(secret: str) -> str:
+    """The first 8 hex digits of the secret's SHA-256, enough to tell two secrets apart and too short to help find one."""
+    return hashlib.sha256(secret.encode()).hexdigest()[:8]
+
+
+def _key(payload: dict) -> str:
+    key = payload["key"]
+    if not isinstance(key, str) or not key:
+        raise ValueError("no session key")
+    return key
+
+
+def create_access_token(user_id: int, secret: str, key: str) -> str:
+    """Tokens carry a random per-user key, so a reused account number can never match an older sign-in."""
     expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
-    return jwt.encode({"sub": str(user_id), "ver": version, "exp": expires_at}, secret, algorithm="HS256")
+    return jwt.encode({"sub": str(user_id), "key": key, "exp": expires_at}, secret, algorithm="HS256")
 
 
-def create_reset_token(user_id: int, secret: str, version: int) -> str:
-    """A reset changes the user's version, so using one link also cancels every other link and sign-in."""
+def create_reset_token(user_id: int, secret: str, key: str) -> str:
+    """A reset gives the user a new key, so using one link also cancels every other link and sign-in."""
     expires_at = datetime.now(timezone.utc) + EMAIL_LINK_LIFETIME
-    return jwt.encode({"sub": str(user_id), "ver": version, "aud": RESET_AUDIENCE, "exp": expires_at}, secret, algorithm="HS256")
+    return jwt.encode({"sub": str(user_id), "key": key, "aud": RESET_AUDIENCE, "exp": expires_at}, secret, algorithm="HS256")
 
 
 def read_reset_token(token: str, secret: str) -> TokenClaims | None:
     try:
         payload = jwt.decode(token, secret, algorithms=["HS256"], audience=RESET_AUDIENCE, options={"require": ["exp", "aud", "sub"]})
-        return TokenClaims(int(payload["sub"]), int(payload["ver"]))
+        return TokenClaims(int(payload["sub"]), _key(payload))
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         return None
 
@@ -217,9 +231,9 @@ def access_claims(credentials: HTTPAuthorizationCredentials | None = Depends(bea
     try:
         payload = jwt.decode(credentials.credentials, Settings.from_environment().auth_secret, algorithms=["HS256"])
         user_id = int(payload["sub"])
-        version = int(payload.get("ver", 0))  # Tokens issued before versions existed.
+        key = _key(payload)
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
     if user_id <= 0:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
-    return TokenClaims(user_id, version)
+    return TokenClaims(user_id, key)

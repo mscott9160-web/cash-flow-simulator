@@ -10,19 +10,27 @@ from backend.auth import auth_rate_limiter, create_access_token
 from backend.storage import ScenarioStore
 
 
+def _test_key(user_id):
+    return f"test-session-key-{user_id}"
+
+
+def token_for(user_id):
+    return create_access_token(user_id, api.settings.auth_secret, _test_key(user_id))
+
+
 def ensure_test_user(user_id=1):
     """Tokens here are minted directly, so give the current store a matching user."""
     with api.store._connect() as connection:
         connection.execute(
-            text("INSERT INTO users (id, email, password_hash) VALUES (:id, :email, 'unused') ON CONFLICT DO NOTHING"),
-            {"id": user_id, "email": f"user-{user_id}@example.com"},
+            text("INSERT INTO users (id, email, password_hash, session_key) VALUES (:id, :email, 'unused', :key) ON CONFLICT DO NOTHING"),
+            {"id": user_id, "email": f"user-{user_id}@example.com", "key": _test_key(user_id)},
         )
 
 
 class AuthenticatedClient:
     def __init__(self, wrapped):
         self.wrapped = wrapped
-        self.headers = {"Authorization": f"Bearer {create_access_token(1, api.settings.auth_secret)}"}
+        self.headers = {"Authorization": f"Bearer {token_for(1)}"}
 
     def __getattr__(self, name):
         method = getattr(self.wrapped, name)
@@ -371,7 +379,7 @@ def test_account_export_and_delete_enforce_auth_and_ownership(tmp_path, monkeypa
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "account-authz.sqlite")))
     account_id = client.post("/api/v1/accounts", json={"starting_balance": "10.00", "as_of": "2025-06-01"}).json()["id"]
     ensure_test_user(2)
-    other_user_headers = {"Authorization": f"Bearer {create_access_token(2, api.settings.auth_secret)}"}
+    other_user_headers = {"Authorization": f"Bearer {token_for(2)}"}
 
     unauthenticated_export = TestClient(app).get(f"/api/v1/accounts/{account_id}/export")
     assert unauthenticated_export.status_code == 401
@@ -389,7 +397,7 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(db_path)))
 
     account_id = client.post("/api/v1/accounts", json={"starting_balance": "100.00", "as_of": "2025-06-01"}).json()["id"]
-    other_user = {"Authorization": f"Bearer {create_access_token(2, api.settings.auth_secret)}"}
+    other_user = {"Authorization": f"Bearer {token_for(2)}"}
     ensure_test_user(2)
     retained_account_id = client.post("/api/v1/accounts", json={"starting_balance": "5.00", "as_of": "2025-06-01"}, headers=other_user).json()["id"]
     income_id = client.post(
@@ -466,7 +474,7 @@ def test_deleting_another_users_account_removes_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "account-delete-other.sqlite")))
     account_id = client.post("/api/v1/accounts", json={"starting_balance": "10.00", "as_of": "2025-06-01"}).json()["id"]
     ensure_test_user(2)
-    other_user = {"Authorization": f"Bearer {create_access_token(2, api.settings.auth_secret)}"}
+    other_user = {"Authorization": f"Bearer {token_for(2)}"}
 
     assert client.delete(f"/api/v1/accounts/{account_id}", headers=other_user).status_code == 404
     assert client.get(f"/api/v1/accounts/{account_id}/export").status_code == 200
@@ -483,7 +491,7 @@ def test_login_returns_the_saved_account(tmp_path, monkeypatch):
     assert "account_id" not in web.post("/api/v1/auth/login", json=credentials).json()
 
     ensure_test_user(99)
-    other_user = {"Authorization": f"Bearer {create_access_token(99, api.settings.auth_secret)}"}
+    other_user = {"Authorization": f"Bearer {token_for(99)}"}
     account_ids = [
         web.post("/api/v1/accounts", json={"starting_balance": "1.00", "as_of": "2025-06-01"}, headers=owner).json()["id"]
         for owner in (headers, headers, other_user)

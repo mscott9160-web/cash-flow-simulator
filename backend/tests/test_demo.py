@@ -61,7 +61,7 @@ def test_each_visitor_gets_a_private_copy_that_supports_apply_and_undo():
 
 
 def test_cleanup_removes_only_expired_sample_users(store):
-    regular_id = store.create_user("regular@example.com", "hash")
+    regular_id, _ = store.create_user("regular@example.com", "hash")
     regular_account = store.create_account(Account(Decimal("10"), TODAY), regular_id)
     account_id, _ = _start()
     now = datetime.now(timezone.utc)
@@ -73,7 +73,7 @@ def test_cleanup_removes_only_expired_sample_users(store):
 
 
 def test_oldest_copies_make_room_when_the_limit_is_reached(store, monkeypatch):
-    regular_id = store.create_user("regular@example.com", "hash")
+    regular_id, _ = store.create_user("regular@example.com", "hash")
     monkeypatch.setattr(api, "MAX_DEMO_USERS", 2)
     accounts = [_start()[0] for _ in range(3)]
     assert [store.get_account(account_id) is not None for account_id in accounts] == [False, True, True]
@@ -106,7 +106,7 @@ def test_demo_rejects_other_dates_password_sign_in_and_floods(store, monkeypatch
 
 
 def test_expired_copies_are_deleted_at_startup(store):
-    user_id, _ = store.create_sample_user("old@demo.invalid", datetime.now(timezone.utc) - timedelta(minutes=1), *sample_plan(TODAY))
+    user_id, _, _ = store.create_sample_user("old@demo.invalid", datetime.now(timezone.utc) - timedelta(minutes=1), *sample_plan(TODAY))
     with TestClient(api.app) as running:
         for _ in range(100):
             running.get("/health")
