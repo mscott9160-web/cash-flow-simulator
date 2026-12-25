@@ -57,8 +57,11 @@ test("signing out everywhere ends this sign-in and every other one", async ({ pa
   await expect(signInHeading(other)).toBeVisible();
   expect(await other.evaluate(() => localStorage.getItem("cashflow-access-token"))).toBeNull();
 
-  // Signing in again works.
+  // Signing in again works, and a normal sign-out after it shows no message.
   await signIn(page, email);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(signInHeading(page)).toBeVisible();
+  await expect(page.locator(".auth-notice")).toBeHidden();
 });
 
 test("a failed sign-out everywhere keeps you signed in", async ({ page }) => {

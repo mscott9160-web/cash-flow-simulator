@@ -965,7 +965,7 @@ function confirmSignOutEverywhere(token: string, onSignedOut: () => void) {
         "Sign out failed",
         caught instanceof ServerError
           ? caught.message
-          : "Could not sign out on every device. You are still signed in here.",
+          : "Could not sign out on every device. Try again in a moment.",
       );
     }
   }

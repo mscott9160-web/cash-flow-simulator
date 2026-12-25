@@ -78,3 +78,16 @@ def test_a_sample_plan_can_sign_out_everywhere():
     headers = _bearer(demo["access_token"])
     assert web.post(URL, headers=headers).status_code == 204
     assert web.get(f"/api/v1/accounts/{demo['account_id']}/export", headers=headers).status_code == 401
+
+
+def test_a_reset_link_sent_before_stops_working(store):
+    from backend.auth import create_reset_token
+
+    headers = _register("reset-before@example.com")
+    user = store.get_user_by_email("reset-before@example.com")
+    link = create_reset_token(int(user["id"]), api.settings.auth_secret, user["session_key"])
+
+    assert web.post(URL, headers=headers).status_code == 204
+    response = web.post("/api/v1/auth/password-reset/confirm", json={"token": link, "password": "another synthetic password"})
+    assert response.status_code == 400
+    assert _signed_in(_login("reset-before@example.com")) == 200  # The old password still works.

@@ -21,6 +21,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 **Projection calendar (2026-12-23):** Merged in #72 (2026-12-24). Owner-approved exception to the freeze. A "List | Calendar" switch beside the projected days on the website and phone; the list stays the default. Each day shows below zero, under the cushion, or OK, and any day opens its details. No backend change; see [DECISIONS.md](DECISIONS.md#approved-product-additions). Checked by the website and phone tests, a test that the two give the same answers, and the Android and iPhone tests in CI; the owner tried it on an iPhone.
 
+**Sign-in safety (2026-12-25):** Each account now has a random sign-in key, so signing in again is required after a database restore (#76). Settings on the website and phone has a "Sign out everywhere" button that ends every sign-in to the account (#79). Release phone builds need a secure server address (#74). The website's security headers are set in `render.yaml` (#75).
+
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
 
 ## Delivery Board

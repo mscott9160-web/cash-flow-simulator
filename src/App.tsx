@@ -1711,7 +1711,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       setError(
         signOutError instanceof ServerError && signOutError.explained
           ? signOutError.message
-          : "Could not sign out on every device. You are still signed in here.",
+          : "Could not sign out on every device. Try again in a moment.",
       );
     } finally {
       setLoading(false);
