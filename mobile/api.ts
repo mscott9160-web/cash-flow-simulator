@@ -447,6 +447,14 @@ export async function exportSpreadsheet(token: string, accountId: number) {
   return bytes;
 }
 
+/** Cancels every sign-in this person has, including this one. Returns false if this session had already ended on the device. */
+export async function signOutEverywhere(token: string) {
+  await request("/api/v1/users/me/sign-out-everywhere", { method: "POST" }, token);
+  if (!(await isActiveSession(token))) return false;
+  await signOut();
+  return true;
+}
+
 /** Returns false if this session had already ended on the device. */
 export async function deleteAccount(token: string) {
   await request("/api/v1/users/me", { method: "DELETE" }, token);

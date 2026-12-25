@@ -812,6 +812,14 @@ def delete_current_user(user_id: int = Depends(current_user_id)) -> None:
     _delete_user(user_id)
 
 
+@app.post("/api/v1/users/me/sign-out-everywhere", status_code=204)
+def sign_out_everywhere(user_id: int = Depends(current_user_id)) -> None:
+    """End every sign-in for the user, this one included, on every device."""
+    if not store.end_sessions(user_id):
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
+    familiar_networks.forget(user_id)
+
+
 @app.put("/api/v1/accounts/{account_id}/incomes/{item_id}")
 def update_income(account_id: Id, item_id: Id, request: IncomeRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:

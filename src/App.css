@@ -1381,6 +1381,12 @@ a:focus-visible {
   color: inherit;
   cursor: pointer;
 }
+.sign-out-everywhere {
+  margin-bottom: 32px;
+}
+.sign-out-everywhere .outline-button {
+  margin-top: 16px;
+}
 .danger-action {
   margin-top: 16px;
   padding: 12px 14px;
