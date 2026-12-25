@@ -3,7 +3,8 @@ from datetime import date, datetime, timezone
 from dataclasses import dataclass
 from decimal import Decimal
 import logging
-from typing import Iterator, Mapping
+import secrets
+from typing import Iterator, Mapping, NamedTuple
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Connection, Engine
@@ -13,6 +14,24 @@ from .settings import Settings
 
 
 logger = logging.getLogger("cashflow.storage")
+
+
+def new_session_key() -> str:
+    """Every sign-in and reset link carries the user's key. A new one ends them all."""
+    return secrets.token_urlsafe(16)
+
+
+def fill_missing_session_keys(connection: Connection) -> int:
+    """Give each user without a key a different random one. A loop, so it works the same in SQLite and PostgreSQL."""
+    user_ids = connection.execute(text("SELECT id FROM users WHERE session_key IS NULL OR session_key = ''")).scalars().all()
+    for user_id in user_ids:
+        connection.execute(text("UPDATE users SET session_key = :key WHERE id = :user_id"), {"key": new_session_key(), "user_id": user_id})
+    return len(user_ids)
+
+
+class NewUser(NamedTuple):
+    user_id: int
+    session_key: str
 
 
 def _log_deleted(user_ids: list[int]) -> None:
@@ -81,8 +100,11 @@ class ScenarioStore:
         id_type = "SERIAL" if engine.dialect.name == "postgresql" else "INTEGER"
         # SQLite otherwise reuses a deleted user's id, which would let their unexpired token reach the next user's data.
         user_id_suffix = " AUTOINCREMENT" if engine.dialect.name == "sqlite" else ""
+        # The API always sets the key itself. The defaults match the migration, for the previous version of the API after a rollback:
+        # in SQLite an empty key never matches a sign-in and is filled on the next start, and PostgreSQL makes a random one.
+        key_default = "gen_random_uuid()::text" if engine.dialect.name == "postgresql" else "''"
         with engine.begin() as connection:
-            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, expires_at TEXT, last_sign_in_at TEXT, token_version INTEGER NOT NULL DEFAULT 0)"))
+            connection.execute(text(f"CREATE TABLE IF NOT EXISTS users (id {id_type} PRIMARY KEY{user_id_suffix}, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, expires_at TEXT, last_sign_in_at TEXT, token_version INTEGER NOT NULL DEFAULT 0, session_key TEXT NOT NULL DEFAULT {key_default})"))
             connection.execute(text(f"CREATE TABLE IF NOT EXISTS accounts (id {id_type} PRIMARY KEY, user_id INTEGER, starting_balance TEXT NOT NULL, as_of TEXT NOT NULL, cushion TEXT NOT NULL DEFAULT '0', day_complete INTEGER NOT NULL DEFAULT 0)"))
             connection.execute(text(f"""CREATE TABLE IF NOT EXISTS items (
                 id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -106,8 +128,14 @@ class ScenarioStore:
                     connection.execute(text("ALTER TABLE users ADD COLUMN last_sign_in_at TEXT"))
                     # Existing users get a full retention period from now.
                     connection.execute(text("UPDATE users SET last_sign_in_at = :now WHERE expires_at IS NULL"), {"now": self._timestamp(datetime.now(timezone.utc))})
+                # No longer read, since session_key took its place. Still raised wherever the key changes, so the previous version
+                # of the API, after a rollback, also refuses sign-ins that were ended. A later change can remove it.
                 if "token_version" not in user_columns:
                     connection.execute(text("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"))
+                if "session_key" not in user_columns:
+                    # SQLite can add a required column only with a default. Nothing matches an empty key, and the line below replaces it.
+                    connection.execute(text("ALTER TABLE users ADD COLUMN session_key TEXT NOT NULL DEFAULT ''"))
+                fill_missing_session_keys(connection)
                 account_columns = {column["name"] for column in inspect(connection).get_columns("accounts")}
                 if "user_id" not in account_columns:
                     connection.execute(text("ALTER TABLE accounts ADD COLUMN user_id INTEGER"))
@@ -121,25 +149,27 @@ class ScenarioStore:
         with self._connect() as connection:
             connection.execute(text("SELECT 1")).scalar_one()
 
-    def create_user(self, email: str, password_hash: str) -> int | None:
+    def create_user(self, email: str, password_hash: str) -> NewUser | None:
         """Returns None if the email is taken."""
         with self._connect() as connection:
             return self._insert_user(connection, email, password_hash, last_sign_in_at=self._timestamp(datetime.now(timezone.utc)))
 
     @staticmethod
-    def _insert_user(connection: Connection, email: str, password_hash: str, expires_at: str | None = None, last_sign_in_at: str | None = None) -> int | None:
-        result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at, last_sign_in_at) VALUES (:email, :password_hash, :expires_at, :last_sign_in_at) ON CONFLICT (email) DO NOTHING RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": expires_at, "last_sign_in_at": last_sign_in_at})
-        return result.scalar_one_or_none()
+    def _insert_user(connection: Connection, email: str, password_hash: str, expires_at: str | None = None, last_sign_in_at: str | None = None) -> NewUser | None:
+        key = new_session_key()
+        result = connection.execute(text("INSERT INTO users (email, password_hash, expires_at, last_sign_in_at, session_key) VALUES (:email, :password_hash, :expires_at, :last_sign_in_at, :key) ON CONFLICT (email) DO NOTHING RETURNING id"), {"email": email, "password_hash": password_hash, "expires_at": expires_at, "last_sign_in_at": last_sign_in_at, "key": key})
+        user_id = result.scalar_one_or_none()
+        return None if user_id is None else NewUser(int(user_id), key)
 
-    def create_sample_user(self, email: str, expires_at: datetime, account: Account, incomes: list[IncomeSource], bills: list[Bill]) -> tuple[int, int]:
-        """Create a temporary user with a complete plan, or nothing at all."""
+    def create_sample_user(self, email: str, expires_at: datetime, account: Account, incomes: list[IncomeSource], bills: list[Bill]) -> tuple[int, int, str]:
+        """Create a temporary user with a complete plan, or nothing at all. Returns the user, the plan, and the user's session key."""
         with self._connect() as connection:
             # An empty password hash means nobody can sign in to this user.
-            user_id = self._insert_user(connection, email, "", self._timestamp(expires_at))
+            user_id, key = self._insert_user(connection, email, "", self._timestamp(expires_at))
             account_id = self._insert_account(connection, account, user_id)
             for item in [*incomes, *bills]:
                 self._insert_item(connection, account_id, item)
-        return user_id, account_id
+        return user_id, account_id, key
 
     @staticmethod
     def _timestamp(moment: datetime) -> str:
@@ -184,7 +214,7 @@ class ScenarioStore:
 
     def get_user_by_email(self, email: str) -> Mapping | None:
         with self._connect() as connection:
-            return connection.execute(text("SELECT id, email, password_hash, expires_at, token_version FROM users WHERE email = :email"), {"email": email}).mappings().first()
+            return connection.execute(text("SELECT id, email, password_hash, expires_at, session_key FROM users WHERE email = :email"), {"email": email}).mappings().first()
 
     def login_email(self, user_id: int) -> str | None:
         """Sample users have only a made-up address, so they get None."""
@@ -195,16 +225,25 @@ class ScenarioStore:
         with self._connect() as connection:
             return connection.execute(text("SELECT 1 FROM users WHERE id = :user_id"), {"user_id": user_id}).first() is not None
 
-    def token_version(self, user_id: int) -> int | None:
-        """Sign-ins carrying any other version have been cancelled. Returns None if the user does not exist."""
+    def session_key(self, user_id: int) -> str | None:
+        """Sign-ins carrying any other key have ended. Returns None if the user does not exist."""
         with self._connect() as connection:
-            return connection.execute(text("SELECT token_version FROM users WHERE id = :user_id"), {"user_id": user_id}).scalar_one_or_none()
+            return connection.execute(text("SELECT session_key FROM users WHERE id = :user_id"), {"user_id": user_id}).scalar_one_or_none()
 
-    def reset_password(self, user_id: int, version: int, password_hash: str) -> str | None:
-        """Change the password and cancel every sign-in and reset link. Returns the user's email, or None if the version is no longer current."""
+    def reset_password(self, user_id: int, key: str, password_hash: str) -> str | None:
+        """Change the password and end every sign-in and reset link. Returns the user's email, or None if the key is no longer current."""
         with self._connect() as connection:
-            result = connection.execute(text("UPDATE users SET password_hash = :password_hash, token_version = token_version + 1 WHERE id = :user_id AND token_version = :version AND expires_at IS NULL RETURNING email"), {"password_hash": password_hash, "user_id": user_id, "version": version})
+            result = connection.execute(
+                text("UPDATE users SET password_hash = :password_hash, session_key = :new_key, token_version = token_version + 1 WHERE id = :user_id AND session_key = :key AND expires_at IS NULL RETURNING email"),
+                {"password_hash": password_hash, "new_key": new_session_key(), "user_id": user_id, "key": key},
+            )
             return result.scalar_one_or_none()
+
+    def end_sessions(self, user_id: int) -> bool:
+        """End every sign-in and reset link for the user, without changing the password. Returns False if the user does not exist."""
+        with self._connect() as connection:
+            result = connection.execute(text("UPDATE users SET session_key = :key, token_version = token_version + 1 WHERE id = :user_id"), {"key": new_session_key(), "user_id": user_id})
+            return result.rowcount == 1
 
     def create_account(self, account: Account, user_id: int | None = None) -> int:
         with self._connect() as connection:

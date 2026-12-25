@@ -16,8 +16,8 @@ BALANCE = {"starting_balance": "250.75", "as_of": "2025-07-10"}
 
 
 def _sign_in(email):
-    user_id = api.store.create_user(email, "unused")
-    return {"Authorization": f"Bearer {create_access_token(user_id, api.settings.auth_secret)}"}
+    user_id, key = api.store.create_user(email, "unused")
+    return {"Authorization": f"Bearer {create_access_token(user_id, api.settings.auth_secret, key)}"}
 
 
 @pytest.fixture

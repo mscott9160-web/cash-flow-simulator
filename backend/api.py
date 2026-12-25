@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 from collections import Counter
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -27,7 +28,7 @@ from starlette.routing import Match
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
 from .core.projection import MAX_SHIFT, posted_date, project
-from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, sign_in_limiter, verify_password, warn_limit
+from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, secret_fingerprint, sign_in_limiter, verify_password, warn_limit
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
 from . import spreadsheet
@@ -279,6 +280,8 @@ async def _delete_old_data_hourly() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # Only a short fingerprint, never the secret: it shows whether a new AUTH_SECRET is in use, for example after a restore.
+    logger.info("auth secret fingerprint=%s", secret_fingerprint(settings.auth_secret))
     cleanup = asyncio.create_task(_delete_old_data_hourly())
     yield
     cleanup.cancel()
@@ -420,7 +423,9 @@ store = ScenarioStore(settings.database_url or settings.database_path)
 
 
 def current_user_id(claims: TokenClaims = Depends(access_claims)) -> int:
-    if store.token_version(claims.user_id) != claims.version:  # The password was reset, or the user was deleted.
+    key = store.session_key(claims.user_id)
+    # Sessions were ended, the password was reset, or the user was deleted. A later user with the same number has a different key.
+    if not key or not hmac.compare_digest(key.encode(), claims.key.encode()):
         raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
     return claims.user_id
 
@@ -476,11 +481,11 @@ def register(request: RegisterRequest, http_request: Request) -> dict[str, str]:
     email = request.email.strip().lower()
     if store.get_user_by_email(email) is not None:
         raise HTTPException(status_code=409, detail="Email is already registered")
-    user_id = store.create_user(email, hash_password(request.password))
-    if user_id is None:  # Someone registered it since the check above.
+    user = store.create_user(email, hash_password(request.password))
+    if user is None:  # Someone registered it since the check above.
         raise HTTPException(status_code=409, detail="Email is already registered")
-    familiar_networks.add(user_id, client_key(http_request, settings.client_ip_header))
-    return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
+    familiar_networks.add(user.user_id, client_key(http_request, settings.client_ip_header))
+    return {"access_token": create_access_token(user.user_id, settings.auth_secret, user.session_key), "token_type": "bearer"}
 
 
 @app.get("/api/v1/auth/options")
@@ -504,11 +509,11 @@ def confirm_sign_up(request: EmailLinkConfirmation, http_request: Request) -> di
     """Creates the account. Until now nothing about the address has been saved."""
     enforce_auth_rate_limit(http_request, "sign-up-confirm", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     email = read_sign_up_token(request.token, settings.auth_secret)
-    user_id = store.create_user(email, hash_password(request.password)) if email and settings.can_sign_up(email) else None
-    if user_id is None:
+    user = store.create_user(email, hash_password(request.password)) if email and settings.can_sign_up(email) else None
+    if user is None:
         raise HTTPException(status_code=400, detail="This link has expired or was already used. Sign in, or create your account again.")
-    familiar_networks.add(user_id, client_key(http_request, settings.client_ip_header))
-    return {"access_token": create_access_token(user_id, settings.auth_secret), "token_type": "bearer"}
+    familiar_networks.add(user.user_id, client_key(http_request, settings.client_ip_header))
+    return {"access_token": create_access_token(user.user_id, settings.auth_secret, user.session_key), "token_type": "bearer"}
 
 
 # For each address, so guesses from many networks add up.
@@ -540,7 +545,7 @@ def login(request: AuthRequest, http_request: Request) -> LoginResponse:
     familiar_networks.add(user_id, network)
     if not limited:
         sign_in_limiter.undo(*limits)  # Otherwise a stranger could tell that the owner had signed in.
-    return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret, user["token_version"]), account_id=store.latest_account_id(user_id))
+    return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret, user["session_key"]), account_id=store.latest_account_id(user_id))
 
 
 # Of each kind, while its links last, so if a stranger uses this up, the owner still has a working link.
@@ -602,7 +607,7 @@ def _reset_message(email: str) -> tuple[str, str] | None:
     user = store.get_user_by_email(email)
     if user is None or user["expires_at"] is not None:  # Sample users have no inbox.
         return None
-    token = create_reset_token(int(user["id"]), settings.auth_secret, user["token_version"])
+    token = create_reset_token(int(user["id"]), settings.auth_secret, user["session_key"])
     return (
         "Reset your Cashflow password",
         "Someone asked to reset the password for your Cashflow account.\n\n"
@@ -659,7 +664,7 @@ def request_password_reset(request: EmailRequest, http_request: Request, backgro
 def confirm_password_reset(request: EmailLinkConfirmation, http_request: Request) -> None:
     enforce_auth_rate_limit(http_request, "reset-confirm", settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds, settings.client_ip_header)
     claims = read_reset_token(request.token, settings.auth_secret)
-    email = claims and store.reset_password(claims.user_id, claims.version, hash_password(request.password))
+    email = claims and store.reset_password(claims.user_id, claims.key, hash_password(request.password))
     if not email:
         raise HTTPException(status_code=400, detail="This reset link has expired or was already used. Ask for a new one.")
     if _allow_extra(email, "reset done"):
@@ -685,8 +690,8 @@ def start_demo(request: DemoRequest, http_request: Request) -> LoginResponse:
         store.delete_expired_users(now, MAX_DEMO_USERS)
         if store.delete_expired_users(now, MAX_DEMO_USERS - 1):
             _warn_service_limit("the oldest sample plan was deleted early")
-        user_id, account_id = store.create_sample_user(f"{uuid4()}@demo.invalid", now + DEMO_LIFETIME, *plan)
-    return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret), account_id=account_id)
+        user_id, account_id, key = store.create_sample_user(f"{uuid4()}@demo.invalid", now + DEMO_LIFETIME, *plan)
+    return LoginResponse(access_token=create_access_token(user_id, settings.auth_secret, key), account_id=account_id)
 
 
 @app.post("/api/v1/accounts")

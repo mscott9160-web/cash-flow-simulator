@@ -20,8 +20,8 @@ BILL = {"name": "Rent", "amount": "100", "flexibility": "FLEXIBLE"}
 @pytest.fixture
 def plan(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "store", ScenarioStore(str(tmp_path / "accuracy.sqlite")))
-    user_id = api.store.create_user("owner@example.com", "unused")
-    web.headers["Authorization"] = f"Bearer {create_access_token(user_id, api.settings.auth_secret)}"
+    user_id, key = api.store.create_user("owner@example.com", "unused")
+    web.headers["Authorization"] = f"Bearer {create_access_token(user_id, api.settings.auth_secret, key)}"
     account_id = web.post("/api/v1/accounts", json={"starting_balance": "100", "as_of": "2026-12-16"}).json()["id"]
     yield f"/api/v1/accounts/{account_id}"
     del web.headers["Authorization"]

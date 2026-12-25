@@ -29,7 +29,7 @@ def store(tmp_path, monkeypatch):
 
 
 def _user(store, email, last_sign_in):
-    user_id = store.create_user(email, "hash")
+    user_id, _ = store.create_user(email, "hash")
     account_id = store.create_account(Account(Decimal("10"), date(2026, 1, 1)), user_id)
     with store._connect() as connection:
         connection.execute(text("UPDATE users SET last_sign_in_at = :at WHERE id = :id"), {"at": store._timestamp(last_sign_in) if last_sign_in else None, "id": user_id})
@@ -39,7 +39,7 @@ def _user(store, email, last_sign_in):
 def test_only_users_unused_for_a_year_are_deleted(store):
     unused, unused_account = _user(store, "unused@example.com", NOW - timedelta(days=366))
     kept = [_user(store, "recent@example.com", NOW - timedelta(days=364)), _user(store, "unknown@example.com", None)]
-    sample, _ = store.create_sample_user("sample@demo.invalid", NOW + timedelta(hours=1), *sample_plan(NOW.date()))
+    sample, _, _ = store.create_sample_user("sample@demo.invalid", NOW + timedelta(hours=1), *sample_plan(NOW.date()))
 
     api._delete_old_data()
 

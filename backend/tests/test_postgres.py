@@ -2,6 +2,10 @@
 
 from datetime import date
 from decimal import Decimal
+import os
+from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -52,7 +56,7 @@ def test_upgrading_one_version_at_a_time_keeps_every_plan(postgres_database):
     assert store.get_account(1, 1) == Account(Decimal("250.75"), date(2026, 12, 28), Decimal(40))
     assert [bill.name for bill in store.get_items(1, "bill")] == ["Rent"]
     assert [move.new_date for move in store.get_core_overrides(1)] == [date(2026, 12, 30)]
-    assert store.token_version(1) == 3
+    assert store.session_key(1)
 
     # How the version before day_complete adds a plan.
     _run(url, "INSERT INTO accounts (user_id, starting_balance, as_of, cushion) VALUES (1, '5', '2026-12-28', '0')")
@@ -66,3 +70,42 @@ def test_upgrading_one_version_at_a_time_keeps_every_plan(postgres_database):
         for table in ("users", "accounts", "items", "overrides"):
             assert connection.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar_one() == 0
     store._get_engine().dispose()
+
+
+def test_existing_users_get_different_required_keys_and_keep_them_when_migrated_again(postgres_database):
+    url = postgres_database()
+    migrate(url, "20261216_0006")
+    _run(url, *(f"INSERT INTO users (email, password_hash) VALUES ('old{number}@example.com', 'hash')" for number in range(3)))
+    migrate(url)
+    engine = create_engine(url)
+
+    def keys():
+        with engine.connect() as connection:
+            return [row.session_key for row in connection.execute(text("SELECT session_key FROM users ORDER BY id"))]
+
+    first = keys()
+    assert len(set(first)) == 3 and all(first)
+    column = "SELECT is_nullable, column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'session_key'"
+    with engine.connect() as connection:
+        nullable, default = connection.execute(text(column)).one()
+    assert nullable == "NO" and "gen_random_uuid()" in default
+    # As if the upgrade had stopped after the column was added, so it runs again.
+    root = Path(__file__).parents[2]
+    alembic = {"cwd": root, "env": {**os.environ, "DATABASE_URL": url}, "check": True, "capture_output": True, "timeout": 60}
+    subprocess.run([sys.executable, "-m", "alembic", "stamp", "20261216_0006"], **alembic)
+    migrate(url)
+    ScenarioStore(url)._get_engine().dispose()
+    assert keys() == first
+    with engine.connect() as connection:
+        assert "gen_random_uuid()" in connection.execute(text(column)).one().column_default
+
+    # How the previous version of the API adds a user, if the app is rolled back and the migration is not.
+    _run(url, *(f"INSERT INTO users (email, password_hash) VALUES ('rolled-back{number}@example.com', 'hash')" for number in range(2)))
+    added = keys()[3:]
+    assert len(set(added)) == 2 and all(added) and not set(added) & set(first)
+
+    subprocess.run([sys.executable, "-m", "alembic", "downgrade", "20261216_0006"], **alembic)
+    with engine.connect() as connection:
+        assert connection.execute(text(column)).first() is None
+        assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 5
+    engine.dispose()

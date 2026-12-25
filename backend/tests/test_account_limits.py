@@ -361,12 +361,12 @@ def test_repeated_resets_cannot_use_up_the_total(outbox, later):
 
 
 def test_a_password_change_during_a_request_does_not_leave_a_cancelled_link(outbox, monkeypatch):
-    user_id = api.store.create_user(EMAIL, "unused")
+    user_id, _ = api.store.create_user(EMAIL, "unused")
     allow_all = auth.email_limiter.allow_all
 
     def change_password_then_count(*limits):
         if limits[0][1] == "reset":
-            assert api.store.reset_password(user_id, 0, "changed")
+            assert api.store.reset_password(user_id, api.store.session_key(user_id), "changed")
         return allow_all(*limits)
 
     monkeypatch.setattr(auth.email_limiter, "allow_all", change_password_then_count)
