@@ -111,3 +111,5 @@ appId: com.developerfromspace.cashflow
       GONE: "no"
 - scrollUntilVisible:
     element: As of Jun 1[.] Update it to keep this accurate[.]
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
