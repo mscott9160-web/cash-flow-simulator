@@ -13,6 +13,10 @@ if (!process.env.E2E_OUTBOX) {
 }
 const backendPort = process.env.E2E_BACKEND_PORT ?? "8000";
 const frontendPort = process.env.E2E_FRONTEND_PORT ?? "5173";
+// A production build with the hosted site's headers. security-headers.spec.ts opens it.
+process.env.E2E_PREVIEW_PORT ??= String(Number(frontendPort) + 1);
+const previewPort = process.env.E2E_PREVIEW_PORT;
+const previewDir = "node_modules/.tmp/e2e-preview";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -34,7 +38,7 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         DATABASE_PATH: databasePath,
-        CORS_ORIGINS: `http://127.0.0.1:${frontendPort}`,
+        CORS_ORIGINS: `http://127.0.0.1:${frontendPort},http://127.0.0.1:${previewPort}`,
         WEB_URL: `http://127.0.0.1:${frontendPort}`,
         EMAIL_OUTBOX: process.env.E2E_OUTBOX,
         // The tests sign up more than 10 times in 15 minutes, and CI retries add more.
@@ -63,6 +67,16 @@ export default defineConfig({
     {
       command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort}`,
       url: `http://127.0.0.1:${frontendPort}`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        VITE_API_URL: `http://127.0.0.1:${backendPort}`,
+      },
+    },
+    {
+      // Built apart from dist, so it never mixes with `npm run build`.
+      command: `npx vite build --outDir ${previewDir} --logLevel warn && npx vite preview --outDir ${previewDir} --host 127.0.0.1 --port ${previewPort} --strictPort`,
+      url: `http://127.0.0.1:${previewPort}`,
       reuseExistingServer: false,
       timeout: 120_000,
       env: {

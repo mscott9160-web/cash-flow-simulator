@@ -1,4 +1,4 @@
-const THEME_KEY = "cashflow-theme"; // index.html reads this too.
+const THEME_KEY = "cashflow-theme"; // public/theme.js reads this too.
 
 export const themes = [
   ["device", "Match device"],
