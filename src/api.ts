@@ -308,6 +308,11 @@ export async function deleteAccount() {
   await request("/api/v1/users/me", { method: "DELETE" });
 }
 
+/** Cancels every sign-in this person has, including this one. */
+export async function signOutEverywhere() {
+  await request("/api/v1/users/me/sign-out-everywhere", { method: "POST" });
+}
+
 export async function createOverride(
   accountId: number,
   itemId: number,

@@ -29,6 +29,7 @@ import {
   setItemEnabled,
   signIn,
   signOut,
+  signOutEverywhere,
   updateBill,
   updateIncome,
   type Bill,
@@ -209,6 +210,7 @@ function CashflowApp() {
   const [finishing, setFinishing] = useState(false); // Adding the parts that setup skipped.
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [signedOutNotice, setSignedOutNotice] = useState(""); // Shown once on the sign-in screen.
   useEffect(() => {
     restoreSession()
       .then((saved) => {
@@ -269,7 +271,13 @@ function CashflowApp() {
     setError(BALANCE_NOT_SHOWN);
     AccessibilityInfo.announceForAccessibility(BALANCE_NOT_SHOWN);
   }
+  function logoutEverywhere() {
+    logout();
+    setSignedOutNotice(SIGNED_OUT_EVERYWHERE);
+    AccessibilityInfo.announceForAccessibility(SIGNED_OUT_EVERYWHERE);
+  }
   function logout() {
+    setSignedOutNotice("");
     signOut();
     activeToken.current = undefined;
     latestRefresh.current += 1; // Ignores a refresh that is still running.
@@ -285,7 +293,16 @@ function CashflowApp() {
     setSavedCushion(null);
   }
   if (loading && !session) return <Loading />;
-  if (!session) return <AuthScreen onAuthenticated={() => restoreSession().then(setSession)} />;
+  if (!session)
+    return (
+      <AuthScreen
+        initialNotice={signedOutNotice}
+        onAuthenticated={() => {
+          setSignedOutNotice("");
+          return restoreSession().then(setSession);
+        }}
+      />
+    );
   if (!session.accountId || finishing)
     return (
       <Setup
@@ -332,11 +349,18 @@ function CashflowApp() {
       }}
       onFinishSetup={() => setFinishing(true)}
       onLogout={logout}
+      onSignedOutEverywhere={logoutEverywhere}
     />
   );
 }
 
-function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
+function AuthScreen({
+  initialNotice = "",
+  onAuthenticated,
+}: {
+  initialNotice?: string;
+  onAuthenticated: () => void;
+}) {
   const styles = useStyles();
   const itemStyles = useItemStyles();
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -344,7 +368,7 @@ function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
   const [verifyEmail, setVerifyEmail] = useState(false);
   const [inviteOnly, setInviteOnly] = useState(false);
   const emailsLink = mode === "register" && verifyEmail;
@@ -930,6 +954,31 @@ function SafeToSpendPanel({
   );
 }
 
+const SIGNED_OUT_EVERYWHERE = "Signed out on every device.";
+
+function confirmSignOutEverywhere(token: string, onSignedOut: () => void) {
+  async function signOutAll() {
+    try {
+      if (await signOutEverywhere(token)) onSignedOut();
+    } catch (caught) {
+      Alert.alert(
+        "Sign out failed",
+        caught instanceof ServerError
+          ? caught.message
+          : "Could not sign out on every device. Try again in a moment.",
+      );
+    }
+  }
+  Alert.alert(
+    "Sign out on every device?",
+    "You'll need to sign in again everywhere, including here.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Sign out everywhere", style: "destructive", onPress: () => void signOutAll() },
+    ],
+  );
+}
+
 function confirmDeleteAccount(token: string, onDeleted: () => void) {
   async function remove() {
     try {
@@ -969,6 +1018,7 @@ function TabbedDashboard({
   onDeleted,
   onFinishSetup,
   onLogout,
+  onSignedOutEverywhere,
 }: {
   token: string;
   accountId: number;
@@ -985,6 +1035,7 @@ function TabbedDashboard({
   onDeleted: (item: SavedItem) => void;
   onFinishSetup: () => void;
   onLogout: () => void;
+  onSignedOutEverywhere: () => void;
 }) {
   const { color } = useTheme();
   const styles = useStyles();
@@ -1128,6 +1179,7 @@ function TabbedDashboard({
         onClose={() => setShowSettings(false)}
         onExport={handleExport}
         onDelete={() => confirmDeleteAccount(token, onLogout)}
+        onSignOutEverywhere={() => confirmSignOutEverywhere(token, onSignedOutEverywhere)}
         onLogout={onLogout}
       />
     </Screen>
@@ -1171,6 +1223,7 @@ function MobileSettings({
   onClose,
   onExport,
   onDelete,
+  onSignOutEverywhere,
   onLogout,
 }: {
   visible: boolean;
@@ -1178,6 +1231,7 @@ function MobileSettings({
   /** Rejects when the file could not be made. */
   onExport: (key: ExportKey) => Promise<void>;
   onDelete: () => void;
+  onSignOutEverywhere: () => void;
   onLogout: () => void;
 }) {
   const { color } = useTheme();
@@ -1242,6 +1296,21 @@ function MobileSettings({
             );
           })}
           {fileError ? <Text style={[styles.error, { marginTop: 12 }]}>{fileError}</Text> : null}
+          <View style={accountActionStyles.everywhereZone}>
+            <Text style={accountActionStyles.settingsTitle}>Sign out everywhere</Text>
+            <Text style={[styles.muted, { marginTop: 6 }]}>
+              Ends every sign-in to this account, on every phone and computer, including this one.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Asks first. You will need to sign in again on every device."
+              testID="sign-out-everywhere"
+              onPress={onSignOutEverywhere}
+              style={accountActionStyles.everywhereAction}
+            >
+              <Text style={itemStyles.actionText}>Sign out everywhere</Text>
+            </Pressable>
+          </View>
           <View style={accountActionStyles.dangerZone}>
             <Text style={styles.kicker}>DANGER ZONE</Text>
             <Text style={accountActionStyles.settingsTitle}>Delete account</Text>
@@ -2477,6 +2546,16 @@ const useAccountActionStyles = themed((color) =>
     },
     settingsCopy: { flex: 1 },
     settingsTitle: { color: color.ink, fontSize: 16, fontWeight: "700" },
+    everywhereZone: { borderWidth: 1, borderColor: color.line, padding: 16, marginTop: 18 },
+    everywhereAction: {
+      minHeight: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: color.line,
+      marginTop: 14,
+      paddingHorizontal: 14,
+    },
     dangerZone: {
       borderWidth: 1,
       borderColor: color.danger,

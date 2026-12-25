@@ -28,6 +28,7 @@ import {
   resetPassword,
   setCushion,
   setItemEnabled,
+  signOutEverywhere,
   startDemo,
   updateBill,
   updateIncome,
@@ -43,7 +44,14 @@ import { safeToSpend } from "./safeToSpend";
 import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
 import { ProjectionCalendar } from "./ProjectionCalendar";
 import { onePress } from "./secondPress";
-import { clearSession, endSession, getSession, rememberAccount, startSession } from "./session";
+import {
+  clearSession,
+  endSession,
+  getSession,
+  rememberAccount,
+  startSession,
+  takeSignedOutNotice,
+} from "./session";
 import { Setup } from "./Setup";
 import { SlowSaveNotice } from "./SlowSaveNotice";
 import { hideSetup, isSetupHidden } from "./setupHidden";
@@ -496,6 +504,7 @@ function SettingsPanel({
   onExport,
   onExportSpreadsheet,
   onDelete,
+  onSignOutEverywhere,
   onLogout,
   loading,
   canExport,
@@ -505,6 +514,7 @@ function SettingsPanel({
   /** Rejects when the file could not be made. */
   onExportSpreadsheet: () => Promise<void>;
   onDelete: () => void;
+  onSignOutEverywhere: () => void;
   onLogout: () => void;
   loading: boolean;
   canExport: boolean;
@@ -612,6 +622,20 @@ function SettingsPanel({
           </p>
         )}
         <PolicyLinks />
+      </div>
+      <div className="sign-out-everywhere">
+        <h2 id="sign-out-everywhere-title">Sign out everywhere</h2>
+        <p id="sign-out-everywhere-note">
+          Ends every sign-in to this account, on every phone and computer, including this one.
+        </p>
+        <button
+          className="outline-button"
+          onClick={onSignOutEverywhere}
+          disabled={loading}
+          aria-describedby="sign-out-everywhere-note"
+        >
+          Sign out everywhere
+        </button>
       </div>
       <div className="danger-section">
         <p className="eyebrow">Destructive action</p>
@@ -1669,6 +1693,31 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     }
   }
 
+  async function handleSignOutEverywhere() {
+    if (
+      !window.confirm(
+        "Sign out on every device? You'll need to sign in again everywhere, including here.",
+      )
+    )
+      return;
+    setLoading(true);
+    setError("");
+    setNotice("Signing out on every device...");
+    try {
+      await signOutEverywhere();
+      endSession("Signed out on every device.");
+    } catch (signOutError) {
+      setNotice("");
+      setError(
+        signOutError instanceof ServerError && signOutError.explained
+          ? signOutError.message
+          : "Could not sign out on every device. Try again in a moment.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleUpdateBalance(balance: string, date: string, dayComplete: boolean) {
     if (!accountId) return;
     /** Loads the plan again behind the form, because the old suggestion may no longer be right. */
@@ -1925,7 +1974,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </button>
           ))}
         </nav>
-        <button className="profile" onClick={endSession} aria-label="Sign out">
+        <button className="profile" onClick={() => endSession()} aria-label="Sign out">
           Sign out <span>↗</span>
         </button>
       </header>
@@ -2031,7 +2080,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             onExport={handleExport}
             onExportSpreadsheet={handleExportSpreadsheet}
             onDelete={handleDeleteAccount}
-            onLogout={endSession}
+            onSignOutEverywhere={handleSignOutEverywhere}
+            onLogout={() => endSession()}
             loading={loading}
           />
         ) : activeView === "Assumptions" ? (
@@ -2664,7 +2714,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
 /** Keeps forms opened from an email apart from the app, so they never share a signed-in person's data or requests. */
 function App() {
   const [link, setLink] = useState(readEmailLink);
-  const [authNotice, setAuthNotice] = useState("");
+  const [authNotice, setAuthNotice] = useState(takeSignedOutNotice);
 
   useEffect(() => {
     // Opening a link in a tab that already shows the app only changes the hash.

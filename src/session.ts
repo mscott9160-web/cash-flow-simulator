@@ -46,11 +46,22 @@ export function clearSession() {
   session = { token: "", accountId: null, isDemo: false };
 }
 
-export function endSession() {
+const NOTICE_KEY = "cashflow-signed-out-notice";
+
+/** Ends the sign-in. A notice is shown once on the sign-in screen after the reload. */
+export function endSession(notice = "") {
   clearSession();
+  if (notice) sessionStorage.setItem(NOTICE_KEY, notice);
   // Reloading drops all of this user's on-screen data and any request still in flight,
   // so nothing can reach the next person to sign in on this tab.
   window.location.reload();
+}
+
+/** The notice left by the sign-out before the reload, read only once. */
+export function takeSignedOutNotice() {
+  const notice = sessionStorage.getItem(NOTICE_KEY) ?? "";
+  sessionStorage.removeItem(NOTICE_KEY);
+  return notice;
 }
 
 // When another tab signs in or out, a signed-in tab switches to match it.
