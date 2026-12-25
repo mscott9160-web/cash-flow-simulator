@@ -17,7 +17,9 @@ from backend.storage import ScenarioStore, new_session_key  # noqa: E402
 
 def describe_target(url: str) -> str:
     """Which database, without the user name, password, or other options."""
-    parsed = make_url(ScenarioStore._url_for(url))
+    if "://" not in url:
+        return f"SQLite file {url.replace(chr(92), '/')}"  # A plain path, as ScenarioStore treats it.
+    parsed = make_url(url)
     if parsed.get_backend_name() == "sqlite":
         return f"SQLite file {parsed.database}"
     port = f":{parsed.port}" if parsed.port else ""
