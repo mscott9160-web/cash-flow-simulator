@@ -29,6 +29,23 @@ services:
     envVars:
       - key: VITE_API_URL
         value: https://cash-flow-simulator-staging-api.onrender.com
+    # Kept the same as securityHeaders.ts, which tests/e2e/security-headers.spec.ts checks.
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://cash-flow-simulator-staging-api.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      - path: /*
+        name: X-Frame-Options
+        value: "DENY"
+      - path: /*
+        name: X-Content-Type-Options
+        value: "nosniff"
+      - path: /*
+        name: Referrer-Policy
+        value: "strict-origin-when-cross-origin"
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(), microphone=(), geolocation=()"
 
 databases:
   - name: cash-flow-simulator-staging-db
