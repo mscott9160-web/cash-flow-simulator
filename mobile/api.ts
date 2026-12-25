@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { appServerAddress, NO_ADDRESS } from "./serverAddress";
 import { clearExports } from "./shareFile";
 
 export type Event = {
@@ -76,7 +77,8 @@ export type AccountExport = {
   overrides: Override[];
 };
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
+// Read as written here, so the build can fill it in. Only development runs fall back to this computer.
+const API_URL = appServerAddress(process.env.EXPO_PUBLIC_API_URL, __DEV__);
 const TOKEN_KEY = "cashflow-access-token";
 const ACCOUNT_KEY = "cashflow-account-id";
 
@@ -137,6 +139,8 @@ async function send(path: string, init: RequestInit, token?: string) {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  // Shown like a server message, because trying again cannot help.
+  if (!API_URL) throw new ServerError(NO_ADDRESS);
   let response = await fetch(`${API_URL}${path}`, { ...init, headers });
   // Calculations wait in a short queue, which can be full for a moment.
   for (let retry = 1; response.status === 503 && !init.method && retry <= 3; retry += 1) {
