@@ -111,3 +111,6 @@ appId: com.developerfromspace.cashflow
       GONE: "no"
 - scrollUntilVisible:
     element: As of Jun 1[.] Update it to keep this accurate[.]
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- runFlow: go-to-top.yaml # Centering scrolled down. The flows that run this one start from the top.
