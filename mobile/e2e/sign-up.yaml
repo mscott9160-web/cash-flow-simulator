@@ -66,6 +66,10 @@ appId: com.developerfromspace.cashflow
 - waitForAnimationToEnd
 - tapOn:
     id: type-date-next-payday
+- extendedWaitUntil: # The field appears a moment after the switch to typing.
+    visible:
+      id: field-next-payday
+    timeout: 15000
 - tapOn:
     id: field-next-payday
 - inputText: ${output.payDate}
