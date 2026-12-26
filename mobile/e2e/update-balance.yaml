@@ -26,6 +26,10 @@ appId: com.developerfromspace.cashflow
       # The date is typed, so the calendar does not have to be driven.
       - tapOn:
           id: type-date-balance-as-of
+      - extendedWaitUntil: # The field appears a moment after the switch to typing.
+          visible:
+            id: field-balance-as-of
+          timeout: 15000
       - tapOn:
           id: field-balance-as-of
       - eraseText: 15
