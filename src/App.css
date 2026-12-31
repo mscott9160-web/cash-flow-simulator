@@ -1511,6 +1511,7 @@ a:focus-visible {
 }
 .calendar-steps {
   display: flex;
+  flex-wrap: wrap; /* Today and both arrows wrap at large text on narrow screens. */
   gap: 4px;
 }
 .calendar-step {
