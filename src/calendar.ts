@@ -117,8 +117,11 @@ export function shortDay(date: string) {
 /** A balance with a real minus sign: −$610. */
 const signed = (value: string | number) => money(Number(value)).replace("-", "−");
 
-/** "lowest −$610 on Dec 29", the below-zero part before it and the cushion part after, for any run of days. */
-function periodSummary(inPeriod: Day[], cushion: string | number) {
+/**
+ * "In the week shown: below zero Dec 29 · lowest −$610 on Dec 29", the cushion part after it, for the days of one
+ * week or month. It names the period it covers, so it never seems to argue with the shortfall for the whole plan.
+ */
+function periodSummary(inPeriod: Day[], cushion: string | number, period: "week" | "month") {
   if (!inPeriod.length) return [];
   const statuses = inPeriod.map((day) => dayStatus(day.closing_balance, cushion));
   const short = inPeriod.filter((_, index) => statuses[index] === "short");
@@ -129,16 +132,16 @@ function periodSummary(inPeriod: Day[], cushion: string | number) {
   // One run when the short days are next to each other in the projection.
   const first = inPeriod.indexOf(short[0]);
   const oneRun = short.every((day, index) => inPeriod[first + index] === day);
-  let below = "No days below zero";
+  let below = "no days below zero";
   if (short.length && oneRun) {
     const [start, last] = [short[0].date, short.at(-1)!.date];
     // A week can run into the next month: "Dec 29–Jan 2".
     const end = monthOf(start) === monthOf(last) ? Number(last.slice(8)) : shortDay(last);
     below =
-      start === last ? `Below zero ${shortDay(start)}` : `Below zero ${shortDay(start)}–${end}`;
-  } else if (short.length) below = `Below zero on ${count(short.length, "day")}`;
+      start === last ? `below zero ${shortDay(start)}` : `below zero ${shortDay(start)}–${end}`;
+  } else if (short.length) below = `below zero on ${count(short.length, "day")}`;
   return [
-    below,
+    `In the ${period} shown: ${below}`,
     `lowest ${signed(lowest.closing_balance)} on ${shortDay(lowest.date)}`,
     tight ? `${tight} under your cushion` : "",
   ].filter(Boolean);
@@ -146,16 +149,17 @@ function periodSummary(inPeriod: Day[], cushion: string | number) {
 
 /**
  * The line above the grid, so a month full of red explains itself:
- * "Below zero Dec 22–31 · lowest −$610 on Dec 29 · 8 under your cushion".
+ * "In the month shown: below zero Dec 22–31 · lowest −$610 on Dec 29 · 8 under your cushion".
  * One unbroken run of days below zero is named by its first and last day ("Dec 29" for one day).
- * Days below zero in more than one run are counted instead: "Below zero on 5 days".
- * Without days below zero: "No days below zero · lowest $90 on Dec 20".
+ * Days below zero in more than one run are counted instead: "In the month shown: below zero on 5 days".
+ * Without days below zero: "In the month shown: no days below zero · lowest $90 on Dec 20".
  * The cushion part is left out when no day is under the cushion.
  */
 export function monthSummary(days: Day[], month: string, cushion: string | number) {
   return periodSummary(
     days.filter((day) => monthOf(day.date) === month),
     cushion,
+    "month",
   ).join(" · ");
 }
 
@@ -174,6 +178,37 @@ export function weekOf(date: string) {
 /** The Sunday of every week that has at least one projected day, in order. */
 export function calendarWeeks(days: Day[]) {
   return [...new Set(days.map((day) => weekOf(day.date)))].sort();
+}
+
+/**
+ * Where the calendar opens: the projection's first month or week, unless the projection only starts near its
+ * end. A first month with fewer than 7 projected days, or a first week with fewer than 4, opens on the next one,
+ * but only when the next has more projected days and the first has no day below zero or under the cushion.
+ * A shortfall is never skipped. The Today button and the arrows still reach the first period.
+ */
+function openingPeriod(
+  periods: string[],
+  days: Day[],
+  periodOf: (date: string) => string,
+  least: number,
+  cushion: string | number,
+) {
+  const [first = "", next] = periods;
+  if (!next) return first;
+  const inFirst = days.filter((day) => periodOf(day.date) === first);
+  const inNext = days.filter((day) => periodOf(day.date) === next);
+  const flagged = inFirst.some((day) => dayStatus(day.closing_balance, cushion) !== "ok");
+  return inFirst.length < least && inNext.length > inFirst.length && !flagged ? next : first;
+}
+
+/** The month the calendar opens on, or "" without projected days. The same on the website and the phone. */
+export function openingMonth(days: Day[], cushion: string | number = 0) {
+  return openingPeriod(calendarMonths(days), days, monthOf, 7, cushion);
+}
+
+/** The week the calendar opens on, as its Sunday, or "" without projected days. */
+export function openingWeek(days: Day[], cushion: string | number = 0) {
+  return openingPeriod(calendarWeeks(days), days, weekOf, 4, cushion);
 }
 
 /** Sunday to Saturday from a week's Sunday. Days the plan does not cover are "outside", without data. */
@@ -202,7 +237,7 @@ export function weekTitle(week: string) {
 
 /**
  * The line above the week, in the month's words, with what is due:
- * "Below zero Dec 28–31 · lowest −$610 on Dec 28 · 2 under your cushion · 1 bill".
+ * "In the week shown: below zero Dec 28–31 · lowest −$610 on Dec 28 · 2 under your cushion · 1 bill".
  * Only the days the projection covers count.
  */
 export function weekSummary<D extends Day>(days: D[], week: string, cushion: string | number) {
@@ -211,7 +246,7 @@ export function weekSummary<D extends Day>(days: D[], week: string, cushion: str
   );
   if (!inWeek.length) return "";
   const events = inWeek.flatMap((day) => day.events ?? []);
-  return [...periodSummary(inWeek, cushion), itemsText(events)].join(" · ");
+  return [...periodSummary(inWeek, cushion, "week"), itemsText(events)].join(" · ");
 }
 
 /** "Sun, Dec 20", the start of a week row. */

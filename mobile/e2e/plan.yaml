@@ -54,7 +54,8 @@ env:
     element: 7 negative days
 - takeScreenshot: ${maestro.platform}-shortfall
 
-# The week and month views show the same days. The month opens on this month, and the bill is next month.
+# The week and month views show the same days. The bill is next month. Near the end of a month the calendar
+# opens on next month already, so Today goes to this month first.
 - waitForAnimationToEnd
 # The switch sits under the heading, which can stop just below the screen.
 - scrollUntilVisible:
@@ -77,6 +78,8 @@ env:
     centerElement: true
     timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
 - waitForAnimationToEnd
+- tapOn:
+    id: calendar-today
 - tapOn:
     id: next-month
 - scrollUntilVisible:
