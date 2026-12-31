@@ -25,7 +25,7 @@ const days = plan(
     .filter(([date]) => date === day.date)
     .map(([date, amount, name, kind]) => ({
       name,
-      amount: Math.abs(amount).toFixed(2),
+      amount: amount.toFixed(2), // Bills are negative, as the server sends them.
       source_date: date,
       posted_date: date,
       kind,
