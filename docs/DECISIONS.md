@@ -133,6 +133,16 @@ Mark a bill paid early (owner decision, 2026-12-30, an exception to the 2026-12-
 - **Stored as a moved payment with a flag**, so Undo, the 500 limit, and deleting the bill work as they do for moves. A database change (`overrides.paid_early`) tells the two apart; moves saved earlier stay moves.
 - **Update 2026-12-31 (owner decision): paid on the balance date.** When the paid day is the balance date and that day is not marked complete, the form asks "Is this payment already in your balance of $X?" Yes saves the mark with `in_balance`, and the projection leaves the payment out. No counts it on that day, as before. The answer is kept only for a mark on the balance date, and a new balance amount or date clears it, because the answer was about the balance it replaces. Saving the same amount and date again, or only changing whether the day is complete, keeps it. The balance date is checked again as the mark is saved, so a balance changed meanwhile is not missed. Setup still starts each plan with its day not complete; its steps already ask for the next date of anything that came out today.
 
+UI and UX polish before launch (owner decision, 2026-12-31). The whole team reviewed the website from screenshots. Polish and fixes are inside the freeze; the phone chart below is an exception.
+
+- **Order:** first a safety net (screenshot baselines, automatic accessibility checks, a large-text check on web and phone), then one change per pull request: base style fixes and the logo, shared sizes and spacing for web and phone, text that grows with the person's text size with nothing under 12px, clearer headers and wording, tidier item rows and Settings, grouped quiet days in the list, a calendar that matches the rest of the app, and an easier phone-width dashboard.
+- **Logo:** "$" on the website and the phone.
+- **"Assumptions" becomes "Spending".**
+- **Text size:** the full change to sizes that follow the person's setting, done now, not only a 12px minimum.
+- **A small 90-day chart on the phone app** (exception to the freeze).
+- **"An estimate from your plan, not financial advice"** also appears on the what-if result and the suggestion card.
+- **Paid early on the balance date:** when the paid day is the balance date and that day is not complete, the form asks whether the payment is already in the balance, so it is never counted twice.
+
 ## Open Infrastructure Inputs
 
 These require owner credentials or account decisions before implementation:
