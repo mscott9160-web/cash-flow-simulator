@@ -110,10 +110,10 @@ for (const [copy, paid] of Object.entries(copies))
       expect(paid.marksOn(3, marks, "2026-12-16")).toBe(0);
       expect(paid.marksWarning(0)).toBe("");
       expect(paid.marksWarning(1)).toBe(
-        "This bill has 1 payment marked paid early. Changing its dates removes that mark — mark it again after saving if you need to.",
+        "This bill has 1 payment marked paid early. If the new dates no longer include that payment, the mark is removed — mark it again after saving if you need to.",
       );
       expect(paid.marksWarning(2)).toBe(
-        "This bill has 2 payments marked paid early. Changing its dates removes those marks — mark them again after saving if you need to.",
+        "This bill has 2 payments marked paid early. If the new dates no longer include a payment, its mark is removed — mark it again after saving if you need to.",
       );
     });
 

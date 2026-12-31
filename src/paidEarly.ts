@@ -111,5 +111,5 @@ export const marksOn = (itemId: number, marks: SavedMark[], planStart: string) =
 export function marksWarning(count: number) {
   if (!count) return "";
   const one = count === 1;
-  return `This bill has ${count} ${one ? "payment" : "payments"} marked paid early. Changing its dates removes ${one ? "that mark" : "those marks"} — mark ${one ? "it" : "them"} again after saving if you need to.`;
+  return `This bill has ${count} ${one ? "payment" : "payments"} marked paid early. If the new dates no longer include ${one ? "that payment, the mark is" : "a payment, its mark is"} removed — mark it again after saving if you need to.`;
 }

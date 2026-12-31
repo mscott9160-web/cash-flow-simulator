@@ -326,7 +326,7 @@ test("new dates for a bill remove its paid-early mark, and the form says so firs
   await expect(warning).toHaveText("");
   await form.getByLabel("First date").fill((await day(page, 12)).value);
   await expect(warning).toHaveText(
-    "This bill has 1 payment marked paid early. Changing its dates removes that mark — mark it again after saving if you need to.",
+    "This bill has 1 payment marked paid early. If the new dates no longer include that payment, the mark is removed — mark it again after saving if you need to.",
   );
   await expect(warning).toHaveAttribute("role", "status");
   await form.getByLabel("First date").fill(due.value); // Back as it was.
