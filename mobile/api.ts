@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { paidEarlyBody } from "./paidEarly";
 import { appServerAddress, NO_ADDRESS } from "./serverAddress";
 import { clearExports } from "./shareFile";
 
@@ -338,11 +339,7 @@ export async function markPaidEarly(
     `/api/v1/accounts/${accountId}/bills/${billId}/paid-early`,
     {
       method: "POST",
-      body: JSON.stringify({
-        due_date: dueDate,
-        paid_date: paidDate,
-        ...(inBalance ? { in_balance: true } : {}), // Older servers know only the dates.
-      }),
+      body: JSON.stringify(paidEarlyBody(dueDate, paidDate, inBalance)),
     },
     token,
   );

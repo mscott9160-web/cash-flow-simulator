@@ -20,7 +20,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Quer
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from pydantic import AfterValidator, BaseModel, Field, SerializerFunctionWrapHandler, TypeAdapter, model_serializer
+from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
 from pydantic_core import PydanticCustomError
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Match
@@ -169,15 +169,9 @@ class OverrideResponse(BaseModel):
     new_date: date
     created_at: str
     paid_early: bool = False  # True: the person paid it on new_date. False: a move, from a suggestion.
-    in_balance: bool = False  # Paid on the balance date, which the balance already includes. Left out when false.
-
-    @model_serializer(mode="wrap")
-    def _only_when_in_balance(self, handler: SerializerFunctionWrapHandler) -> dict:
-        """Older apps and exports keep the shape they know: the field is there only for a payment it applies to."""
-        data = handler(self)
-        if not self.in_balance:
-            data.pop("in_balance", None)
-        return data
+    # Paid on the balance date, which the balance already includes. Sent only when true, so older apps and exports keep the
+    # shape they know. Needs exclude_if, which Pydantic 2.11 lacks; requirements.txt pins a later version.
+    in_balance: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class RecurrenceResponse(BaseModel):
@@ -965,8 +959,7 @@ def mark_paid_early(account_id: Id, item_id: Id, request: PaidEarlyRequest, user
     leaves it out, which is right, because it was paid. Marking the same payment again replaces its earlier mark or move.
     Paid on the balance date of a day that is not complete, it is counted on that day unless in_balance says the balance has it.
     """
-    account = store.get_account(account_id, user_id)
-    if account is None:
+    if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
     bill = next((record.item for record in store.list_items(account_id, "bill") if record.id == item_id), None)
     if bill is None:
@@ -982,8 +975,8 @@ def mark_paid_early(account_id: Id, item_id: Id, request: PaidEarlyRequest, user
     replaces = any(move["item_id"] == item_id and move["occurrence_date"] == request.due_date for move in store.list_overrides(account_id))
     if not replaces and store.count_overrides(account_id) >= MAX_OVERRIDES:
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved or paid-early bills. Undo one to add another.")
-    in_balance = request.in_balance and request.paid_date == account.as_of  # On any other day it would mean nothing.
-    override_id = store.create_override(account_id, item_id, request.due_date, request.paid_date, paid_early=True, in_balance=in_balance)
+    # Saved only if the paid date is still the balance date as the mark is written. On any other day it would mean nothing.
+    override_id = store.create_override(account_id, item_id, request.due_date, request.paid_date, paid_early=True, in_balance=request.in_balance)
     if override_id is None:  # Deleted since the check above.
         raise HTTPException(status_code=404, detail="Bill not found")
     return next(move for move in store.list_overrides(account_id) if move["id"] == override_id)

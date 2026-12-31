@@ -3,12 +3,14 @@ import { flushSync } from "react-dom";
 import type { Event } from "./api";
 import { relativeDate, shortDate } from "./dates";
 import {
+  answerAfterDateChange,
   asksInBalance,
   canMarkPaid,
   earliestPaidDate,
   IN_BALANCE_UNANSWERED,
   inBalanceNote,
   inBalanceQuestion,
+  inBalanceToSend,
   latestPaidDate,
   markButtonName,
   paidHelp,
@@ -154,7 +156,8 @@ function PaidEarlyForm({
       input.current?.focus();
       return;
     }
-    if (asks && inBalance === null) {
+    const send = inBalanceToSend(date, balance, inBalance);
+    if (send === null) {
       flushSync(() => {
         setError("");
         setUnanswered(true);
@@ -165,7 +168,7 @@ function PaidEarlyForm({
     setError("");
     setSaving(true);
     try {
-      await onSave(date, asks && inBalance === true);
+      await onSave(date, send);
       // Gone once it is saved, so it stays locked until then.
     } catch (saveError) {
       flushSync(() => {
@@ -204,8 +207,9 @@ function PaidEarlyForm({
           max={latest}
           value={date}
           onChange={(change) => {
-            setDate(change.target.value);
-            setInBalance(null); // The answer was about the other day.
+            const next = change.target.value;
+            setDate(next);
+            setInBalance((answer) => answerAfterDateChange(date, next, answer));
             setUnanswered(false);
           }}
           disabled={saving}
@@ -231,11 +235,13 @@ function PaidEarlyForm({
                   setUnanswered(false);
                 }}
                 disabled={saving}
+                aria-invalid={unanswered}
                 aria-describedby={unanswered ? `${id}-unanswered` : undefined}
               />
               {value ? "Yes" : "No"}
             </label>
           ))}
+          {/* Always there, even empty: a screen reader reads a status only when it was already on the page. */}
           <p className="form-note" role="status">
             {inBalance !== null && inBalanceNote(inBalance, date, shortDate)}
           </p>

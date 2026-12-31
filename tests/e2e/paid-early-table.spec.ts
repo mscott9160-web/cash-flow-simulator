@@ -153,6 +153,36 @@ for (const [copy, paid] of Object.entries(copies))
       ).toBe("Paid early, was due Dec 28, already in your balance");
     });
 
+    test("what the form sends, and when it must ask first", () => {
+      const balance = { date: "2026-12-16", amount: "$300", complete: false };
+      // Asked: the answer, or null until there is one.
+      expect(paid.inBalanceToSend("2026-12-16", balance, null)).toBeNull();
+      expect(paid.inBalanceToSend("2026-12-16", balance, true)).toBe(true);
+      expect(paid.inBalanceToSend("2026-12-16", balance, false)).toBe(false);
+      // Not asked: never in the balance, whatever was answered before.
+      expect(paid.inBalanceToSend("2026-12-17", balance, true)).toBe(false);
+      expect(paid.inBalanceToSend("2026-12-16", { ...balance, complete: true }, null)).toBe(false);
+      expect(paid.inBalanceToSend("2026-12-16", null, true)).toBe(false);
+      // A new date asks again; the same date keeps the answer.
+      expect(paid.answerAfterDateChange("2026-12-16", "2026-12-17", true)).toBeNull();
+      expect(paid.answerAfterDateChange("2026-12-16", "2026-12-16", false)).toBe(false);
+      expect(paid.answerAfterDateChange("2026-12-17", "2026-12-16", null)).toBeNull();
+      // Older servers get the body they know.
+      expect(paid.paidEarlyBody("2026-12-18", "2026-12-16")).toEqual({
+        due_date: "2026-12-18",
+        paid_date: "2026-12-16",
+      });
+      expect(paid.paidEarlyBody("2026-12-18", "2026-12-16", false)).toEqual({
+        due_date: "2026-12-18",
+        paid_date: "2026-12-16",
+      });
+      expect(paid.paidEarlyBody("2026-12-18", "2026-12-16", true)).toEqual({
+        due_date: "2026-12-18",
+        paid_date: "2026-12-16",
+        in_balance: true,
+      });
+    });
+
     test("a payment belongs to the bill with its id, even when two share a name", () => {
       const bills = [
         { item_id: 1, kind: "income", name: "Rent", enabled: true },

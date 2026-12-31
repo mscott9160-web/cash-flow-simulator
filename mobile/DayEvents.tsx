@@ -3,12 +3,14 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 
 import type { Event } from "./api";
 import {
+  answerAfterDateChange,
   asksInBalance,
   canMarkPaid,
   earliestPaidDate,
   IN_BALANCE_UNANSWERED,
   inBalanceNote,
   inBalanceQuestion,
+  inBalanceToSend,
   latestPaidDate,
   markButtonName,
   paidHelp,
@@ -204,6 +206,7 @@ function PaidEarlyForm({
   const latest = latestPaidDate(event);
   const [date, setDate] = useState(() => startingPaidDate(today(), due, latest));
   const [inBalance, setInBalance] = useState<boolean | null>(null);
+  const [unanswered, setUnanswered] = useState(false); // Apart from `error`, which is about the date.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const question = useRef<ComponentRef<typeof Text>>(null);
@@ -222,15 +225,17 @@ function PaidEarlyForm({
       AccessibilityInfo.announceForAccessibility("Pick the day you paid it.");
       return;
     }
-    if (asks && inBalance === null) {
-      setError(IN_BALANCE_UNANSWERED);
+    const send = inBalanceToSend(date.trim(), balance, inBalance);
+    if (send === null) {
+      setError("");
+      setUnanswered(true);
       AccessibilityInfo.announceForAccessibility(`${IN_BALANCE_UNANSWERED} ${inBalanceText}`);
       return;
     }
     setBusy(true);
     setError("");
     try {
-      await onSave(date.trim(), asks && inBalance === true);
+      await onSave(date.trim(), send);
       // Gone once it is saved, so it stays locked until then.
     } catch (caught) {
       const text = couldNotSave(caught);
@@ -250,7 +255,8 @@ function PaidEarlyForm({
         value={date}
         onChange={(value) => {
           setDate(value);
-          setInBalance(null); // The answer was about the other day.
+          setInBalance((answer) => answerAfterDateChange(date.trim(), value.trim(), answer));
+          setUnanswered(false);
         }}
         earliest={earliestPaidDate(due)}
         latest={latest}
@@ -259,7 +265,14 @@ function PaidEarlyForm({
       <Text style={styles.safeNote}>{help}</Text>
       {asks ? (
         <>
-          <Text style={paidStyles.inBalance}>{inBalanceText}</Text>
+          {/* Read once, as the group's name, rather than again before it. */}
+          <Text
+            style={paidStyles.inBalance}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {inBalanceText}
+          </Text>
           <View accessibilityRole="radiogroup" accessibilityLabel={inBalanceText}>
             <RadioRow
               label="Yes"
@@ -267,7 +280,7 @@ function PaidEarlyForm({
               selected={inBalance === true}
               onPress={() => {
                 setInBalance(true);
-                setError("");
+                setUnanswered(false);
               }}
             />
             <RadioRow
@@ -276,13 +289,18 @@ function PaidEarlyForm({
               selected={inBalance === false}
               onPress={() => {
                 setInBalance(false);
-                setError("");
+                setUnanswered(false);
               }}
             />
           </View>
           {inBalance !== null ? (
             <Text accessibilityLiveRegion="polite" style={styles.safeNote}>
               {inBalanceNote(inBalance, date.trim(), dateLabel)}
+            </Text>
+          ) : null}
+          {unanswered ? (
+            <Text testID="in-balance-unanswered" style={styles.error}>
+              {IN_BALANCE_UNANSWERED}
             </Text>
           ) : null}
         </>

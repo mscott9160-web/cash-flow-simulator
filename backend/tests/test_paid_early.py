@@ -408,14 +408,91 @@ def test_marking_again_replaces_the_answer(plan):
     assert _projection(account)[BALANCE_DATE.isoformat()]["closing_balance"] == "900"
 
 
-def test_a_new_balance_counts_the_payment_again(plan):
+def _new_balance(account, amount="1000", as_of=BALANCE_DATE, complete=False):
+    answer = web.put(account, json={"starting_balance": amount, "as_of": as_of.isoformat(), "day_complete": complete})
+    assert answer.status_code == 200, answer.json()
+
+
+def _answers(account):
+    return [mark.get("in_balance", False) for mark in web.get(f"{account}/overrides").json()]
+
+
+def test_a_new_amount_counts_the_payment_again(plan):
     """The answer was about the balance it replaces. A new balance for the same day, not complete, is from before the payment."""
     account, bill_id = plan
     assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
-    assert web.put(account, json={"starting_balance": "1000", "as_of": BALANCE_DATE.isoformat(), "day_complete": False}).status_code == 200
+    _new_balance(account, amount="1100")
     [mark] = web.get(f"{account}/overrides").json()
     assert (mark["paid_early"], "in_balance" in mark) == (True, False)
+    assert _projection(account)[BALANCE_DATE.isoformat()]["closing_balance"] == "1000"
+
+
+def test_a_new_balance_date_clears_the_answer(plan):
+    account, bill_id = plan
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
+    _new_balance(account, as_of=BALANCE_DATE - timedelta(days=1))
+    assert _answers(account) == [False]
+    _new_balance(account)  # Back to the first date: the answer stays cleared, so the payment is counted.
     assert _projection(account)[BALANCE_DATE.isoformat()]["closing_balance"] == "900"
+
+
+@pytest.mark.parametrize("amount", ["1000", "1000.00"])
+def test_saving_the_same_balance_again_keeps_the_answer(plan, amount):
+    account, bill_id = plan
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
+    _new_balance(account, amount=amount)
+    assert _answers(account) == [True]
+    assert _projection(account)[BALANCE_DATE.isoformat()]["events"] == []
+
+
+def test_only_marking_the_day_complete_keeps_the_answer(plan):
+    account, bill_id = plan
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
+    _new_balance(account, complete=True)
+    assert _answers(account) == [True]
+    _new_balance(account, complete=False)
+    assert _answers(account) == [True]
+    assert _projection(account)[BALANCE_DATE.isoformat()]["closing_balance"] == "1000"
+
+
+def test_a_balance_date_changed_while_the_mark_is_saved_is_not_missed(plan, monkeypatch):
+    """The API checks the dates first. The answer is kept only if the paid date is still the balance date as it is written."""
+    account, bill_id = plan
+    write = api.store.create_override
+
+    def balance_changes_first(*args, **kwargs):
+        _new_balance(account, as_of=BALANCE_DATE - timedelta(days=1))
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(api.store, "create_override", balance_changes_first)
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
+    assert _answers(account) == [False]
+
+
+def test_the_api_description_still_lists_every_field_of_a_mark():
+    description = api.app.openapi()
+    schemas = description["components"]["schemas"]
+
+    def resolve(schema):
+        while "$ref" in schema:
+            schema = schemas[schema["$ref"].rsplit("/", 1)[1]]
+        return schema
+
+    def reply(path, method):
+        return resolve(description["paths"][path][method]["responses"]["200"]["content"]["application/json"]["schema"])
+
+    plan_path = "/api/v1/accounts/{account_id}"
+    marks = [
+        reply(f"{plan_path}/bills/{{item_id}}/paid-early", "post"),
+        resolve(reply(f"{plan_path}/overrides", "get")["items"]),
+        resolve(resolve(reply(f"{plan_path}/export", "get")["properties"]["overrides"])["items"]),
+    ]
+    fields = {"id", "item_id", "bill_name", "occurrence_date", "new_date", "created_at", "paid_early", "in_balance"}
+    for mark in marks:
+        assert mark.get("type") == "object" and set(mark["properties"]) == fields
+        assert mark["properties"]["in_balance"]["type"] == "boolean"
+        assert mark["properties"]["new_date"]["format"] == "date"
+        assert "in_balance" not in mark["required"]
 
 
 def test_a_new_balance_for_another_plan_keeps_the_answer(plan):
@@ -457,4 +534,5 @@ def test_saved_marks_are_counted_as_before_when_the_in_balance_column_is_added(t
     assert [move["in_balance"] for move in store.list_overrides(1)] == [False, False]
     store.create_override(1, 1, date(2027, 3, 5), BALANCE_DATE, paid_early=True, in_balance=True)
     store.create_override(1, 1, date(2027, 4, 5), date(2027, 4, 6), in_balance=True)  # Only a mark can be in the balance.
-    assert [move["in_balance"] for move in store.list_overrides(1)] == [False, False, True, False]
+    store.create_override(1, 1, date(2027, 5, 5), date(2027, 5, 1), paid_early=True, in_balance=True)  # Not the balance date.
+    assert [move["in_balance"] for move in store.list_overrides(1)] == [False, False, True, False, False]

@@ -455,6 +455,7 @@ test("paid on the balance date, the form asks whether the balance already includ
   await expect(form.getByRole("alert")).toHaveText("Choose yes or no.");
   await expect(yes).toBeFocused();
   await expect(yes).toHaveAttribute("aria-describedby", /unanswered/);
+  for (const answer of [yes, no]) await expect(answer).toHaveAttribute("aria-invalid", "true");
   expect(saved()).toEqual([]);
   // In order: the date, the answers, then the buttons.
   await page.keyboard.press("Shift+Tab");
@@ -469,6 +470,7 @@ test("paid on the balance date, the form asks whether the balance already includ
   // Another day is not asked about, and coming back asks again.
   await yes.check();
   await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(no).toHaveAttribute("aria-invalid", "false");
   await expect(form.getByRole("status")).toHaveText("It will not be taken off your balance again.");
   await date.fill("2026-12-17");
   await expect(question).toHaveCount(0);

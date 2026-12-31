@@ -73,6 +73,24 @@ export const inBalanceNote = (inBalance: boolean, paid: string, short: ShortDate
 
 export const IN_BALANCE_UNANSWERED = "Choose yes or no.";
 
+/**
+ * What the form sends for "already in your balance": false when the question is not asked, the answer when it is,
+ * or null while it still needs one, so the form asks first.
+ */
+export const inBalanceToSend = (paid: string, balance: Balance | null, answer: boolean | null) =>
+  asksInBalance(paid, balance) ? answer : false;
+
+/** An answer is about one day, so a new date asks again. */
+export const answerAfterDateChange = (before: string, after: string, answer: boolean | null) =>
+  before === after ? answer : null;
+
+/** What POST .../paid-early is sent. Older servers know only the dates, so in_balance is there only when true. */
+export const paidEarlyBody = (due: string, paid: string, inBalance = false) => ({
+  due_date: due,
+  paid_date: paid,
+  ...(inBalance ? { in_balance: true as const } : {}),
+});
+
 /** The tag beside a payment in the projection, or "" for one that is not marked. */
 export function paidTag(event: Posted, short: ShortDate) {
   if (!event.paid_early) return "";

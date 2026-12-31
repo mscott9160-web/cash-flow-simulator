@@ -61,6 +61,7 @@ export type SavedItem = {
   window_end?: number;
 };
 
+import { paidEarlyBody } from "./paidEarly";
 import { endSession, getSession } from "./session";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
@@ -344,11 +345,7 @@ export async function markPaidEarly(
 ) {
   const response = await request(`/api/v1/accounts/${accountId}/bills/${billId}/paid-early`, {
     method: "POST",
-    body: JSON.stringify({
-      due_date: dueDate,
-      paid_date: paidDate,
-      ...(inBalance ? { in_balance: true } : {}), // Older servers know only the dates.
-    }),
+    body: JSON.stringify(paidEarlyBody(dueDate, paidDate, inBalance)),
   });
   return (await response.json()) as Override;
 }
