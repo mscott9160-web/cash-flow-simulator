@@ -12,10 +12,10 @@ const KNOWN_ISSUES: { rule: string; target: string; fixedBy: string }[] = [
   {
     // WCAG 2.5.3 Label in Name. Each row of the day list shows "16 Dec" first, but its accessible
     // name starts "Wednesday, December 16", so the words a voice-control user sees do not open it.
-    // Fixed by the UI polish item that reworks the day list rows.
+    // Fixed by the polish item "grouped quiet days in the list" (DECISIONS.md), which redoes these rows.
     rule: "label-content-name-mismatch",
     target: ".day-row.day-button",
-    fixedBy: "UI polish: day list rows",
+    fixedBy: "Polish: grouped quiet days in the list",
   },
 ];
 

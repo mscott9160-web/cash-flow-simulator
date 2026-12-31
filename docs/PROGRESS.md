@@ -29,6 +29,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 **Reminders plan (2026-12-30):** Planning only, owner-approved. Phone reminders come first, then an "Add to calendar" file; deeper calendar sync is left for later. The owner chose the suggested answers to its four questions on 2026-12-31. Nothing is built yet. See [REMINDERS-PLAN.md](REMINDERS-PLAN.md).
 
+**UI and UX polish (2026-12-31):** Owner-approved after a whole-team review. A safety net of screenshot and accessibility checks comes first, then one polish change per pull request; see [DECISIONS.md](DECISIONS.md). A small 90-day chart on the phone app was approved as an exception.
+
 **UI safety net (2026-12-31):** Tests added before the approved UI polish, with no app change. Screenshot baselines (`tests/e2e/visual.spec.ts`) cover Projection, Bills and Settings at 1440, 390 and 320px wide, and Projection in the dark theme and in high contrast. axe checks every main tab in the light and dark themes against WCAG 2.2 AA (`tests/e2e/accessibility.spec.ts`). `tests/e2e/large-text.spec.ts` checks a 32px text size at 320px wide. The Android phone test also opens the plan with the phone's text at twice its size and keeps the pictures. Known issues are listed in each test with the polish item that fixes them. See [Screenshot baselines](#screenshot-baselines).
 
 **Sign-in safety (2026-12-25):** Each account now has a random sign-in key, so signing in again is required after a database restore (#76). Settings on the website and phone has a "Sign out everywhere" button that ends every sign-in to the account (#79). Release phone builds need a secure server address (#74). The website's security headers are set in `render.yaml` (#75).
