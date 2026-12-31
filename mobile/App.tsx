@@ -22,6 +22,7 @@ import {
   getOptimization,
   getOverrides,
   getProjection,
+  markPaidEarly,
   hideSetup,
   isSetupHidden,
   restoreSession,
@@ -34,6 +35,7 @@ import {
   updateIncome,
   type Bill,
   type BillFlexibility,
+  type Event,
   type Optimization,
   type Override,
   type ProjectedDay,
@@ -57,6 +59,8 @@ import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { dayStatus, itemCount, longDate, STATUS } from "./calendar";
 import { ProjectionCalendar, ViewSwitch, type DaysView } from "./ProjectionCalendar";
+import { DayEvents } from "./DayEvents";
+import { billOf, markWords, paidTag } from "./paidEarly";
 import { Setup } from "./Setup";
 import { SlowSaveNotice } from "./SlowSaveNotice";
 import {
@@ -1381,6 +1385,9 @@ function ProjectionTab({
   const itemStyles = useItemStyles();
   const [showAll, setShowAll] = useState(false);
   const [selectedDay, setSelectedDay] = useState<ProjectedDay | null>(null);
+  // The open day, as the plan shows it now.
+  const shownDay =
+    selectedDay && (upcoming.find((day) => day.date === selectedDay.date) ?? selectedDay);
   const [daysView, setDaysView] = useState<DaysView>("list");
   const [showBalance, setShowBalance] = useState(false);
   const [changed, setChanged] = useState<Changed | null>(null);
@@ -1604,7 +1611,15 @@ function ProjectionTab({
         <Ionicons name="add" size={20} color={color.onAccent} />
         <Text style={styles.actionText}>Add income or bill</Text>
       </Pressable>
-      <DayDetailsModal day={selectedDay} cushion={cushion} onClose={() => setSelectedDay(null)} />
+      <DayDetailsModal
+        day={shownDay}
+        cushion={cushion}
+        token={token}
+        accountId={accountId}
+        bills={bills}
+        onMarked={reload}
+        onClose={() => setSelectedDay(null)}
+      />
     </>
   );
 }
@@ -2016,15 +2031,23 @@ function AppliedOverride({
   return (
     <View style={recommendationStyles.applied}>
       <View style={recommendationStyles.appliedCopy}>
-        <Text style={styles.cardLabel}>CHANGE IN YOUR PLAN</Text>
+        <Text style={styles.cardLabel}>
+          {override.paid_early ? "PAID EARLY" : "CHANGE IN YOUR PLAN"}
+        </Text>
         <Text style={recommendationStyles.recommendationTitle}>{override.bill_name}</Text>
         <Text style={recommendationStyles.recommendationText}>
-          {dateLabel(override.occurrence_date)} to {dateLabel(override.new_date)}
+          {markWords(override, dateLabel) ||
+            `${dateLabel(override.occurrence_date)} to ${dateLabel(override.new_date)}`}
         </Text>
         {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
       </View>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={
+          override.paid_early && !busy
+            ? `Undo ${override.bill_name}, ${markWords(override, dateLabel)}`
+            : undefined
+        }
         onPress={undo}
         disabled={busy}
         style={recommendationStyles.undo}
@@ -2287,13 +2310,22 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
         </Text>
       </View>
       {day.events.map((event, index) => (
-        <View style={styles.event} key={`${event.name}-${index}`}>
-          <View style={[styles.dot, event.kind === "bill" && { backgroundColor: color.danger }]} />
-          <Text style={styles.eventName}>{event.name}</Text>
-          <Text style={[styles.eventAmount, event.kind === "bill" && styles.red]}>
-            {event.kind === "income" ? "+" : "-"}
-            {money(event.amount).replace("-", "")}
-          </Text>
+        <View key={`${event.name}-${index}`}>
+          <View style={styles.event}>
+            <View
+              style={[styles.dot, event.kind === "bill" && { backgroundColor: color.danger }]}
+            />
+            <Text style={styles.eventName}>{event.name}</Text>
+            <Text style={[styles.eventAmount, event.kind === "bill" && styles.red]}>
+              {event.kind === "income" ? "+" : "-"}
+              {money(event.amount).replace("-", "")}
+            </Text>
+          </View>
+          {event.paid_early ? (
+            <Text style={[styles.muted, { fontSize: 11, marginLeft: 15 }]}>
+              {paidTag(event, dateLabel)}
+            </Text>
+          ) : null}
         </View>
       ))}
     </>
@@ -2315,17 +2347,37 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
 function DayDetailsModal({
   day,
   cushion,
+  token,
+  accountId,
+  bills,
+  onMarked,
   onClose,
 }: {
   day: ProjectedDay | null;
   cushion: string;
+  token: string;
+  accountId: number;
+  bills: Bill[];
+  /** A payment was marked paid early, so the plan loads again. */
+  onMarked: () => void;
   onClose: () => void;
 }) {
   const { color } = useTheme();
   const styles = useStyles();
   const status = day ? dayStatus(day.closing_balance, cushion) : "ok";
+  const [saving, setSaving] = useState(false);
+  // Closing early would hide whether the change was saved.
+  const close = () => {
+    if (!saving) onClose();
+  };
+  async function markPaid(event: Event, paidDate: string) {
+    const bill = billOf(event.name, bills);
+    if (!bill) throw new ServerError(`${event.name} is no longer in your plan.`);
+    await markPaidEarly(token, accountId, bill.item_id, event.source_date, paidDate);
+    onMarked();
+  }
   return (
-    <Modal visible={Boolean(day)} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={Boolean(day)} animationType="slide" transparent onRequestClose={close}>
       <View style={styles.modalBackdrop}>
         <Sheet>
           <View style={styles.sheetHeader}>
@@ -2339,7 +2391,9 @@ function DayDetailsModal({
               accessibilityRole="button"
               accessibilityLabel="Close day details"
               testID="close-day-details"
-              onPress={onClose}
+              onPress={close}
+              disabled={saving}
+              accessibilityState={{ disabled: saving }}
               style={{ minWidth: 44, minHeight: 44, alignItems: "flex-end" }}
             >
               <Ionicons name="close" size={26} color={color.muted} />
@@ -2356,14 +2410,13 @@ function DayDetailsModal({
               {day.events.length ? null : (
                 <Text style={styles.muted}>{itemCount(day).replace(/^n/, "N")}.</Text>
               )}
-              {day.events.map((event, index) => (
-                <View style={styles.event} key={`${event.name}-${index}`}>
-                  <Text style={styles.eventName}>{event.name}</Text>
-                  <Text style={[styles.eventAmount, event.kind === "bill" && styles.red]}>
-                    {money(event.amount)}
-                  </Text>
-                </View>
-              ))}
+              <DayEvents
+                key={day.date}
+                events={day.events}
+                disabled={false}
+                onSave={markPaid}
+                onSaving={setSaving}
+              />
               <Text style={[styles.muted, { marginTop: 18 }]}>
                 Closing balance:{" "}
                 <Text style={[styles.sectionTitle, status === "short" && styles.red]}>

@@ -1,0 +1,256 @@
+// The payments on one day in its details, each bill with "I paid this early".
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+
+import type { Event } from "./api";
+import {
+  canMarkPaid,
+  earliestPaidDate,
+  paidHelp,
+  paidNotice,
+  paidQuestion,
+  paidTag,
+  startingPaidDate,
+} from "./paidEarly";
+import { couldNotSave } from "./saveItem";
+import {
+  AccessibilityInfo,
+  DateField,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  dateLabel,
+  money,
+  today,
+  useStyles,
+} from "./ui";
+import { themed, useTheme } from "./useTheme";
+
+const keyOf = (event: Event) => `${event.name}|${event.source_date}`;
+/** For tests: "Car repair" becomes "car-repair". */
+const slugOf = (name: string) => name.toLowerCase().trim().replace(/\W+/g, "-");
+
+const usePaidStyles = themed((color) =>
+  StyleSheet.create({
+    tag: {
+      alignSelf: "flex-start",
+      borderWidth: 1,
+      borderColor: color.line,
+      color: color.ink,
+      fontSize: 11,
+      fontWeight: "700",
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      marginTop: 4,
+    },
+    form: {
+      backgroundColor: color.tint,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 14,
+      marginTop: 10,
+    },
+    question: { color: color.ink, fontFamily: "Georgia", fontSize: 18, marginBottom: 12 },
+    notice: {
+      color: color.accent,
+      backgroundColor: color.tint,
+      borderWidth: 1,
+      borderColor: color.line,
+      padding: 10,
+      marginTop: 14,
+    },
+  }),
+);
+
+/**
+ * `onSave` marks the payment. It throws when the server refuses, and the form says why.
+ * `onSaving` locks the day details while a save is on its way.
+ */
+export function DayEvents({
+  events,
+  disabled,
+  onSave,
+  onSaving,
+}: {
+  events: Event[];
+  disabled: boolean;
+  onSave: (event: Event, paidDate: string) => Promise<void>;
+  onSaving: (saving: boolean) => void;
+}) {
+  const { color } = useTheme();
+  const styles = useStyles();
+  const paidStyles = usePaidStyles();
+  const [open, setOpen] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  // The button to give a screen reader again once its form has closed.
+  const returnTo = useRef<string | null>(null);
+  const buttons = useRef(new Map<string, ComponentRef<typeof Pressable>>());
+  useEffect(() => {
+    const button = open === null && returnTo.current && buttons.current.get(returnTo.current);
+    returnTo.current = null;
+    if (button) AccessibilityInfo.sendAccessibilityEvent(button, "focus");
+  }, [open]);
+
+  return (
+    <>
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" testID="paid-early-notice" style={paidStyles.notice}>
+          {notice}
+        </Text>
+      ) : null}
+      {events.map((event, index) => {
+        const key = keyOf(event);
+        const tag = paidTag(event, dateLabel);
+        return (
+          <View key={`${key}-${index}`}>
+            <View style={styles.event}>
+              <Text style={styles.eventName}>{event.name}</Text>
+              <Text style={[styles.eventAmount, event.kind === "bill" && styles.red]}>
+                {money(event.amount)}
+              </Text>
+            </View>
+            {tag ? <Text style={paidStyles.tag}>{tag}</Text> : null}
+            {canMarkPaid(event) && open !== key ? (
+              <Pressable
+                ref={(button) => {
+                  if (button) buttons.current.set(key, button);
+                  else buttons.current.delete(key);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`I paid this early: ${event.name}`}
+                accessibilityState={{ disabled: disabled || open !== null }}
+                testID={`paid-early-${slugOf(event.name)}`}
+                disabled={disabled || open !== null}
+                onPress={() => {
+                  setNotice("");
+                  setOpen(key);
+                }}
+                style={[
+                  styles.balanceButton,
+                  { borderColor: color.accent, marginTop: 8 },
+                  (disabled || open !== null) && styles.disabled,
+                ]}
+              >
+                <Text style={[styles.actionText, { color: color.accent }]}>I paid this early</Text>
+              </Pressable>
+            ) : null}
+            {open === key ? (
+              <PaidEarlyForm
+                event={event}
+                onCancel={() => {
+                  returnTo.current = key;
+                  setOpen(null);
+                }}
+                onSave={async (paidDate) => {
+                  onSaving(true);
+                  try {
+                    await onSave(event, paidDate);
+                  } finally {
+                    onSaving(false);
+                  }
+                  const text = paidNotice(event.name, event.source_date, paidDate, dateLabel);
+                  setOpen(null);
+                  setNotice(text);
+                  AccessibilityInfo.announceForAccessibility(text);
+                }}
+              />
+            ) : null}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+function PaidEarlyForm({
+  event,
+  onSave,
+  onCancel,
+}: {
+  event: Event;
+  onSave: (paidDate: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const { color } = useTheme();
+  const styles = useStyles();
+  const paidStyles = usePaidStyles();
+  const due = event.source_date;
+  const [date, setDate] = useState(() => startingPaidDate(today(), due));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const question = useRef<ComponentRef<typeof Text>>(null);
+  const help = paidHelp(due, dateLabel);
+  // Moves a screen reader into the form.
+  useEffect(() => {
+    if (question.current) AccessibilityInfo.sendAccessibilityEvent(question.current, "focus");
+  }, []);
+
+  async function save() {
+    if (busy) return;
+    if (!date.trim()) {
+      setError("Pick the day you paid it.");
+      AccessibilityInfo.announceForAccessibility("Pick the day you paid it.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await onSave(date.trim());
+      // Gone once it is saved, so it stays locked until then.
+    } catch (caught) {
+      const text = couldNotSave(caught);
+      setError(text);
+      AccessibilityInfo.announceForAccessibility(text);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={paidStyles.form}>
+      <Text ref={question} accessibilityRole="header" style={paidStyles.question}>
+        {paidQuestion(event.name)}
+      </Text>
+      <DateField
+        label="Date paid"
+        value={date}
+        onChange={setDate}
+        earliest={earliestPaidDate(due)}
+        latest={due}
+        accessibilityHint={error ? `${error} ${help}` : help}
+      />
+      <Text style={styles.safeNote}>{help}</Text>
+      {error ? (
+        <Text testID="paid-early-error" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
+      <View style={styles.safeActions}>
+        <Pressable
+          accessibilityRole="button"
+          testID="paid-early-cancel"
+          disabled={busy}
+          accessibilityState={{ disabled: busy }}
+          onPress={onCancel}
+          style={[styles.balanceButton, { borderColor: color.control }, busy && styles.disabled]}
+        >
+          <Text style={[styles.actionText, { color: color.muted }]}>Cancel</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={busy ? "Saving" : "Save"}
+          accessibilityState={{ disabled: busy, busy }}
+          testID="paid-early-save"
+          disabled={busy}
+          onPress={save}
+          style={[
+            styles.balanceButton,
+            { backgroundColor: color.accent, borderColor: color.accent },
+            busy && styles.disabled,
+          ]}
+        >
+          <Text style={styles.actionText}>{busy ? "Saving..." : "Save"}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}

@@ -20,6 +20,7 @@ import {
   getPlanId,
   ServerError,
   getOverrides,
+  markPaidEarly,
   getProjection,
   login,
   register,
@@ -34,7 +35,7 @@ import {
   updateIncome,
 } from "./api";
 import type { Flexibility, NewItem, RecurrenceKind } from "./api";
-import type { Account, Optimization, Override, ProjectedDay, SavedItem } from "./api";
+import type { Account, Event, Optimization, Override, ProjectedDay, SavedItem } from "./api";
 import { relativeDate, shortDate } from "./dates";
 import { clearEmailLink, readEmailLink, signUpAddress } from "./emailLink";
 import type { EmailLink } from "./emailLink";
@@ -43,6 +44,8 @@ import { chartBalance, money, plainAmount } from "./money";
 import { safeToSpend } from "./safeToSpend";
 import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
 import { ProjectionCalendar } from "./ProjectionCalendar";
+import { billOf, markWords, paidNotice, paidTag } from "./paidEarly";
+import { DayEvents } from "./DayEvents";
 import { onePress } from "./secondPress";
 import {
   clearSession,
@@ -1316,6 +1319,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [selectedDay, setSelectedDay] = useState<ProjectedDay | null>(null);
+  const [markingPaid, setMarkingPaid] = useState(false);
   const [dayView, setDayView] = useState<"list" | "calendar">("list");
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -1460,11 +1464,19 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const unchosenDays = items.filter((item) => item.enabled && needsDays(item.recurrence));
   const planStart = days[0]?.date ?? "";
   // A move that was over before the balance date no longer affects the projection.
+  const inPlan = (override: Override) =>
+    (override.occurrence_date >= planStart || override.new_date >= planStart) &&
+    items.some((item) => item.kind === "bill" && item.item_id === override.item_id);
+  // Moves from a suggestion. Payments marked paid early are listed apart, each with its own Undo.
   const appliedOverride = overrides.findLast(
-    (override) =>
-      (override.occurrence_date >= planStart || override.new_date >= planStart) &&
-      items.some((item) => item.kind === "bill" && item.item_id === override.item_id),
+    (override) => !override.paid_early && inPlan(override),
   );
+  const paidMarks = overrides
+    .filter((override) => override.paid_early && inPlan(override))
+    .reverse();
+  // The open day, as the plan shows it now.
+  const shownDay =
+    selectedDay && (days.find((day) => day.date === selectedDay.date) ?? selectedDay);
 
   /** Whether the balance already includes a bill that went back to its own date. */
   function isCovered(
@@ -1553,6 +1565,30 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       "Change undone",
       appliedOverride,
     );
+  }
+
+  function handleUndoPaid(button: HTMLElement, mark: Override) {
+    if (!accountId) return;
+    void changeSchedule(
+      button,
+      () => deleteOverride(accountId, mark.id),
+      `${mark.bill_name} is no longer marked paid early`,
+      mark,
+    );
+  }
+
+  /** Marks one payment paid early. A refusal is thrown, so the form can show it. */
+  async function handleMarkPaid(event: Event, paidDate: string) {
+    const bill = billOf(event.name, items);
+    if (!accountId || !bill) throw new ServerError(`${event.name} is no longer in your plan.`, 404);
+    await markPaidEarly(accountId, bill.item_id, event.source_date, paidDate);
+    setError("");
+    try {
+      await refreshAccount(accountId);
+      setNotice(paidNotice(event.name, event.source_date, paidDate, shortDate));
+    } catch {
+      setError("It was marked paid early, but the new projection could not be loaded.");
+    }
   }
 
   function closePurchase() {
@@ -2199,6 +2235,28 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                   onChangeCushion={() => setShowCushion(true)}
                   onTryPurchase={() => setShowPurchase(true)}
                 />
+                {paidMarks.length > 0 && (
+                  <section className="paid-marks panel" aria-labelledby="paid-marks-title">
+                    <h2 id="paid-marks-title">Paid early</h2>
+                    <ul>
+                      {paidMarks.map((mark) => (
+                        <li key={mark.id}>
+                          <span>
+                            <strong>{mark.bill_name}</strong>: {markWords(mark, shortDate)}
+                          </span>
+                          <button
+                            className="outline-button"
+                            onClick={(event) => handleUndoPaid(event.currentTarget, mark)}
+                            disabled={loading}
+                            aria-label={`Undo ${mark.bill_name}, ${markWords(mark, shortDate)}`}
+                          >
+                            Undo
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </>
             )}
             {activeView === "Income" || activeView === "Bills" ? (
@@ -2442,6 +2500,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                                     {amount(event.amount) > 0 ? "+" : ""}
                                     {money(amount(event.amount))}
                                   </em>
+                                  {event.paid_early && (
+                                    <span className="paid-tag">{paidTag(event, shortDate)}</span>
+                                  )}
                                 </span>
                               ))
                             ) : (
@@ -2513,43 +2574,46 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         <span>{loading || (!settingUp && !optimization && !error) ? "Syncing…" : notice}</span>
         <span>90 day horizon · USD</span>
       </footer>
-      {selectedDay && (
-        <Dialog labelledBy="shortfall-title" onClose={() => setSelectedDay(null)}>
+      {shownDay && (
+        <Dialog
+          labelledBy="shortfall-title"
+          saving={markingPaid}
+          onClose={() => setSelectedDay(null)}
+        >
           <section className="detail-panel">
             <button
               className="close-button"
               onClick={() => setSelectedDay(null)}
+              disabled={markingPaid}
               aria-label="Close"
             >
               ×
             </button>
             <p className="eyebrow">
-              {amount(selectedDay.closing_balance) < 0 ? "Negative day" : "Projected day"}
+              {amount(shownDay.closing_balance) < 0 ? "Negative day" : "Projected day"}
             </p>
-            <h2 id="shortfall-title">{longDate(selectedDay.date)}</h2>
+            <h2 id="shortfall-title">{longDate(shownDay.date)}</h2>
             <p>
-              Opening balance: <strong>{money(amount(selectedDay.opening_balance))}</strong>
+              Opening balance: <strong>{money(amount(shownDay.opening_balance))}</strong>
             </p>
-            {selectedDay.events.length ? (
-              selectedDay.events.map((event, index) => (
-                <p key={`${event.name}-${index}`}>
-                  {event.name}: {money(amount(event.amount))}
-                </p>
-              ))
-            ) : (
-              <p>No scheduled items.</p>
-            )}
+            <DayEvents
+              events={shownDay.events}
+              describe={(event) => `${event.name}: ${money(amount(event.amount))}`}
+              disabled={loading}
+              onSave={handleMarkPaid}
+              onSaving={setMarkingPaid}
+            />
             <p>
               Closing balance:{" "}
-              <strong className={amount(selectedDay.closing_balance) < 0 ? "negative" : undefined}>
-                {money(amount(selectedDay.closing_balance))}
+              <strong className={amount(shownDay.closing_balance) < 0 ? "negative" : undefined}>
+                {money(amount(shownDay.closing_balance))}
               </strong>
             </p>
-            <p className={`day-status ${dayStatus(selectedDay.closing_balance, cushion)}`}>
-              {statusMarks[dayStatus(selectedDay.closing_balance, cushion)]}{" "}
-              {statusWords[dayStatus(selectedDay.closing_balance, cushion)]}
+            <p className={`day-status ${dayStatus(shownDay.closing_balance, cushion)}`}>
+              {statusMarks[dayStatus(shownDay.closing_balance, cushion)]}{" "}
+              {statusWords[dayStatus(shownDay.closing_balance, cushion)]}
             </p>
-            {amount(selectedDay.closing_balance) < 0 && (
+            {amount(shownDay.closing_balance) < 0 && (
               <p className="fine-print">
                 Crossing event: the listed bills reduce the opening balance below zero; the closing
                 balance reflects every event posted that day.
