@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { shareSample } from "./sample";
-import { signUp, startPlan } from "./start";
+import { localOnly, signUp, startPlan } from "./start";
 
 const ESTIMATE = "An estimate from your plan, not financial advice.";
 const projection = (url: URL) => url.pathname.endsWith("/projection");
@@ -68,6 +68,7 @@ async function saveCushion(page: Page, cushion: string) {
 }
 
 test("safe to spend explains every state", async ({ page }) => {
+  localOnly();
   test.slow();
   await page.clock.setFixedTime(new Date(2026, 11, 16, 12));
   await signUp(page, `safe-${crypto.randomUUID()}@example.com`);

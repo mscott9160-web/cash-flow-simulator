@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signUp, startPlan } from "./start";
+import { localOnly, signUp, startPlan } from "./start";
 
 /** A date in the browser's own time zone, the way the app writes it. */
 function localDate(page: Page, daysFromToday: number) {
@@ -11,6 +11,7 @@ function localDate(page: Page, daysFromToday: number) {
 }
 
 test("a balance can be updated later without losing the plan", async ({ page }) => {
+  localOnly();
   await signUp(page, `balance-${crypto.randomUUID()}@example.com`);
   await startPlan(page, "500", undefined, {
     name: "Rent",

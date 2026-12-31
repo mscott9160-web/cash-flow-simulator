@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PASSWORD, signUp } from "./start";
+import { localOnly, PASSWORD, signUp } from "./start";
 
 const CONFIRM =
   "Sign out on every device? You'll need to sign in again everywhere, including here.";
@@ -65,6 +65,7 @@ test("signing out everywhere ends this sign-in and every other one", async ({ pa
 });
 
 test("a failed sign-out everywhere keeps you signed in", async ({ page }) => {
+  localOnly();
   await signUp(page, newEmail());
   await page.route("**/api/v1/users/me/sign-out-everywhere", (route) =>
     route.fulfill({ status: 500, body: "" }),

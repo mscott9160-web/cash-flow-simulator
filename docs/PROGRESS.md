@@ -141,6 +141,8 @@ $env:STAGING_API_URL = 'https://cash-flow-simulator-staging-api.onrender.com'
 npm run e2e:staging
 ```
 
+The staging run skips the tests that call `localOnly()` from `tests/e2e/start.ts`, which sign up only to check a feature, so it creates 6 accounts instead of 12; local and CI runs still run them (2026-12-31).
+
 `STAGING_WEB_URL` is required. `STAGING_API_URL` is optional; when supplied, the staging config checks its public `/health` endpoint before running the browser workflow. Current Render URLs are the web origin `https://cash-flow-simulator-staging-web.onrender.com` and API origin `https://cash-flow-simulator-staging-api.onrender.com`.
 
 ## Production Readiness Gaps

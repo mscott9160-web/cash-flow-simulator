@@ -1,8 +1,17 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 type Entry = { name: string; amount: string; often?: string; date: string };
 
 export const PASSWORD = "correct-horse-battery-staple";
+
+/**
+ * Skips the test in the hosted run, which makes every account from one address and so keeps
+ * its sign-ups few. Use it first in a test that signs up only to check a feature, when the
+ * hosted setup does not change the result. Local and CI runs still run the test.
+ */
+export function localOnly() {
+  test.skip(Boolean(process.env.STAGING_WEB_URL), "Signs up; covered by the local run");
+}
 
 /** Creates an account. It has no plan yet, so setup opens. */
 export async function signUp(page: Page, email: string) {

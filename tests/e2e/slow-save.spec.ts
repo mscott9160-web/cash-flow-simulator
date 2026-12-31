@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signUp, startPlan } from "./start";
+import { localOnly, signUp, startPlan } from "./start";
 
 const SLOW = "This is taking longer than usual. Keep this page open and do not press again.";
 
@@ -24,6 +24,7 @@ const focusStayed = (page: Page) =>
 test("a slow save is explained once after 10 seconds, without moving the focus", async ({
   page,
 }) => {
+  localOnly();
   await page.clock.install();
   await signUp(page, `slow-${crypto.randomUUID()}@example.com`);
   await startPlan(page, "800", undefined, {
