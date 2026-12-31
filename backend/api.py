@@ -27,7 +27,7 @@ from starlette.routing import Match
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
-from .core.projection import MAX_SHIFT, posted_date, project
+from .core.projection import MAX_SHIFT, index_overrides, posted_date, project
 from .core.recurrence import expand_recurrence
 from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, secret_fingerprint, sign_in_limiter, verify_password, warn_limit
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
@@ -876,10 +876,24 @@ def list_bills(account_id: Id, user_id: int = Depends(current_user_id)) -> list[
 def update_bill(account_id: Id, item_id: Id, request: BillRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    item = Bill(request.name, request.amount, _recurrence(request.recurrence, _saved_recurrence(account_id, item_id, "bill")), request.flexibility, request.variance_pct, request.window_start, request.window_end)
+    saved = _saved_recurrence(account_id, item_id, "bill")
+    item = Bill(request.name, request.amount, _recurrence(request.recurrence, saved), request.flexibility, request.variance_pct, request.window_start, request.window_end)
     if not store.update_bill(account_id, item_id, item, request.enabled):
         raise HTTPException(status_code=404, detail="Bill not found")
+    if item.recurrence != saved:
+        _remove_unmatched_marks(account_id, item_id, item.recurrence)
     return {"id": item_id}
+
+
+def _remove_unmatched_marks(account_id: int, item_id: int, recurrence: RecurrenceRule) -> None:
+    """New dates can leave a paid-early mark on a payment that is no longer due, so it is removed.
+
+    Moves from a suggestion stay as they were: one that no longer matches a payment does nothing.
+    """
+    for mark in store.list_overrides(account_id):
+        due = mark["occurrence_date"]
+        if mark["item_id"] == item_id and mark["paid_early"] and due not in expand_recurrence(recurrence, due, due):
+            store.delete_override(account_id, mark["id"])
 
 
 @app.delete("/api/v1/accounts/{account_id}/bills/{item_id}", status_code=204)
@@ -942,9 +956,11 @@ def mark_paid_early(account_id: Id, item_id: Id, request: PaidEarlyRequest, user
     if bill is None:
         raise HTTPException(status_code=404, detail="Bill not found")
     if request.due_date not in expand_recurrence(bill.recurrence, request.due_date, request.due_date):
-        raise HTTPException(status_code=404, detail="This bill has no payment due on that date.")
-    if request.paid_date > request.due_date:
-        raise HTTPException(status_code=422, detail="Pick a date on or before the due date.")
+        raise HTTPException(status_code=422, detail="This bill has no payment due on that date.")
+    # Up to the day the payment is counted, when that is later: after a weekend for a fixed bill, or where a suggestion moved it.
+    moves = index_overrides(tuple(move for move in store.get_core_overrides(account_id) if not move.paid_early))
+    if request.paid_date > max(request.due_date, posted_date(bill, request.due_date, moves)):
+        raise HTTPException(status_code=422, detail="Pick a date on or before the day this payment is counted.")
     if request.due_date - request.paid_date > MAX_SHIFT:
         raise HTTPException(status_code=422, detail="You can mark a payment up to 31 days early.")
     replaces = any(move["item_id"] == item_id and move["occurrence_date"] == request.due_date for move in store.list_overrides(account_id))

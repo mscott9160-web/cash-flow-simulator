@@ -123,7 +123,7 @@ def optimize_schedule(
         for bill in bills
         if bill.flexibility != Flexibility.FIXED
         for occurrence, count in Counter(expand_recurrence(bill.recurrence, account.as_of, end)).items()  # Two on one date move together.
-        if not getattr(override_for(bill, occurrence, saved), "paid_early", False)  # Already paid, so it cannot move.
+        if (saved_move := override_for(bill, occurrence, saved)) is None or not saved_move.paid_early  # Already paid, so it cannot move.
     ]
 
     while current_negative and len(moves) < MAX_MOVES:
