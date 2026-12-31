@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { item, mockPlan } from "./mockPlan";
 import { plan, TODAY } from "./plans";
-import { signUp, startPlan } from "./start";
+import { localOnly, signUp, startPlan } from "./start";
 
 /** A date in the browser's own time zone, the way the app writes it, and how the page shows it. */
 async function day(page: Page, daysFromToday: number) {
@@ -17,6 +17,7 @@ async function day(page: Page, daysFromToday: number) {
 }
 
 test("a bill can be marked paid early from its day, and the mark undone", async ({ page }) => {
+  localOnly();
   await signUp(page, `paid-early-${crypto.randomUUID()}@example.com`);
   const due = await day(page, 10);
   // More than the balance, so its day is below zero and opens from the list.
@@ -303,6 +304,7 @@ test("a fixed bill due on a weekend can be marked up to the day it is counted", 
 test("new dates for a bill remove its paid-early mark, and the form says so first", async ({
   page,
 }) => {
+  localOnly();
   await signUp(page, `paid-early-edit-${crypto.randomUUID()}@example.com`);
   const due = await day(page, 10);
   await startPlan(page, "100", undefined, { name: "Phone", amount: "500", date: due.value });
