@@ -1,29 +1,45 @@
-// The projection days as a month calendar, a second view of the same days as the list.
+// The projection days as a week or a month, a second view of the same days as the list.
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 
 import type { ProjectedDay } from "./api";
 import {
   calendarMonths,
+  calendarWeeks,
   dayLabel,
+  eventAmount,
   monthGrid,
+  monthOf,
   monthSummary,
   monthTitle,
   cellAmount,
+  rowDate,
   STATUS,
   WEEKDAY_HEADERS,
+  weekGrid,
+  weekOf,
+  weekRowLabel,
+  weekSummary,
+  weekTitle,
   type CalendarCell,
 } from "./calendar";
+import { DAYS_VIEWS, type DaysView } from "./daysView";
+import { paidTag } from "./paidEarly";
 import ReactNative from "react-native";
-import { Pressable, StyleSheet, Text, View, useStyles } from "./ui";
+import { Pressable, StyleSheet, Text, View, dateLabel, useStyles } from "./ui";
 import { themed, useTheme } from "./useTheme";
 
 // As in ui.tsx, the strict export map omits this.
 const { useWindowDimensions } = ReactNative as unknown as typeof import("react-native");
 
-export type DaysView = "list" | "calendar";
+/** Month keeps the id it had as Calendar, so the phone tests still find it. */
+const switchIds: Record<DaysView, string> = {
+  list: "view-list",
+  week: "view-week",
+  month: "view-calendar",
+};
 
-/** List or Calendar. The list stays the first choice. */
+/** List, Week or Month. The list stays the first choice on a new phone. At large text the buttons wrap. */
 export function ViewSwitch({
   view,
   onChange,
@@ -35,20 +51,18 @@ export function ViewSwitch({
   const calendarStyles = useCalendarStyles();
   return (
     <View style={calendarStyles.switch}>
-      {(["list", "calendar"] as const).map((key) => {
+      {DAYS_VIEWS.map(({ key, label }) => {
         const selected = view === key;
         return (
           <Pressable
             key={key}
             accessibilityRole="button"
             accessibilityState={{ selected }}
-            testID={`view-${key}`}
+            testID={switchIds[key]}
             onPress={() => onChange(key)}
             style={[styles.choice, calendarStyles.switchChoice, selected && styles.choiceSelected]}
           >
-            <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
-              {key === "list" ? "List" : "Calendar"}
-            </Text>
+            <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{label}</Text>
           </Pressable>
         );
       })}
@@ -56,39 +70,52 @@ export function ViewSwitch({
   );
 }
 
-export function ProjectionCalendar({
-  days,
-  cushion,
-  today,
-  onOpen,
-}: {
+type CalendarProps = {
   days: ProjectedDay[];
   cushion: string;
   /** The phone's own date, as YYYY-MM-DD. */
   today: string;
   onOpen: (day: ProjectedDay) => void;
+};
+
+/** The projection days a week or a month at a time, a second view of the same days as the list. */
+export function ProjectionCalendar({
+  view,
+  ...props
+}: CalendarProps & { view: Exclude<DaysView, "list"> }) {
+  return view === "week" ? <WeekCalendar {...props} /> : <MonthCalendar {...props} />;
+}
+
+/** The title, the Today button and the arrows. The arrows stop at the projection's first and last period. */
+function Heading({
+  title,
+  unit,
+  periods,
+  shown,
+  current,
+  onChoose,
+}: {
+  title: string;
+  unit: "week" | "month";
+  periods: string[];
+  shown: string;
+  /** The period with today in it, or "" when the projection does not cover today. */
+  current: string;
+  onChoose: (period: string) => void;
 }) {
   const { color } = useTheme();
   const calendarStyles = useCalendarStyles();
-  // Large text leaves no room for the amount. The mark, colour and spoken label still tell the day.
-  const showAmounts = useWindowDimensions().fontScale <= 1.3;
-  const months = calendarMonths(days);
-  const [chosen, setChosen] = useState<string | null>(null);
-  // Opens on the plan's first month, and goes back there when a new plan no longer has the chosen one.
-  const month = chosen && months.includes(chosen) ? chosen : (months[0] ?? "");
-  const index = months.indexOf(month);
-  if (!month) return null;
-  const move = (by: number) => setChosen(months[index + by] ?? month);
+  const index = periods.indexOf(shown);
   const arrow = (by: -1 | 1) => {
-    const disabled = !months[index + by];
+    const disabled = !periods[index + by];
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={by < 0 ? "Previous month" : "Next month"}
+        accessibilityLabel={by < 0 ? `Previous ${unit}` : `Next ${unit}`}
         accessibilityState={{ disabled }}
         disabled={disabled}
-        testID={by < 0 ? "previous-month" : "next-month"}
-        onPress={() => move(by)}
+        testID={by < 0 ? `previous-${unit}` : `next-${unit}`}
+        onPress={() => onChoose(periods[index + by])}
         style={({ pressed }) => [calendarStyles.arrow, pressed && calendarStyles.arrowPressed]}
       >
         <Ionicons
@@ -100,20 +127,80 @@ export function ProjectionCalendar({
     );
   };
   return (
-    <View testID="projection-calendar" style={calendarStyles.card}>
-      <View style={calendarStyles.monthRow}>
-        <Text
-          accessibilityRole="header"
-          accessibilityLiveRegion="polite"
-          style={calendarStyles.monthTitle}
+    <View style={calendarStyles.monthRow}>
+      <Text
+        accessibilityRole="header"
+        accessibilityLiveRegion="polite"
+        style={calendarStyles.monthTitle}
+      >
+        {title}
+      </Text>
+      <View style={calendarStyles.arrows}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !current }}
+          disabled={!current}
+          testID="calendar-today"
+          onPress={() => onChoose(current)}
+          style={({ pressed }) => [
+            calendarStyles.todayButton,
+            pressed && calendarStyles.arrowPressed,
+          ]}
         >
-          {monthTitle(month)}
-        </Text>
-        <View style={calendarStyles.arrows}>
-          {arrow(-1)}
-          {arrow(1)}
-        </View>
+          <Text style={[calendarStyles.todayText, !current && calendarStyles.disabledText]}>
+            Today
+          </Text>
+        </Pressable>
+        {arrow(-1)}
+        {arrow(1)}
       </View>
+    </View>
+  );
+}
+
+/** The three states with their marks. The month also explains its dot. */
+function Legend({ dot }: { dot: boolean }) {
+  const calendarStyles = useCalendarStyles();
+  return (
+    <View style={calendarStyles.legend}>
+      {(["short", "tight", "ok"] as const).map((status) => (
+        <View key={status} style={[calendarStyles.chip, calendarStyles[status]]}>
+          <Text style={[calendarStyles.chipText, calendarStyles[`${status}Mark`]]}>
+            {STATUS[status].mark}
+          </Text>
+          <Text style={calendarStyles.chipText}>{STATUS[status].words}</Text>
+        </View>
+      ))}
+      {dot ? (
+        <View style={calendarStyles.legendItem}>
+          <View style={calendarStyles.dot} />
+          <Text style={calendarStyles.chipText}>Has income or bills</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function MonthCalendar({ days, cushion, today, onOpen }: CalendarProps) {
+  const calendarStyles = useCalendarStyles();
+  // Large text leaves no room for the amount. The mark, colour and spoken label still tell the day.
+  const showAmounts = useWindowDimensions().fontScale <= 1.3;
+  const months = calendarMonths(days);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // Opens on the plan's first month, and goes back there when a new plan no longer has the chosen one.
+  const month = chosen && months.includes(chosen) ? chosen : (months[0] ?? "");
+  if (!month) return null;
+  const covered = days.some((day) => day.date === today);
+  return (
+    <View testID="projection-calendar" style={calendarStyles.card}>
+      <Heading
+        title={monthTitle(month)}
+        unit="month"
+        periods={months}
+        shown={month}
+        current={covered ? monthOf(today) : ""}
+        onChoose={setChosen}
+      />
       <Text testID="calendar-summary" style={calendarStyles.summary}>
         {monthSummary(month, days, cushion)}
       </Text>
@@ -144,21 +231,105 @@ export function ProjectionCalendar({
           )}
         </View>
       ))}
-      <View style={calendarStyles.legend}>
-        {(["short", "tight", "ok"] as const).map((status) => (
-          <View key={status} style={[calendarStyles.chip, calendarStyles[status]]}>
-            <Text style={[calendarStyles.chipText, calendarStyles[`${status}Mark`]]}>
-              {STATUS[status].mark}
-            </Text>
-            <Text style={calendarStyles.chipText}>{STATUS[status].words}</Text>
-          </View>
-        ))}
-        <View style={calendarStyles.legendItem}>
-          <View style={calendarStyles.dot} />
-          <Text style={calendarStyles.chipText}>Has income or bills</Text>
+      <Legend dot />
+    </View>
+  );
+}
+
+/** Seven rows from Sunday, each with its full balance and every bill and pay by name. */
+function WeekCalendar({ days, cushion, today, onOpen }: CalendarProps) {
+  const calendarStyles = useCalendarStyles();
+  const weeks = calendarWeeks(days);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // Opens on the plan's first week, and goes back there when a new plan no longer has the chosen one.
+  const week = chosen && weeks.includes(chosen) ? chosen : (weeks[0] ?? "");
+  if (!week) return null;
+  const covered = days.some((day) => day.date === today);
+  return (
+    <View testID="projection-week" style={calendarStyles.card}>
+      <Heading
+        title={weekTitle(week)}
+        unit="week"
+        periods={weeks}
+        shown={week}
+        current={covered ? weekOf(today) : ""}
+        onChoose={setChosen}
+      />
+      <Text testID="week-summary" style={calendarStyles.summary}>
+        {weekSummary(week, days, cushion)}
+      </Text>
+      {weekGrid(week, days, cushion, today).map((cell) => (
+        <WeekRow key={cell.date} cell={cell} onOpen={onOpen} />
+      ))}
+      <Legend dot={false} />
+    </View>
+  );
+}
+
+function WeekRow({ cell, onOpen }: { cell: CalendarCell; onOpen: (day: ProjectedDay) => void }) {
+  const calendarStyles = useCalendarStyles();
+  const { projected, status } = cell;
+  if (!projected || status === "outside")
+    return (
+      <View
+        accessible
+        accessibilityLabel={dayLabel(cell)}
+        style={[calendarStyles.weekRow, calendarStyles.weekOutside]}
+      >
+        <View style={calendarStyles.weekTop}>
+          <Text
+            style={[
+              calendarStyles.weekDate,
+              calendarStyles.outsideNumber,
+              calendarStyles.weekIndent,
+            ]}
+          >
+            {rowDate(cell.date)}
+          </Text>
+          <Text style={calendarStyles.weekMuted}>Not in this projection</Text>
         </View>
       </View>
-    </View>
+    );
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={weekRowLabel(cell, dateLabel)}
+      testID={`day-${cell.date}`}
+      onPress={() => onOpen(projected)}
+      style={({ pressed }) => [
+        calendarStyles.weekRow,
+        calendarStyles[status],
+        pressed && calendarStyles.pressed,
+      ]}
+    >
+      <View style={calendarStyles.weekTop}>
+        <View style={calendarStyles.weekDateGroup}>
+          {/* Its own column, so a minus mark never runs into a minus amount. */}
+          <Text style={[calendarStyles.weekMark, calendarStyles[`${status}Mark`]]}>
+            {STATUS[status].mark}
+          </Text>
+          <Text style={calendarStyles.weekDate}>{rowDate(cell.date)}</Text>
+          {cell.today ? <Text style={calendarStyles.todayBadge}>Today</Text> : null}
+        </View>
+        <Text style={[calendarStyles.weekBalance, status === "short" && calendarStyles.shortMark]}>
+          {eventAmount(projected.closing_balance)}
+        </Text>
+      </View>
+      {projected.events.length ? (
+        <View style={[calendarStyles.weekItems, calendarStyles.weekIndent]}>
+          {projected.events.map((event, index) => {
+            const tag = paidTag(event, dateLabel);
+            return (
+              <Text key={`${event.name}-${index}`} style={calendarStyles.weekItem}>
+                {event.name} {eventAmount(event.amount)}
+                {/* Nested, so it wraps with the bill at large text sizes, as in the list. */}
+                {tag ? <Text style={calendarStyles.weekPaid}>{` · ${tag}`}</Text> : null}
+              </Text>
+            );
+          })}
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -225,7 +396,8 @@ function DayCell({
 
 const useCalendarStyles = themed((color) =>
   StyleSheet.create({
-    switch: { flexDirection: "row", gap: 8, marginBottom: 14 },
+    // Wraps at large text instead of cutting a label off.
+    switch: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
     switchChoice: { minHeight: 44, minWidth: 88, alignItems: "center", justifyContent: "center" },
     card: {
       backgroundColor: color.panel,
@@ -234,9 +406,22 @@ const useCalendarStyles = themed((color) =>
       borderRadius: 12,
       padding: 12,
     },
-    monthRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-    monthTitle: { color: color.ink, flex: 1, fontSize: 17, fontWeight: "600" },
-    arrows: { flexDirection: "row" },
+    monthRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+    monthTitle: { color: color.ink, flexGrow: 1, flexShrink: 1, fontSize: 17, fontWeight: "600" },
+    arrows: { flexDirection: "row", alignItems: "center" },
+    todayButton: {
+      minWidth: 44,
+      minHeight: 44,
+      paddingHorizontal: 12,
+      marginRight: 4,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: color.control,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    todayText: { color: color.accent, fontSize: 14, fontWeight: "700" },
+    disabledText: { color: color.muted },
     arrow: {
       width: 44,
       height: 44,
@@ -315,5 +500,43 @@ const useCalendarStyles = themed((color) =>
     },
     chipText: { color: color.ink, fontSize: 12 },
     legendItem: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 4 },
+    // A week row has no fixed height, so it grows with its bills and with large text.
+    weekRow: {
+      minHeight: 44,
+      marginVertical: 3,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      justifyContent: "center",
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: "transparent",
+    },
+    weekOutside: { borderWidth: 1, borderColor: color.line, borderStyle: "dashed" },
+    weekTop: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    weekDateGroup: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+    weekDate: { color: color.ink, fontSize: 15, fontWeight: "700" },
+    weekMark: { minWidth: 16, fontSize: 15, fontWeight: "800", textAlign: "center" },
+    // Past the mark's column and the gap after it.
+    weekIndent: { paddingLeft: 24 },
+    todayBadge: {
+      color: color.onAccent,
+      backgroundColor: color.accent,
+      borderRadius: 999,
+      overflow: "hidden",
+      paddingHorizontal: 8,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    weekBalance: { color: color.ink, fontSize: 15, fontWeight: "700" },
+    weekMuted: { color: color.muted, fontSize: 14 },
+    weekItems: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 2, marginTop: 4 },
+    weekItem: { flexShrink: 1, color: color.ink, fontSize: 13 },
+    weekPaid: { fontWeight: "700" },
   }),
 );

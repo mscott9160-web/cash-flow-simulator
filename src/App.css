@@ -589,18 +589,17 @@ h2 {
     400 16px Georgia,
     serif;
 }
+/* Any day opens its details, as in the calendar. */
 .day-button {
   border-inline: 0;
   border-bottom: 0;
   background: transparent;
+  color: inherit;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
   font-family: inherit;
 }
-.day-button.danger {
-  cursor: pointer;
-}
-.day-button:hover.danger {
+.day-button:hover .date-block strong {
   text-decoration: underline;
 }
 .detail-panel {
@@ -1479,9 +1478,14 @@ a:focus-visible {
   justify-content: flex-end;
   gap: 12px 18px;
 }
+/* Three choices fit a 320-pixel screen, and wrap rather than spill out at large text sizes. */
+.segmented.day-view {
+  flex-wrap: wrap;
+}
 .segmented.day-view button {
   flex: none;
-  min-width: 5.5rem;
+  min-width: 4.5rem;
+  min-height: 2.75rem;
 }
 /* A card of its own. Sizes are in rem, so the cells grow with the person's text size. */
 .calendar {
@@ -1494,6 +1498,7 @@ a:focus-visible {
 }
 .calendar-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1505,6 +1510,7 @@ a:focus-visible {
 }
 .calendar-steps {
   display: flex;
+  flex-wrap: wrap; /* Today and both arrows wrap at large text on narrow screens. */
   gap: 4px;
 }
 .calendar-step {
@@ -1528,6 +1534,33 @@ a:focus-visible {
   outline-offset: 1px;
 }
 .calendar-step:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.calendar-today {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-right: 4px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--control);
+  border-radius: 22px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+/* Two classes, so the font is not lost to the page's rule that buttons inherit theirs. */
+.calendar-heading .calendar-today {
+  font: 700 0.8125rem var(--sans);
+}
+.calendar-today:hover:not(:disabled),
+.calendar-today:active:not(:disabled) {
+  background: var(--tint);
+}
+.calendar-today:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.calendar-today:disabled {
   color: var(--muted);
   cursor: default;
 }
@@ -1584,13 +1617,109 @@ button.calendar-day:focus-visible {
   padding: calc(0.3rem + 2px);
   background: var(--tint);
 }
-.calendar-day.tight {
+.calendar-day.tight,
+.week-row.tight {
   border: 2px dashed var(--danger);
   background: var(--panel);
 }
-.calendar-day.short {
+.calendar-day.short,
+.week-row.short {
   border: 2px solid var(--danger);
   background: var(--danger-tint);
+}
+/* A week is seven rows, Sunday first. No fixed heights, so a row grows with its bills and the text size. */
+.week-rows {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.week-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.week-rows .week-row {
+  font: 0.875rem/1.35 var(--sans);
+}
+button.week-row {
+  cursor: pointer;
+}
+button.week-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* No border, as in the month, so high contrast still tells OK from the dashed and solid borders. */
+.week-row.ok {
+  border: 0;
+  padding: calc(0.5rem + 2px) calc(0.75rem + 2px);
+  background: var(--tint);
+}
+.week-row.outside {
+  border: 1px dashed var(--line);
+  color: var(--muted);
+}
+.week-date {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+.week-today {
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.75rem;
+}
+.week-balance {
+  font-weight: 700;
+}
+/* The status mark has its own column, so a minus mark never runs into a minus amount. */
+.week-row .calendar-mark {
+  display: inline-block;
+  min-width: 1rem;
+  text-align: center;
+}
+.week-row.short .week-balance {
+  color: var(--danger);
+}
+.week-row.outside .week-balance {
+  font-weight: 400;
+}
+.week-items {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding-left: 1.5rem;
+  font-size: 0.8125rem;
+}
+.week-item {
+  min-width: 0;
+}
+/* Grows with the text size and wraps inside the row on a narrow screen. */
+.week-item .paid-tag {
+  max-width: 100%;
+  margin-left: 0.5rem;
+  font-size: 0.6875rem;
+}
+.week-row.outside .week-date {
+  padding-left: 1.5rem;
 }
 .calendar-day.outside {
   color: var(--muted);
@@ -1616,6 +1745,7 @@ button.calendar-day:focus-visible {
   font-weight: 700;
 }
 .calendar-day.ok .calendar-mark,
+.week-row.ok .calendar-mark,
 .calendar-chip.ok .calendar-mark {
   color: var(--accent);
 }
@@ -1734,9 +1864,109 @@ button.calendar-day:focus-visible {
   .calendar-day.outside {
     border: 1px dashed CanvasText;
   }
-  .calendar-day.today .calendar-number {
+  .calendar-day.today .calendar-number,
+  .week-today {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
   }
+  .week-row.outside {
+    border: 1px dashed CanvasText;
+  }
+}
+/* Marking a bill paid early, in the day details and the list of marks. */
+.day-event-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.day-event-line p {
+  flex: 1 1 12em;
+}
+.paid-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: 700 10px var(--sans);
+  font-style: normal;
+}
+.paid-button,
+.paid-marks .outline-button {
+  min-height: 44px;
+  margin-top: 13px;
+}
+.paid-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 13px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--tint);
+}
+.paid-form h3 {
+  color: var(--ink);
+  font:
+    16px Georgia,
+    serif;
+}
+.paid-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--muted);
+  font: 700 10px var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.paid-form input {
+  min-height: 44px;
+  border: 1px solid var(--control);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 9px 12px;
+  font:
+    15px Georgia,
+    serif;
+}
+.paid-form input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.paid-form .dialog-actions {
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.paid-form .dialog-actions button {
+  min-height: 44px;
+}
+.paid-notice:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.paid-marks {
+  margin-top: 13px;
+}
+.paid-marks ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.paid-marks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  border-top: 1px solid var(--line);
+  margin-top: 13px;
+  color: var(--muted);
+  font: 13px/1.45 var(--sans);
+}
+.paid-marks li strong {
+  color: var(--ink);
 }

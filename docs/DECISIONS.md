@@ -124,6 +124,13 @@ Projection calendar (owner decision, 2026-12-23, an exception to the 2026-12-16 
 - **Three day states:** below zero (the day ends under $0), under the cushion (the day ends at or above $0 but below the person's cushion, only when a cushion is set), and OK. Days outside the 90-day plan are grayed out and cannot be opened.
 - **Color is never the only signal.** Each day also has a mark, and the website shows a short amount where there is room. Every day has a full spoken label, a one-line month summary explains how many days are short, and a legend names the states. It uses the existing themes, including high contrast and large text.
 - **Any day opens its details:** opening balance, each income and bill, closing balance, and its state, not only the days below zero.
+- **Update 2026-12-30 (owner decision):** the switch is now "List | Week | Month". Week shows seven rows, Sunday to Saturday, with each item by name and the day's ending balance. Week and Month have a Today button. The last choice is remembered on each device. There is no Day view, because opening a day already shows its details.
+
+Mark a bill paid early (owner decision, 2026-12-30, an exception to the 2026-12-16 freeze):
+
+- **One payment at a time.** The person picks one payment of a bill, by its due date, and the day they paid it: on or before the due date, and at most 31 days early. A later date stays a move, which only a suggestion makes.
+- **Paid means paid.** If the paid day is before the balance date, or is the balance date and that day is complete, the balance already includes the payment, so it leaves the projection. Otherwise it is counted on the paid day and tagged "paid early". Unlike a move, a mark is accepted on a completed day. Suggestions never move a payment marked paid early, and a move cannot replace a mark until it is undone.
+- **Stored as a moved payment with a flag**, so Undo, the 500 limit, and deleting the bill work as they do for moves. A database change (`overrides.paid_early`) tells the two apart; moves saved earlier stay moves.
 
 ## Open Infrastructure Inputs
 

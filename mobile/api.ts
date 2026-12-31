@@ -8,6 +8,10 @@ export type Event = {
   source_date: string;
   posted_date: string;
   kind: "income" | "bill";
+  /** A bill the person paid on posted_date, before source_date, its due date. */
+  paid_early?: boolean;
+  /** The saved bill it belongs to. Null for income. */
+  item_id?: number | null;
 };
 export type ProjectedDay = {
   date: string;
@@ -41,6 +45,8 @@ export type Override = {
   occurrence_date: string;
   new_date: string;
   created_at: string;
+  /** True: the person paid it on new_date. False: a move from a suggestion. */
+  paid_early?: boolean;
 };
 export type SavedItem = {
   id: number;
@@ -315,6 +321,22 @@ export async function createOverride(
     token,
   );
   return (await response.json()) as { id: number };
+}
+
+/** The person paid one payment of a bill on `paidDate`, before it was due. Undo it with deleteOverride. */
+export async function markPaidEarly(
+  token: string,
+  accountId: number,
+  billId: number,
+  dueDate: string,
+  paidDate: string,
+) {
+  const response = await request(
+    `/api/v1/accounts/${accountId}/bills/${billId}/paid-early`,
+    { method: "POST", body: JSON.stringify({ due_date: dueDate, paid_date: paidDate }) },
+    token,
+  );
+  return (await response.json()) as Override;
 }
 
 export async function deleteOverride(token: string, accountId: number, overrideId: number) {

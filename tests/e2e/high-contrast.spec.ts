@@ -50,7 +50,7 @@ test("high contrast mode and full storage keep the app usable", async ({ page })
   await page.keyboard.press("Escape");
 
   // The calendar keeps each day's status in its borders and marks, not its colors.
-  await page.getByRole("button", { name: "Calendar", exact: true }).click();
+  await page.getByRole("button", { name: "Month", exact: true }).click();
   const style = (selector: string) =>
     page
       .locator(selector)
@@ -67,6 +67,12 @@ test("high contrast mode and full storage keep the app usable", async ({ page })
   const dot = page.locator(".calendar-dot").first();
   if (await dot.count())
     expect(await dot.evaluate((part) => getComputedStyle(part).backgroundColor)).toBe(text);
+  // The week rows do the same.
+  await page.getByRole("button", { name: "Week", exact: true }).click();
+  const okRow = await style(".week-row.ok");
+  for (const status of ["short", "tight"])
+    if (await page.locator(`.week-row.${status}`).count())
+      expect(await style(`.week-row.${status}`)).not.toBe(okRow);
   await page.getByRole("button", { name: "List", exact: true }).click();
 
   // A theme still applies when the browser has no room to save it.

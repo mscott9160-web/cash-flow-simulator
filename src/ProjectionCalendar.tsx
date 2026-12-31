@@ -2,16 +2,27 @@ import { useState } from "react";
 import type { ProjectedDay } from "./api";
 import {
   calendarMonths,
+  calendarWeeks,
   cellAmount,
   dayLabel,
+  eventAmount,
   monthGrid,
   monthName,
+  monthOf,
   monthSummary,
+  rowDate,
   statusMarks,
   statusWords,
+  weekGrid,
+  weekOf,
+  weekRowLabel,
+  weekSummary,
+  weekTitle,
 } from "./calendar";
 import type { DayStatus } from "./calendar";
-import { relativeDate } from "./dates";
+import { relativeDate, shortDate } from "./dates";
+import { daysViews, type DaysView } from "./daysView";
+import { paidTag } from "./paidEarly";
 
 const weekdays = [
   ["Su", "Sunday"],
@@ -25,53 +36,149 @@ const weekdays = [
 
 const legend: DayStatus[] = ["short", "tight", "ok"];
 
-/** The same projected days as the list, one month at a time. Nothing is worked out again here. */
-export function ProjectionCalendar({
-  days,
-  cushion,
-  onOpen,
+/** List, Week or Month. The list stays the first choice on a new device. */
+export function DaysViewSwitch({
+  view,
+  onChange,
 }: {
+  view: DaysView;
+  onChange: (view: DaysView) => void;
+}) {
+  return (
+    <div className="segmented day-view" role="group" aria-label="Show days as">
+      {daysViews.map(([key, label]) => (
+        <button
+          type="button"
+          key={key}
+          className={view === key ? "selected" : undefined}
+          aria-pressed={view === key}
+          onClick={() => onChange(key)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type CalendarProps = {
   days: ProjectedDay[];
   cushion: string;
   onOpen: (day: ProjectedDay) => void;
+};
+
+/** The same projected days as the list, a week or a month at a time. Nothing is worked out again here. */
+export function ProjectionCalendar({
+  view,
+  ...props
+}: CalendarProps & { view: Exclude<DaysView, "list"> }) {
+  return view === "week" ? <WeekCalendar {...props} /> : <MonthCalendar {...props} />;
+}
+
+/** The title, the Today button and the arrows. The arrows stop at the projection's first and last period. */
+function Heading({
+  id,
+  title,
+  unit,
+  periods,
+  shown,
+  current,
+  onChoose,
+}: {
+  id: string;
+  title: string;
+  unit: "week" | "month";
+  periods: string[];
+  shown: string;
+  /** The period with today in it, or "" when the projection does not cover today. */
+  current: string;
+  onChoose: (period: string) => void;
 }) {
+  const index = periods.indexOf(shown);
+  return (
+    <div className="calendar-heading">
+      <h3 id={id} aria-live="polite">
+        {title}
+      </h3>
+      <div className="calendar-steps">
+        <button
+          type="button"
+          className="calendar-today"
+          onClick={() => onChoose(current)}
+          disabled={!current}
+        >
+          Today
+        </button>
+        <button
+          type="button"
+          className="calendar-step"
+          onClick={() => onChoose(periods[index - 1])}
+          disabled={index <= 0}
+          aria-label={`Previous ${unit}`}
+        >
+          ‹
+        </button>
+        <button
+          type="button"
+          className="calendar-step"
+          onClick={() => onChoose(periods[index + 1])}
+          disabled={index === periods.length - 1}
+          aria-label={`Next ${unit}`}
+        >
+          ›
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The three states with their marks. The month also explains its dot. */
+function Legend({ dot }: { dot: boolean }) {
+  return (
+    <ul className="calendar-legend" aria-label="What the colors mean">
+      {legend.map((status) => (
+        <li key={status} className={`calendar-chip ${status}`}>
+          <span className="calendar-mark" aria-hidden="true">
+            {statusMarks[status]}
+          </span>
+          {statusWords[status]}
+        </li>
+      ))}
+      {dot && (
+        <li className="calendar-chip items">
+          <i className="calendar-dot" aria-hidden="true"></i>
+          Has income or bills
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** The device's date, not the plan's first day: the balance date can be earlier than today. */
+function useToday(days: ProjectedDay[]) {
+  const today = relativeDate(0);
+  return { today, covered: days.some((day) => day.date === today) };
+}
+
+function MonthCalendar({ days, cushion, onOpen }: CalendarProps) {
   const months = calendarMonths(days);
   const [chosen, setChosen] = useState<string | null>(null);
+  const { today, covered } = useToday(days);
   // Opens on the plan's first month, and goes back there when a new projection no longer has the chosen one.
   const month = chosen && months.includes(chosen) ? chosen : months[0];
   if (!month) return null;
-  const index = months.indexOf(month);
-  const title = monthName(month);
-  // The device's date, not the plan's first day: the balance date can be earlier than today.
-  const today = relativeDate(0);
 
   return (
     <div className="calendar">
-      <div className="calendar-heading">
-        <h3 id="calendar-month" aria-live="polite">
-          {title}
-        </h3>
-        <div className="calendar-steps">
-          <button
-            type="button"
-            className="calendar-step"
-            onClick={() => setChosen(months[index - 1])}
-            disabled={index === 0}
-            aria-label="Previous month"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="calendar-step"
-            onClick={() => setChosen(months[index + 1])}
-            disabled={index === months.length - 1}
-            aria-label="Next month"
-          >
-            ›
-          </button>
-        </div>
-      </div>
+      <Heading
+        id="calendar-month"
+        title={monthName(month)}
+        unit="month"
+        periods={months}
+        shown={month}
+        current={covered ? monthOf(today) : ""}
+        onChoose={setChosen}
+      />
       <p className="calendar-summary">{monthSummary(days, month, cushion)}</p>
       <table className="calendar-grid" aria-labelledby="calendar-month">
         <thead>
@@ -119,20 +226,71 @@ export function ProjectionCalendar({
           ))}
         </tbody>
       </table>
-      <ul className="calendar-legend" aria-label="What the colors mean">
-        {legend.map((status) => (
-          <li key={status} className={`calendar-chip ${status}`}>
-            <span className="calendar-mark" aria-hidden="true">
-              {statusMarks[status]}
-            </span>
-            {statusWords[status]}
+      <Legend dot />
+    </div>
+  );
+}
+
+/** Seven rows from Sunday, each with its full balance and every bill and pay by name. */
+function WeekCalendar({ days, cushion, onOpen }: CalendarProps) {
+  const weeks = calendarWeeks(days);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const { today, covered } = useToday(days);
+  // Opens on the plan's first week, and goes back there when a new projection no longer has the chosen one.
+  const week = chosen && weeks.includes(chosen) ? chosen : weeks[0];
+  if (!week) return null;
+
+  return (
+    <div className="calendar">
+      <Heading
+        id="calendar-week"
+        title={weekTitle(week)}
+        unit="week"
+        periods={weeks}
+        shown={week}
+        current={covered ? weekOf(today) : ""}
+        onChoose={setChosen}
+      />
+      <p className="calendar-summary">{weekSummary(days, week, cushion)}</p>
+      <ul className="week-rows" aria-labelledby="calendar-week">
+        {weekGrid(days, week, cushion).map((cell) => (
+          <li key={cell.date}>
+            {cell.projected && cell.status !== "outside" ? (
+              <button
+                type="button"
+                className={`week-row ${cell.status}${cell.date === today ? " today" : ""}`}
+                aria-label={weekRowLabel(cell.projected, cushion, today, shortDate)}
+                onClick={() => onOpen(cell.projected!)}
+              >
+                <span className="week-date">
+                  <span className="calendar-mark">{statusMarks[cell.status]}</span>
+                  {rowDate(cell.date)}
+                  {cell.date === today && <span className="week-today">Today</span>}
+                </span>
+                <span className="week-balance">{eventAmount(cell.projected.closing_balance)}</span>
+                {cell.projected.events.length > 0 && (
+                  <span className="week-items">
+                    {cell.projected.events.map((event, index) => (
+                      <span key={`${event.name}-${index}`} className={`week-item ${event.kind}`}>
+                        {event.name} {eventAmount(event.amount)}
+                        {event.paid_early && (
+                          <span className="paid-tag">{paidTag(event, shortDate)}</span>
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </button>
+            ) : (
+              <div className="week-row outside">
+                <span className="week-date">{rowDate(cell.date)}</span>
+                <span className="week-balance">Not in this projection</span>
+              </div>
+            )}
           </li>
         ))}
-        <li className="calendar-chip items">
-          <i className="calendar-dot" aria-hidden="true"></i>
-          Has income or bills
-        </li>
       </ul>
+      <Legend dot={false} />
     </div>
   );
 }

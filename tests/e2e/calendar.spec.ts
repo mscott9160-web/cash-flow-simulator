@@ -31,24 +31,25 @@ const days = plan(
 }));
 
 const panel = (page: Page) => page.locator("section.activity");
-const view = (page: Page, name: "List" | "Calendar") =>
+const view = (page: Page, name: "List" | "Week" | "Month") =>
   panel(page).getByRole("group", { name: "Show days as" }).getByRole("button", { name });
 const month = (page: Page) => panel(page).locator(".calendar-heading h3");
 
 async function openCalendar(page: Page) {
   await mockPlan(page, days, { cushion: "100" });
-  await view(page, "Calendar").click();
+  await view(page, "Month").click();
 }
 
 test("the list stays the first view, and the switch says which is shown", async ({ page }) => {
   await mockPlan(page, days, { cushion: "100" });
   await expect(view(page, "List")).toHaveAttribute("aria-pressed", "true");
-  await expect(view(page, "Calendar")).toHaveAttribute("aria-pressed", "false");
+  await expect(view(page, "Week")).toHaveAttribute("aria-pressed", "false");
+  await expect(view(page, "Month")).toHaveAttribute("aria-pressed", "false");
   await expect(panel(page).locator(".day-list")).toBeVisible();
   await expect(panel(page).getByRole("button", { name: "View all days" })).toBeVisible();
 
-  await view(page, "Calendar").click();
-  await expect(view(page, "Calendar")).toHaveAttribute("aria-pressed", "true");
+  await view(page, "Month").click();
+  await expect(view(page, "Month")).toHaveAttribute("aria-pressed", "true");
   await expect(view(page, "List")).toHaveAttribute("aria-pressed", "false");
   await expect(panel(page).locator(".day-list")).toHaveCount(0);
   await expect(panel(page).getByRole("button", { name: "View all days" })).toHaveCount(0);
@@ -143,8 +144,10 @@ test("any day in the plan opens its details, also from the keyboard", async ({ p
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  // Tab reaches the switch, the month buttons and the days. Enter and Space open a day.
-  await view(page, "Calendar").focus();
+  // Tab reaches the switch, Today, the month buttons and the days. Enter and Space open a day.
+  await view(page, "Month").focus();
+  await page.keyboard.press("Tab");
+  await expect(panel(page).getByRole("button", { name: "Today", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(panel(page).getByRole("button", { name: "Next month" })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -168,18 +171,33 @@ test("any day in the plan opens its details, also from the keyboard", async ({ p
   await expect(dialog.locator(".negative")).toHaveText("-$610");
 });
 
-test("the list still opens only days below zero", async ({ page }) => {
+test("the list opens any day too, each row named for a screen reader", async ({ page }) => {
   await mockPlan(page, days, { cushion: "100" });
   await panel(page)
     .getByRole("button", { name: /View all days/ })
     .click();
-  await panel(page).locator(".day-row").first().click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  const fine = panel(page).getByRole("button", {
+    name: "Friday, December 18: Phone -$60. Balance $240",
+    exact: true,
+  });
+  expect(Math.round((await fine.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+  await fine.click();
+  await expect(dialog.locator(".eyebrow")).toHaveText("Projected day");
+  await expect(dialog).toContainText("Phone: -$60");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(fine).toBeFocused(); // The keyboard goes back to the row.
+
   await panel(page)
-    .getByRole("button", { name: /Below zero/ })
-    .first()
+    .getByRole("button", { name: "Wednesday, December 16: no scheduled events. Balance $300" })
+    .press("Enter");
+  await expect(dialog).toContainText("No scheduled items.");
+  await page.keyboard.press("Escape");
+  await panel(page)
+    .getByRole("button", { name: "Monday, December 28: Rent -$700. Balance -$610, below zero" })
     .click();
-  await expect(page.getByRole("dialog").locator(".eyebrow")).toHaveText("Negative day");
+  await expect(dialog.locator(".eyebrow")).toHaveText("Negative day");
 });
 
 test("the calendar cells grow with the text size", async ({ page }) => {
@@ -242,7 +260,7 @@ test("today is marked when the plan covers it, also when the plan starts earlier
 }) => {
   // The balance date is December 10, and the device's date is December 16.
   await mockPlan(page, plan("2026-12-10", 300, []), { cushion: "100" });
-  await view(page, "Calendar").click();
+  await view(page, "Month").click();
   const grid = panel(page).locator(".calendar-grid");
   const today = grid.locator(".calendar-day.today");
   await expect(today).toHaveCount(1);
@@ -277,7 +295,7 @@ test("today is marked when the plan covers it, also when the plan starts earlier
 test("no day is marked as today when the plan does not cover today", async ({ page }) => {
   // Ninety days from September 1 end on November 29, before December 16.
   await mockPlan(page, plan("2026-09-01", 300, []));
-  await view(page, "Calendar").click();
+  await view(page, "Month").click();
   const next = panel(page).getByRole("button", { name: "Next month" });
   for (const name of ["September 2026", "October 2026", "November 2026"]) {
     await expect(month(page)).toHaveText(name);

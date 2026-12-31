@@ -11,9 +11,20 @@ import {
   monthSummary,
   monthTitle,
   STATUS,
+  calendarWeeks,
+  eventAmount,
+  rowDate,
+  weekGrid,
+  weekOf,
+  weekRowLabel,
+  weekSummary,
+  weekTitle,
 } from "../../mobile/calendar";
 
 // Made-up days and amounts only.
+
+const short = (date: string) =>
+  new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 function day(date: string, closing: number, kinds: ("income" | "bill")[] = []): ProjectedDay {
   return {
@@ -258,5 +269,122 @@ test.describe("what a screen reader says for a day on the phone", () => {
     });
   test("weekday and date, also on a leap day", async () => {
     expect(longDate("2028-02-29")).toBe("Tuesday, February 29");
+  });
+});
+
+test.describe("the week on the phone", () => {
+  test("a week starts on the Sunday on or before a date", async () => {
+    expect(weekOf("2027-03-07")).toBe("2027-03-07"); // A Sunday.
+    expect(weekOf("2027-03-13")).toBe("2027-03-07"); // The Saturday after it.
+    expect(weekOf("2027-01-01")).toBe("2026-12-27"); // Across a new year.
+    expect(weekOf("2028-03-01")).toBe("2028-02-27"); // After a leap day.
+  });
+  test("only weeks with projected days, in order, starting with the plan's first", async () => {
+    // March 10, 2027 is a Wednesday. Twelve days reach into the third week.
+    expect(calendarWeeks(run("2027-03-10", Array(12).fill(10)))).toEqual([
+      "2027-03-07",
+      "2027-03-14",
+      "2027-03-21",
+    ]);
+    expect(calendarWeeks([])).toEqual([]);
+  });
+  test("seven rows, with days the plan does not cover left without data", async () => {
+    const days = run("2027-03-10", [50, -5, 50]);
+    const rows = weekGrid("2027-03-07", days, 0, "2027-03-11");
+    expect(rows.map((row) => row.date)).toEqual([
+      "2027-03-07",
+      "2027-03-08",
+      "2027-03-09",
+      "2027-03-10",
+      "2027-03-11",
+      "2027-03-12",
+      "2027-03-13",
+    ]);
+    expect(rows.map((row) => row.status)).toEqual([
+      "outside",
+      "outside",
+      "outside",
+      "ok",
+      "short",
+      "ok",
+      "outside",
+    ]);
+    expect(rows[0].projected).toBeUndefined();
+    expect(rows[4]).toMatchObject({ projected: days[1], today: true });
+    expect(rows.filter((row) => row.today)).toHaveLength(1);
+  });
+  test("a week across two months", async () => {
+    const rows = weekGrid("2026-12-27", []);
+    expect(rows.map((row) => row.day)).toEqual([27, 28, 29, 30, 31, 1, 2]);
+  });
+  test("titles, row dates and amounts", async () => {
+    expect(weekTitle("2027-03-07")).toBe("Week of Mar 7");
+    expect(rowDate("2027-03-07")).toBe("Sun, Mar 7");
+    expect(rowDate("2028-02-29")).toBe("Tue, Feb 29");
+    expect(eventAmount("-700.00")).toBe("−$700");
+    expect(eventAmount("900.00")).toBe("$900");
+    expect(eventAmount("-12.5")).toBe("−$12.50");
+  });
+  for (const [start, closings, cushion, summary] of [
+    [
+      "2027-03-07",
+      [50, 500],
+      100,
+      "No days below zero · lowest $50 on Mar 7 · 1 under your cushion · no scheduled items",
+    ],
+    ["2027-03-07", [-1, -2, 5], 0, "Below zero Mar 7–8 · lowest −$2 on Mar 8 · no scheduled items"],
+    // One run below zero into the next month names both months.
+    [
+      "2027-03-28",
+      [5, 5, -5, -6, -7, -8, 9],
+      0,
+      "Below zero Mar 30–Apr 2 · lowest −$8 on Apr 2 · no scheduled items",
+    ],
+    [
+      "2027-03-07",
+      [-5, 5, -5],
+      0,
+      "Below zero on 2 days · lowest −$5 on Mar 7 · no scheduled items",
+    ],
+  ] as const)
+    test(`week summary: ${summary}`, async () => {
+      expect(weekSummary(start, run(start, [...closings]), cushion)).toBe(summary);
+    });
+  test("the summary counts what is due in the days the plan covers", async () => {
+    const days = [
+      day("2027-03-10", 40, ["bill", "bill"]),
+      day("2027-03-11", 90, ["income"]),
+      day("2027-03-14", -10, ["bill"]), // The next week.
+    ];
+    expect(weekSummary("2027-03-07", days, 0)).toBe(
+      "No days below zero · lowest $40 on Mar 10 · 1 income, 2 bills",
+    );
+    expect(weekSummary("2027-02-28", days, 0)).toBe("");
+  });
+  test("a row also names each bill and pay for a screen reader", async () => {
+    const days = [day("2027-03-10", -340, ["income", "bill"])];
+    const [row] = weekGrid("2027-03-07", days, 0, "2027-03-10").filter((cell) => cell.projected);
+    expect(weekRowLabel(row, short)).toBe(
+      "Today, Wednesday, March 10: -$340, below zero, 1 income, 1 bill. income 0 $10, bill 1 −$10",
+    );
+    const quiet = weekGrid("2027-03-07", [day("2027-03-08", 5)]).find((cell) => cell.projected)!;
+    expect(weekRowLabel(quiet, short)).toBe("Monday, March 8: $5, OK, no scheduled items");
+    expect(weekRowLabel(weekGrid("2027-03-07", [])[0], short)).toBe(
+      "Sunday, March 7: not in this projection",
+    );
+  });
+  test("a bill marked paid says so in the row's name, as in the list", async () => {
+    const plain = day("2027-03-10", 90, ["bill", "bill"]);
+    const shown = {
+      ...plain,
+      events: [
+        { ...plain.events[0], paid_early: true, source_date: "2027-03-18" },
+        { ...plain.events[1], paid_early: true },
+      ],
+    };
+    const [row] = weekGrid("2027-03-07", [shown]).filter((cell) => cell.projected);
+    expect(weekRowLabel(row, short)).toBe(
+      "Wednesday, March 10: $90, OK, 2 bills. bill 0 −$10, Paid early (due Mar 18), bill 1 −$10, Paid",
+    );
   });
 });

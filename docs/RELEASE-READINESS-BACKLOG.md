@@ -1,7 +1,7 @@
 # Release Readiness Backlog
 
 **Release target:** Broader production readiness after the stable portfolio release
-**Scope rule:** Do not add new product functionality during this phase. The projection chart/list, account workflows, optimizer, web client, mobile client, and current US/USD planning contract are frozen. Exception approved on 2026-12-15: password reset, email verification, and app store releases, as ordered in the [production plan](PRODUCTION-PLAN.md). Exception approved on 2026-12-21: a spreadsheet (XLSX) export beside the JSON copy; see [DECISIONS.md](DECISIONS.md#approved-product-additions). Exception approved on 2026-12-23: a calendar view of the projection beside the list; see [DECISIONS.md](DECISIONS.md#approved-product-additions).
+**Scope rule:** Do not add new product functionality during this phase. The projection chart/list, account workflows, optimizer, web client, mobile client, and current US/USD planning contract are frozen. Exception approved on 2026-12-15: password reset, email verification, and app store releases, as ordered in the [production plan](PRODUCTION-PLAN.md). Exception approved on 2026-12-21: a spreadsheet (XLSX) export beside the JSON copy; see [DECISIONS.md](DECISIONS.md#approved-product-additions). Exception approved on 2026-12-23: a calendar view of the projection beside the list; see [DECISIONS.md](DECISIONS.md#approved-product-additions). Exception approved on 2026-12-30: marking a bill paid early, and Week view plus remembered choice for the projection calendar.
 **Current stable branch:** `master`
 **Current development branch:** `test-com/development`
 
@@ -233,7 +233,7 @@ The release candidate is traceable, tested for its intended audience, and distri
 
 ## Approved Product Additions
 
-Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 2026-12-23 as an exception to the freeze. See [DECISIONS.md](DECISIONS.md#approved-product-additions) for what each one means. Sage verifies each before it is marked done.
+Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 2026-12-23 and item 10 on 2026-12-30, each as an exception to the freeze. See [DECISIONS.md](DECISIONS.md#approved-product-additions) for what each one means. Sage verifies each before it is marked done.
 
 | Order | Feature | Status |
 | --- | --- | --- |
@@ -246,6 +246,8 @@ Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 20
 | 7 | Guided setup | Done (PR #49, PR #51) |
 | 8 | Clearer first screen | Done (PR #49) |
 | 9 | Projection calendar, beside the list | Done (#72) |
+| 10 | Mark a bill paid early | In progress |
+| 11 | Week view and remembered choice for the projection calendar | Done (#86) |
 
 ## Explicitly Deferred Product Work
 

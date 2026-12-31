@@ -126,7 +126,7 @@ test("all text is readable in every theme", async ({ page }) => {
       await page.getByRole("button", { name: tab, exact: true }).click();
       expect.soft(await faintText(page), `${name}, ${tab}`).toEqual([]);
     }
-    for (const opener of ["Update balance", /cushion$/, /Add item/, /Below zero/]) {
+    for (const opener of ["Update balance", /cushion$/, /Add item/, /, below zero$/]) {
       await page.getByRole("button", { name: opener }).first().click();
       expect.soft(await faintText(page), `${name}, ${opener}`).toEqual([]);
       await page.keyboard.press("Escape");
@@ -190,7 +190,7 @@ test("the projection calendar and its day details are readable in every theme", 
   for (const theme of Object.keys(palettes)) {
     await page.addInitScript((saved) => localStorage.setItem("cashflow-theme", saved), theme);
     await mockPlan(page, days, { cushion: "100" });
-    await page.getByRole("button", { name: "Calendar", exact: true }).click();
+    await page.getByRole("button", { name: "Month", exact: true }).click();
     await expect(page.locator(".calendar-day.tight").first()).toBeVisible();
     await expect(page.locator(".calendar-day.today")).toHaveCount(1); // Its circle is checked too.
     expect.soft(await faintText(page), `${theme}, calendar`).toEqual([]);
@@ -198,6 +198,15 @@ test("the projection calendar and its day details are readable in every theme", 
       await page.getByRole("button", { name: new RegExp(`^(Today, )?\\w+, ${day}:`) }).click();
       expect.soft(await faintText(page), `${theme}, ${day}`).toEqual([]);
       await page.keyboard.press("Escape");
+    }
+    // The week: days before the plan, today, under the cushion and below zero.
+    await page.getByRole("button", { name: "Week", exact: true }).click();
+    await expect(page.locator(".week-today")).toHaveCount(1);
+    expect.soft(await faintText(page), `${theme}, week of December 13`).toEqual([]);
+    for (const week of ["Week of Dec 20", "Week of Dec 27"]) {
+      await page.getByRole("button", { name: "Next week" }).click();
+      await expect(page.locator(".calendar-heading h3")).toHaveText(week);
+      expect.soft(await faintText(page), `${theme}, ${week}`).toEqual([]);
     }
   }
 });

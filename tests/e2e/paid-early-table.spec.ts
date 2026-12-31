@@ -1,0 +1,157 @@
+import { expect, test } from "@playwright/test";
+import * as phoneApp from "../../mobile/paidEarly";
+import * as web from "../../src/paidEarly";
+
+// The website and the phone app keep their own copies. Both must give the same answers.
+const copies = { web, phoneApp };
+const short = (date: string) =>
+  new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+for (const [copy, paid] of Object.entries(copies))
+  test.describe(`paid early on the ${copy}`, () => {
+    test("the form starts on today, inside the days that can be chosen", () => {
+      for (const [today, due, expected] of [
+        ["2026-12-20", "2026-12-28", "2026-12-20"], // Before the due date.
+        ["2026-12-28", "2026-12-28", "2026-12-28"], // On it.
+        ["2026-12-30", "2026-12-28", "2026-12-28"], // After it: the due date.
+        ["2026-11-27", "2026-12-28", "2026-11-27"], // 31 days early.
+        ["2026-11-20", "2026-12-28", "2026-11-27"], // Further away: the first day that can be.
+        ["2027-02-10", "2027-03-01", "2027-02-10"], // Across the end of February.
+      ] as const)
+        expect(paid.startingPaidDate(today, due), `${today} for ${due}`).toBe(expected);
+    });
+
+    test("up to the day the payment is counted, when that is after its due date", () => {
+      // A fixed bill due on Saturday is counted on Monday.
+      const weekend = { source_date: "2026-12-19", posted_date: "2026-12-21" };
+      expect(paid.latestPaidDate(weekend)).toBe("2026-12-21");
+      expect(paid.latestPaidDate({ ...weekend, posted_date: "2026-12-19" })).toBe("2026-12-19");
+      // A suggestion moved it earlier: the due date is still the last day.
+      expect(paid.latestPaidDate({ ...weekend, posted_date: "2026-12-17" })).toBe("2026-12-19");
+      expect(paid.startingPaidDate("2026-12-20", "2026-12-19", "2026-12-21")).toBe("2026-12-20");
+      expect(paid.startingPaidDate("2026-12-23", "2026-12-19", "2026-12-21")).toBe("2026-12-21");
+      expect(paid.paidHelp("2026-12-19", short, "2026-12-21")).toBe(
+        "Due Dec 19, counted on Dec 21. You can pick up to 31 days early.",
+      );
+      expect(paid.paidHelp("2026-12-19", short, "2026-12-19")).toBe(
+        "Due Dec 19. You can pick up to 31 days early.",
+      );
+    });
+
+    test("up to 31 days early, across months and years", () => {
+      expect(paid.earliestPaidDate("2026-12-28")).toBe("2026-11-27");
+      expect(paid.earliestPaidDate("2027-01-15")).toBe("2026-12-15");
+      expect(paid.earliestPaidDate("2027-03-01")).toBe("2027-01-29");
+      expect(paid.earliestPaidDate("2028-03-01")).toBe("2028-01-30"); // A leap year.
+    });
+
+    test("only a bill that is not marked yet has the button", () => {
+      expect(paid.canMarkPaid({ kind: "bill" })).toBe(true);
+      expect(paid.canMarkPaid({ kind: "bill", paid_early: false })).toBe(true);
+      expect(paid.canMarkPaid({ kind: "bill", paid_early: true })).toBe(false);
+      expect(paid.canMarkPaid({ kind: "income" })).toBe(false);
+    });
+
+    test("the words", () => {
+      expect(paid.paidQuestion("Rent")).toBe("When did you pay Rent?");
+      expect(paid.paidHelp("2026-12-28", short)).toBe(
+        "Due Dec 28. You can pick up to 31 days early.",
+      );
+      expect(paid.paidNotice("Rent", "2026-12-28", "2026-12-20", short)).toBe(
+        "Rent, due Dec 28, marked paid on Dec 20.",
+      );
+    });
+
+    test("a marked payment is tagged in the projection", () => {
+      const event = { source_date: "2026-12-28", posted_date: "2026-12-20" };
+      expect(paid.paidTag({ ...event, paid_early: true }, short)).toBe("Paid early (due Dec 28)");
+      expect(paid.paidTag({ ...event, posted_date: "2026-12-28", paid_early: true }, short)).toBe(
+        "Paid",
+      );
+      // A move from a suggestion is not a payment.
+      expect(paid.paidTag({ ...event, paid_early: false }, short)).toBe("");
+      expect(paid.paidTag(event, short)).toBe("");
+    });
+
+    test("undoing a mark is said apart from undoing a move", () => {
+      expect(paid.unmarkedNote("Rent", "2026-12-28", short, false)).toBe(
+        "Rent is no longer marked paid early.",
+      );
+      expect(paid.unmarkedNote("Rent", "2026-12-28", short, true)).toBe(
+        "Rent is no longer marked paid early. It was due Dec 28, which your balance already includes, so it is not counted again.",
+      );
+    });
+
+    test("two bills with one name on a day have their own buttons and forms", () => {
+      const rent = { name: "Rent", kind: "bill", item_id: 1, source_date: "2026-12-28" };
+      const other = { ...rent, item_id: 2 };
+      const pay = { name: "Pay", kind: "income", item_id: null, source_date: "2026-12-28" };
+      expect(paid.markButtonName(rent, [rent, pay], "-$700")).toBe("I paid this early: Rent");
+      expect(paid.markButtonName(rent, [rent, other, pay], "-$700")).toBe(
+        "I paid this early: Rent, -$700",
+      );
+      // An income with the same name is not a twin.
+      expect(paid.markButtonName(rent, [rent, { ...pay, name: "Rent" }], "-$700")).toBe(
+        "I paid this early: Rent",
+      );
+      expect(paid.paymentKey(rent)).not.toBe(paid.paymentKey(other));
+      expect(paid.paymentKey({ name: "Rent", source_date: "2026-12-28" })).toBe("Rent|2026-12-28");
+    });
+
+    test("the edit form warns about the marks that new dates can remove", () => {
+      const marks = [
+        { item_id: 1, occurrence_date: "2026-12-28", new_date: "2026-12-20", paid_early: true },
+        { item_id: 1, occurrence_date: "2027-01-28", new_date: "2027-01-20", paid_early: true },
+        { item_id: 1, occurrence_date: "2027-02-28", new_date: "2027-03-02", paid_early: false },
+        { item_id: 2, occurrence_date: "2026-12-28", new_date: "2026-12-20", paid_early: true },
+        { item_id: 1, occurrence_date: "2026-11-28", new_date: "2026-11-20", paid_early: true },
+      ];
+      expect(paid.marksOn(1, marks, "2026-12-16")).toBe(2); // Not the move, another bill, or the past.
+      expect(paid.marksOn(3, marks, "2026-12-16")).toBe(0);
+      expect(paid.marksWarning(0)).toBe("");
+      expect(paid.marksWarning(1)).toBe(
+        "This bill has 1 payment marked paid early. If the new dates no longer include that payment, the mark is removed — mark it again after saving if you need to.",
+      );
+      expect(paid.marksWarning(2)).toBe(
+        "This bill has 2 payments marked paid early. If the new dates no longer include a payment, its mark is removed — mark it again after saving if you need to.",
+      );
+    });
+
+    test("a mark is described apart from a move", () => {
+      expect(paid.markWords({ occurrence_date: "2026-12-28", paid_early: true }, short)).toBe(
+        "Paid early, was due Dec 28",
+      );
+      expect(paid.markWords({ occurrence_date: "2026-12-28", paid_early: false }, short)).toBe("");
+      expect(paid.markWords({ occurrence_date: "2026-12-28" }, short)).toBe(""); // An older server.
+    });
+
+    test("a payment belongs to the bill with its id, even when two share a name", () => {
+      const bills = [
+        { item_id: 1, kind: "income", name: "Rent", enabled: true },
+        { item_id: 2, kind: "bill", name: "Rent", enabled: false },
+        { item_id: 3, kind: "bill", name: "Rent", enabled: true },
+        { item_id: 4, kind: "bill", name: "Phone", enabled: true },
+        { item_id: 5, kind: "bill", name: "Rent", enabled: true },
+      ];
+      expect(paid.billOf({ name: "Rent", item_id: 5 }, bills)?.item_id).toBe(5);
+      expect(paid.billOf({ name: "Rent", item_id: 3 }, bills)?.item_id).toBe(3);
+      // The id wins over the name, and an income is never the bill.
+      expect(paid.billOf({ name: "Phone", item_id: 5 }, bills)?.item_id).toBe(5);
+      expect(paid.billOf({ name: "Rent", item_id: 1 }, bills)).toBeUndefined();
+      expect(paid.billOf({ name: "Rent", item_id: 99 }, bills)).toBeUndefined(); // Deleted since.
+    });
+
+    test("without an id, as from an older server, it is the bill with that name", () => {
+      const bills = [
+        { item_id: 1, kind: "income", name: "Rent", enabled: true },
+        { item_id: 2, kind: "bill", name: "Rent", enabled: false },
+        { item_id: 3, kind: "bill", name: "Rent", enabled: true },
+        { item_id: 4, kind: "bill", name: "Phone", enabled: true },
+      ];
+      expect(paid.billOf({ name: "Rent" }, bills)?.item_id).toBe(3); // Paused bills are not in the projection.
+      expect(paid.billOf({ name: "Rent", item_id: null }, bills)?.item_id).toBe(3);
+      expect(paid.billOf({ name: "Phone" }, bills)?.item_id).toBe(4);
+      expect(paid.billOf({ name: "Gym" }, bills)).toBeUndefined();
+      expect(paid.billOf({ name: "Rent" }, [bills[1]])?.item_id).toBe(2);
+    });
+  });
