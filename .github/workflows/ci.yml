@@ -55,9 +55,6 @@ jobs:
           retention-days: 14
       - name: Run web E2E
         run: npm run e2e
-      # TEMPORARY, removed before review ends: shows the screenshots do not flake.
-      - name: Screenshot stability check
-        run: npx playwright test tests/e2e/visual.spec.ts --repeat-each=5 --retries=0
       # The expected, actual and diff pictures of any screenshot that changed.
       - name: Upload screenshot differences
         if: failure()
