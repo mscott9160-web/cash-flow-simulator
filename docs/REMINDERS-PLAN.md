@@ -86,9 +86,11 @@ Before release, update [PRIVACY.md](PRIVACY.md) and [DATA-RETENTION.md](DATA-RET
 
 Update the app store privacy answers and permission wording to match.
 
-## Owner decisions before building
+## Owner decisions
 
-| Question | Suggested |
+The owner chose the suggested answer for each question on 2026-12-31.
+
+| Question | Decision |
 | --- | --- |
 | Where reminder settings live | On each phone |
 | Delivery time | 9 am for everyone at first |
