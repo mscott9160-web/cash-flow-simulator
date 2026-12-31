@@ -1,5 +1,6 @@
 // The projection as a month calendar. Only arranges the projected days, never works them out again.
 import type { ProjectedDay } from "./api";
+import { paidTag } from "./paidEarly";
 import { cents } from "./safeToSpend";
 
 /** Below zero, under the cushion, fine, or a date the projection does not cover. */
@@ -277,11 +278,13 @@ export function dayLabel(cell: CalendarCell) {
 
 /**
  * A week row also names what is due, after the day's own label. The same as the website:
- * "Friday, December 18: $240, OK, 1 bill. Phone −$60".
+ * "Friday, December 18: $240, OK, 1 bill. Phone −$60". A bill marked paid early says so, as in the list:
+ * "Phone −$60, Paid early (due Dec 28)".
  */
-export function weekRowLabel(cell: CalendarCell) {
-  const named = (cell.projected?.events ?? []).map(
-    (event) => `${event.name} ${eventAmount(event.amount)}`,
-  );
+export function weekRowLabel(cell: CalendarCell, short: (date: string) => string) {
+  const named = (cell.projected?.events ?? []).map((event) => {
+    const tag = paidTag(event, short);
+    return `${event.name} ${eventAmount(event.amount)}${tag ? `, ${tag}` : ""}`;
+  });
   return [dayLabel(cell), ...(named.length ? [named.join(", ")] : [])].join(". ");
 }

@@ -24,8 +24,9 @@ import {
   type CalendarCell,
 } from "./calendar";
 import { DAYS_VIEWS, type DaysView } from "./daysView";
+import { paidTag } from "./paidEarly";
 import ReactNative from "react-native";
-import { Pressable, StyleSheet, Text, View, useStyles } from "./ui";
+import { Pressable, StyleSheet, Text, View, dateLabel, useStyles } from "./ui";
 import { themed, useTheme } from "./useTheme";
 
 // As in ui.tsx, the strict export map omits this.
@@ -292,7 +293,7 @@ function WeekRow({ cell, onOpen }: { cell: CalendarCell; onOpen: (day: Projected
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={weekRowLabel(cell)}
+      accessibilityLabel={weekRowLabel(cell, dateLabel)}
       testID={`day-${cell.date}`}
       onPress={() => onOpen(projected)}
       style={({ pressed }) => [
@@ -316,11 +317,16 @@ function WeekRow({ cell, onOpen }: { cell: CalendarCell; onOpen: (day: Projected
       </View>
       {projected.events.length ? (
         <View style={[calendarStyles.weekItems, calendarStyles.weekIndent]}>
-          {projected.events.map((event, index) => (
-            <Text key={`${event.name}-${index}`} style={calendarStyles.weekItem}>
-              {event.name} {eventAmount(event.amount)}
-            </Text>
-          ))}
+          {projected.events.map((event, index) => {
+            const tag = paidTag(event, dateLabel);
+            return (
+              <Text key={`${event.name}-${index}`} style={calendarStyles.weekItem}>
+                {event.name} {eventAmount(event.amount)}
+                {/* Nested, so it wraps with the bill at large text sizes, as in the list. */}
+                {tag ? <Text style={calendarStyles.weekPaid}>{` · ${tag}`}</Text> : null}
+              </Text>
+            );
+          })}
         </View>
       ) : null}
     </Pressable>
@@ -530,6 +536,7 @@ const useCalendarStyles = themed((color) =>
     weekBalance: { color: color.ink, fontSize: 15, fontWeight: "700" },
     weekMuted: { color: color.muted, fontSize: 14 },
     weekItems: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 2, marginTop: 4 },
-    weekItem: { color: color.ink, fontSize: 13 },
+    weekItem: { flexShrink: 1, color: color.ink, fontSize: 13 },
+    weekPaid: { fontWeight: "700" },
   }),
 );

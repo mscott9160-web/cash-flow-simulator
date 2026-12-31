@@ -1,4 +1,5 @@
 import { chartBalance, money } from "./money";
+import { paidTag } from "./paidEarly";
 import { cents } from "./safeToSpend";
 
 /** How a projected day ends: below zero, under the cushion, or fine. */
@@ -10,7 +11,14 @@ type Day = {
   events?: { kind: "income" | "bill" }[];
 };
 type NamedDay = Omit<Day, "events"> & {
-  events?: { kind: "income" | "bill"; name: string; amount: string | number }[];
+  events?: {
+    kind: "income" | "bill";
+    name: string;
+    amount: string | number;
+    source_date: string;
+    posted_date: string;
+    paid_early?: boolean;
+  }[];
 };
 
 /** One square of the month. `null` squares belong to the month before or after. */
@@ -257,9 +265,18 @@ export function dayLabel(day: Day, cushion: string | number, today = "") {
 
 /**
  * A week row also names what is due, after the day's own label:
- * "Friday, December 18: $240, OK, 1 bill. Phone −$60".
+ * "Friday, December 18: $240, OK, 1 bill. Phone −$60". A bill marked paid early says so, as in the list:
+ * "Phone −$60, Paid early (due Dec 28)".
  */
-export function weekRowLabel(day: NamedDay, cushion: string | number, today = "") {
-  const named = (day.events ?? []).map((event) => `${event.name} ${eventAmount(event.amount)}`);
+export function weekRowLabel(
+  day: NamedDay,
+  cushion: string | number,
+  today: string,
+  short: (date: string) => string,
+) {
+  const named = (day.events ?? []).map((event) => {
+    const tag = paidTag(event, short);
+    return `${event.name} ${eventAmount(event.amount)}${tag ? `, ${tag}` : ""}`;
+  });
   return [dayLabel(day, cushion, today), ...(named.length ? [named.join(", ")] : [])].join(". ");
 }

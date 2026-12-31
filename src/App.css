@@ -1709,6 +1709,15 @@ button.week-row:focus-visible {
   padding-left: 1.5rem;
   font-size: 0.8125rem;
 }
+.week-item {
+  min-width: 0;
+}
+/* Grows with the text size and wraps inside the row on a narrow screen. */
+.week-item .paid-tag {
+  max-width: 100%;
+  margin-left: 0.5rem;
+  font-size: 0.6875rem;
+}
 .week-row.outside .week-date {
   padding-left: 1.5rem;
 }

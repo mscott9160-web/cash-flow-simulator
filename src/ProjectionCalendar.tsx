@@ -20,8 +20,9 @@ import {
   weekTitle,
 } from "./calendar";
 import type { DayStatus } from "./calendar";
-import { relativeDate } from "./dates";
+import { relativeDate, shortDate } from "./dates";
 import { daysViews, type DaysView } from "./daysView";
+import { paidTag } from "./paidEarly";
 
 const weekdays = [
   ["Su", "Sunday"],
@@ -258,7 +259,7 @@ function WeekCalendar({ days, cushion, onOpen }: CalendarProps) {
               <button
                 type="button"
                 className={`week-row ${cell.status}${cell.date === today ? " today" : ""}`}
-                aria-label={weekRowLabel(cell.projected, cushion, today)}
+                aria-label={weekRowLabel(cell.projected, cushion, today, shortDate)}
                 onClick={() => onOpen(cell.projected!)}
               >
                 <span className="week-date">
@@ -272,6 +273,9 @@ function WeekCalendar({ days, cushion, onOpen }: CalendarProps) {
                     {cell.projected.events.map((event, index) => (
                       <span key={`${event.name}-${index}`} className={`week-item ${event.kind}`}>
                         {event.name} {eventAmount(event.amount)}
+                        {event.paid_early && (
+                          <span className="paid-tag">{paidTag(event, shortDate)}</span>
+                        )}
                       </span>
                     ))}
                   </span>

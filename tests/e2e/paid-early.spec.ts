@@ -340,3 +340,84 @@ test("new dates for a bill remove its paid-early mark, and the form says so firs
     "Paid early",
   );
 });
+
+test("the Week view tags a bill paid early, and its day opens with the paid-early controls", async ({
+  page,
+}) => {
+  const days = plan(TODAY, 300, [["2026-12-18", -760]]).map((day) =>
+    day.date === "2026-12-18"
+      ? {
+          ...day,
+          events: [
+            bill("Rent", -700, "2026-12-28", {
+              posted_date: day.date,
+              item_id: 1,
+              paid_early: true,
+            }),
+            bill("Phone", -60, day.date, { item_id: 2 }),
+          ],
+        }
+      : day,
+  );
+  await mockPlan(page, days, {
+    bills: [item("bill", 1, "Rent"), item("bill", 2, "Phone", { amount: "60" })],
+    overrides: [
+      {
+        id: 5,
+        item_id: 1,
+        bill_name: "Rent",
+        occurrence_date: "2026-12-28",
+        new_date: "2026-12-18",
+        created_at: "2026-12-16T12:00:00Z",
+        paid_early: true,
+      },
+    ],
+  });
+  const activity = page.locator("section.activity");
+  await activity
+    .getByRole("group", { name: "Show days as" })
+    .getByRole("button", { name: "Week" })
+    .click();
+  const row = activity.getByRole("button", {
+    name: "Friday, December 18: -$460, below zero, 2 bills. Rent −$700, Paid early (due Dec 28), Phone −$60",
+    exact: true,
+  });
+  await expect(row.locator(".week-item")).toHaveText([
+    "Rent −$700Paid early (due Dec 28)",
+    "Phone −$60",
+  ]);
+  await expect(row.locator(".paid-tag")).toHaveText(["Paid early (due Dec 28)"]);
+
+  // Its day says the same as from the list: the tag, a button only for the bill not marked yet.
+  await row.click();
+  const details = page.getByRole("dialog");
+  await expect(details).toContainText("Rent: -$700Paid early (due Dec 28)");
+  await expect(details.getByRole("button", { name: /I paid this early: Rent/ })).toHaveCount(0);
+  const mark = details.getByRole("button", { name: "I paid this early: Phone" });
+  await mark.click();
+  const form = details.getByRole("form", { name: "When did you pay Phone?" });
+  await expect(form.getByLabel("Date paid")).toBeFocused();
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(mark).toBeFocused();
+  await page.keyboard.press("Escape");
+  // The mark can still be undone from the Week view's page.
+  await expect(
+    page
+      .getByRole("region", { name: "Paid early" })
+      .getByRole("button", { name: "Undo Rent, Paid early, was due Dec 28" }),
+  ).toBeVisible();
+
+  // At 320 pixels wide and twice the text size, the tag wraps inside the row instead of running out of it.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+  await row.scrollIntoViewIfNeeded();
+  const outside = await row.evaluate((element) => {
+    const outer = element.getBoundingClientRect();
+    return [...element.querySelectorAll(".week-item, .paid-tag")].filter((part) => {
+      const inner = part.getBoundingClientRect();
+      return inner.right > outer.right + 1 || inner.bottom > outer.bottom + 1;
+    }).length;
+  });
+  expect(outside).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
