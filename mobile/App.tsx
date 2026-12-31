@@ -61,7 +61,15 @@ import { dayStatus, itemCount, longDate, STATUS } from "./calendar";
 import { ProjectionCalendar, ViewSwitch } from "./ProjectionCalendar";
 import { useDaysView } from "./daysView";
 import { DayEvents } from "./DayEvents";
-import { billOf, marksOn, marksWarning, markWords, paidTag, unmarkedNote } from "./paidEarly";
+import {
+  billOf,
+  marksOn,
+  marksWarning,
+  markWords,
+  paidTag,
+  unmarkedNote,
+  type Balance,
+} from "./paidEarly";
 import { Setup } from "./Setup";
 import { SlowSaveNotice } from "./SlowSaveNotice";
 import {
@@ -212,6 +220,7 @@ function CashflowApp() {
   const [incomes, setIncomes] = useState<SavedItem[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [cushion, setSavedCushion] = useState<string | null>(null); // null until the plan loads
+  const [balanceDayComplete, setBalanceDayComplete] = useState(false); // Whether the balance includes its whole day.
   const [finishing, setFinishing] = useState(false); // Adding the parts that setup skipped.
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -260,6 +269,7 @@ function CashflowApp() {
       setIncomes(nextIncomes);
       setBills(nextBills);
       setSavedCushion(nextAccount.cushion);
+      setBalanceDayComplete(nextAccount.day_complete ?? false);
     } catch (caught) {
       if (!(await isCurrent())) return;
       setError(failure ?? (caught instanceof Error ? caught.message : "Could not load your plan"));
@@ -336,6 +346,7 @@ function CashflowApp() {
       token={session.token}
       accountId={session.accountId}
       projection={projection}
+      balanceDayComplete={balanceDayComplete}
       optimization={optimization}
       overrides={overrides}
       incomes={incomes}
@@ -1011,6 +1022,7 @@ function TabbedDashboard({
   token,
   accountId,
   projection,
+  balanceDayComplete,
   optimization,
   overrides,
   incomes,
@@ -1028,6 +1040,8 @@ function TabbedDashboard({
   token: string;
   accountId: number;
   projection: ProjectedDay[];
+  /** Everything paid on the balance date is already in the balance. */
+  balanceDayComplete: boolean;
   optimization: Optimization | null;
   overrides: Override[];
   incomes: SavedItem[];
@@ -1048,6 +1062,13 @@ function TabbedDashboard({
   const accountActionStyles = useAccountActionStyles();
   const [activeTab, setActiveTab] = useState<MobileTab>("projection");
   const [modalItem, setModalItem] = useState<SavedItem | null>(null);
+  const balance: Balance | null = projection[0]
+    ? {
+        date: projection[0].date,
+        amount: money(projection[0].opening_balance),
+        complete: balanceDayComplete,
+      }
+    : null;
   const [showAdd, setShowAdd] = useState(false);
   const [addKind, setAddKind] = useState<"income" | "bill">("bill");
   const [showSettings, setShowSettings] = useState(false);
@@ -1141,6 +1162,7 @@ function TabbedDashboard({
           incomes={incomes}
           bills={bills}
           cushion={cushion}
+          balance={balance}
           upToDate={!loading && !error}
           onBalanceSaved={onBalanceSaved}
           onRefresh={onRefresh}
@@ -1365,6 +1387,7 @@ function ProjectionTab({
   incomes,
   bills,
   cushion,
+  balance,
   onRefresh,
   onBalanceSaved,
   onAdd,
@@ -1382,6 +1405,7 @@ function ProjectionTab({
   incomes: SavedItem[];
   bills: Bill[];
   cushion: string;
+  balance: Balance | null;
   onRefresh: () => Promise<void>;
   onBalanceSaved: (isRead: boolean) => void;
   onAdd: () => void;
@@ -1628,6 +1652,7 @@ function ProjectionTab({
       <DayDetailsModal
         day={shownDay}
         cushion={cushion}
+        balance={balance}
         token={token}
         accountId={accountId}
         bills={bills}
@@ -2395,6 +2420,7 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
 function DayDetailsModal({
   day,
   cushion,
+  balance,
   token,
   accountId,
   bills,
@@ -2404,6 +2430,7 @@ function DayDetailsModal({
 }: {
   day: ProjectedDay | null;
   cushion: string;
+  balance: Balance | null;
   token: string;
   accountId: number;
   bills: Bill[];
@@ -2421,10 +2448,10 @@ function DayDetailsModal({
   const close = () => {
     if (!saving) onClose();
   };
-  async function markPaid(event: Event, paidDate: string) {
+  async function markPaid(event: Event, paidDate: string, inBalance: boolean) {
     const bill = billOf(event, bills);
     if (!bill) throw new ServerError(`${event.name} is no longer in your plan.`);
-    await markPaidEarly(token, accountId, bill.item_id, event.source_date, paidDate);
+    await markPaidEarly(token, accountId, bill.item_id, event.source_date, paidDate, inBalance);
     await onMarked();
   }
   return (
@@ -2464,6 +2491,7 @@ function DayDetailsModal({
               <DayEvents
                 key={day.date}
                 events={day.events}
+                balance={balance}
                 disabled={!upToDate}
                 onSave={markPaid}
                 onSaving={setSaving}

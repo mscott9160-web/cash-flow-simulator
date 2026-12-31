@@ -47,6 +47,8 @@ export type Override = {
   created_at: string;
   /** True: the person paid it on new_date. False: a move from a suggestion. */
   paid_early?: boolean;
+  /** Paid on the balance date, which already includes it. Only sent when true. */
+  in_balance?: boolean;
 };
 export type SavedItem = {
   id: number;
@@ -330,10 +332,18 @@ export async function markPaidEarly(
   billId: number,
   dueDate: string,
   paidDate: string,
+  inBalance = false, // Paid on the balance date, and the balance already includes it.
 ) {
   const response = await request(
     `/api/v1/accounts/${accountId}/bills/${billId}/paid-early`,
-    { method: "POST", body: JSON.stringify({ due_date: dueDate, paid_date: paidDate }) },
+    {
+      method: "POST",
+      body: JSON.stringify({
+        due_date: dueDate,
+        paid_date: paidDate,
+        ...(inBalance ? { in_balance: true } : {}), // Older servers know only the dates.
+      }),
+    },
     token,
   );
   return (await response.json()) as Override;

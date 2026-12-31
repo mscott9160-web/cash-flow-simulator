@@ -125,6 +125,34 @@ for (const [copy, paid] of Object.entries(copies))
       expect(paid.markWords({ occurrence_date: "2026-12-28" }, short)).toBe(""); // An older server.
     });
 
+    test("only a payment on the balance date, before that day is complete, is asked about", () => {
+      const balance = { date: "2026-12-16", amount: "$300", complete: false };
+      expect(paid.asksInBalance("2026-12-16", balance)).toBe(true);
+      expect(paid.asksInBalance("2026-12-15", balance)).toBe(false); // Already before the balance.
+      expect(paid.asksInBalance("2026-12-17", balance)).toBe(false); // Counted on that day.
+      expect(paid.asksInBalance("2026-12-16", { ...balance, complete: true })).toBe(false);
+      expect(paid.asksInBalance("2026-12-16", null)).toBe(false); // The plan has not loaded.
+      expect(paid.asksInBalance("", balance)).toBe(false);
+      expect(paid.inBalanceQuestion("$300")).toBe(
+        "Is this payment already in your balance of $300?",
+      );
+      expect(paid.inBalanceNote(true, "2026-12-16", short)).toBe(
+        "It will not be taken off your balance again.",
+      );
+      expect(paid.inBalanceNote(false, "2026-12-16", short)).toBe(
+        "It will be taken off your balance on Dec 16.",
+      );
+      expect(paid.paidNotice("Rent", "2026-12-28", "2026-12-16", short, true)).toBe(
+        "Rent, due Dec 28, marked paid on Dec 16. It is already in your balance, so it is not taken off again.",
+      );
+      expect(
+        paid.markWords(
+          { occurrence_date: "2026-12-28", paid_early: true, in_balance: true },
+          short,
+        ),
+      ).toBe("Paid early, was due Dec 28, already in your balance");
+    });
+
     test("a payment belongs to the bill with its id, even when two share a name", () => {
       const bills = [
         { item_id: 1, kind: "income", name: "Rent", enabled: true },

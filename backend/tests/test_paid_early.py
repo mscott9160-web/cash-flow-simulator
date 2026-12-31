@@ -7,10 +7,12 @@ import sys
 from contextlib import closing
 from datetime import date, timedelta
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 import backend.api as api
 from backend.auth import create_access_token
@@ -337,3 +339,122 @@ def test_saved_moves_stay_moves_when_the_column_is_added(tmp_path, opened_first)
     assert [move["paid_early"] for move in store.list_overrides(1)] == [False, False]
     store.create_override(1, 1, NEXT_DUE, date(2027, 2, 1), paid_early=True)
     assert [move["paid_early"] for move in store.list_overrides(1)] == [False, True]
+
+
+# Paid on the balance date, which is not complete: the person says whether the balance already includes it.
+
+
+def _in_balance(on: date) -> BillOccurrenceOverride:
+    return BillOccurrenceOverride("Rent", DUE, on, 7, paid_early=True, in_balance=True)
+
+
+def test_a_payment_already_in_the_balance_is_left_out_of_the_balance_date():
+    account = Account(Decimal("1000"), BALANCE_DATE)
+    counted = project(account, [], [RENT], HORIZON, (_paid(BALANCE_DATE),))
+    left_out = project(account, [], [RENT], HORIZON, (_in_balance(BALANCE_DATE),))
+    assert [event.name for event in counted[0].events] == ["Rent"]
+    assert left_out[0].events == ()
+    assert [event.source_date for day in left_out for event in day.events] == [NEXT_DUE]  # Only the next month's rent.
+    assert all(day.closing_balance == Decimal("1000") for day in left_out if day.date < NEXT_DUE)
+
+
+def test_already_in_the_balance_means_nothing_on_any_other_day():
+    account = Account(Decimal("1000"), BALANCE_DATE)
+    paid_on = date(2027, 1, 2)
+    assert project(account, [], [RENT], HORIZON, (_in_balance(paid_on),)) == project(account, [], [RENT], HORIZON, (_paid(paid_on),))
+    complete = Account(Decimal("1000"), BALANCE_DATE, day_complete=True)  # Left out either way.
+    assert project(complete, [], [RENT], HORIZON, (_in_balance(BALANCE_DATE),)) == project(complete, [], [RENT], HORIZON, (_paid(BALANCE_DATE),))
+
+
+def _mark_in_balance(account, bill_id, paid_date, in_balance=True):
+    return web.post(f"{account}/bills/{bill_id}/paid-early", json={"due_date": DUE.isoformat(), "paid_date": paid_date.isoformat(), "in_balance": in_balance})
+
+
+def test_marking_paid_on_the_balance_date_and_already_in_the_balance(plan):
+    account, bill_id = plan
+    answer = _mark_in_balance(account, bill_id, BALANCE_DATE)
+    assert answer.status_code == 200, answer.json()
+    assert answer.json()["in_balance"] is True
+    assert web.get(f"{account}/overrides").json() == [answer.json()]
+    after = _projection(account)
+    assert after[BALANCE_DATE.isoformat()]["events"] == []
+    assert after["2027-01-05"]["events"] == []
+    assert after["2027-01-05"]["closing_balance"] == "1000"
+
+
+def test_marking_paid_on_the_balance_date_and_not_in_the_balance(plan):
+    account, bill_id = plan
+    answer = _mark_in_balance(account, bill_id, BALANCE_DATE, in_balance=False)
+    assert answer.status_code == 200, answer.json()
+    assert "in_balance" not in answer.json()  # The shape older apps know.
+    day = _projection(account)[BALANCE_DATE.isoformat()]
+    assert [(event["name"], event["paid_early"]) for event in day["events"]] == [("Rent", True)]
+    assert day["closing_balance"] == "900"
+
+
+def test_already_in_the_balance_is_kept_only_for_the_balance_date(plan):
+    account, bill_id = plan
+    answer = _mark_in_balance(account, bill_id, date(2027, 1, 2))
+    assert answer.status_code == 200, answer.json()
+    assert "in_balance" not in answer.json()
+    assert [event["name"] for event in _projection(account)["2027-01-02"]["events"]] == ["Rent"]
+
+
+def test_marking_again_replaces_the_answer(plan):
+    account, bill_id = plan
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE, in_balance=False).status_code == 200
+    assert [mark.get("in_balance", False) for mark in web.get(f"{account}/overrides").json()] == [False]
+    assert _projection(account)[BALANCE_DATE.isoformat()]["closing_balance"] == "900"
+
+
+def test_a_new_balance_counts_the_payment_again(plan):
+    """The answer was about the balance it replaces. A new balance for the same day, not complete, is from before the payment."""
+    account, bill_id = plan
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
+    assert web.put(account, json={"starting_balance": "1000", "as_of": BALANCE_DATE.isoformat(), "day_complete": False}).status_code == 200
+    [mark] = web.get(f"{account}/overrides").json()
+    assert (mark["paid_early"], "in_balance" in mark) == (True, False)
+    assert _projection(account)[BALANCE_DATE.isoformat()]["closing_balance"] == "900"
+
+
+def test_a_new_balance_for_another_plan_keeps_the_answer(plan):
+    account, bill_id = plan
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
+    stranger = _sign_in("stranger@example.com")
+    assert web.put(account, json={"starting_balance": "5", "as_of": BALANCE_DATE.isoformat()}, headers=stranger).status_code == 404
+    assert web.get(f"{account}/overrides").json()[0]["in_balance"] is True
+
+
+def test_the_export_says_which_payments_are_already_in_the_balance(plan):
+    account, bill_id = plan
+    assert _mark_in_balance(account, bill_id, BALANCE_DATE).status_code == 200
+    assert web.post(f"{account}/bills/{bill_id}/paid-early", json={"due_date": NEXT_DUE.isoformat(), "paid_date": "2027-02-01"}).status_code == 200
+    marks = web.get(f"{account}/export").json()["overrides"]
+    assert [(mark["occurrence_date"], mark.get("in_balance")) for mark in marks] == [("2027-01-05", True), ("2027-02-05", None)]
+
+    workbook = load_workbook(BytesIO(web.get(f"{account}/export.xlsx").content))
+    assert [row[4] for row in workbook["Moved bills"].iter_rows(min_row=2, values_only=True)] == ["Paid early, already in balance", "Paid early"]
+
+
+@pytest.mark.sqlite_only
+@pytest.mark.parametrize("opened_first", [True, False])
+def test_saved_marks_are_counted_as_before_when_the_in_balance_column_is_added(tmp_path, opened_first):
+    path = tmp_path / "old.sqlite"
+    _migrate(path, "20261230_0008")
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("INSERT INTO accounts (id, starting_balance, as_of) VALUES (1, '10', '2026-12-30')")
+        connection.execute("""INSERT INTO items (id, account_id, kind, name, amount, variance_pct, recurrence_kind, recurrence_anchor, flexibility)
+            VALUES (1, 1, 'bill', 'Rent', '100', '0', 'MONTHLY', '2027-01-05', 'FIXED')""")
+        connection.execute("INSERT INTO overrides (account_id, item_id, occurrence_date, new_date, paid_early) VALUES (1, 1, '2027-01-05', '2026-12-30', 1)")
+    if opened_first:  # The API adds the column itself.
+        assert [move["in_balance"] for move in ScenarioStore(str(path)).list_overrides(1)] == [False]
+    _migrate(path)
+    store = ScenarioStore(str(path))
+    assert store.get_core_overrides(1) == (BillOccurrenceOverride("Rent", DUE, BALANCE_DATE, 1, True, False),)
+    with closing(sqlite3.connect(path)) as connection, connection:  # How the previous version saves a mark.
+        connection.execute("INSERT INTO overrides (account_id, item_id, occurrence_date, new_date, paid_early) VALUES (1, 1, '2027-02-05', '2027-02-01', 1)")
+    assert [move["in_balance"] for move in store.list_overrides(1)] == [False, False]
+    store.create_override(1, 1, date(2027, 3, 5), BALANCE_DATE, paid_early=True, in_balance=True)
+    store.create_override(1, 1, date(2027, 4, 5), date(2027, 4, 6), in_balance=True)  # Only a mark can be in the balance.
+    assert [move["in_balance"] for move in store.list_overrides(1)] == [False, False, True, False]

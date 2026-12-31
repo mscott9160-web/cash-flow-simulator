@@ -20,7 +20,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Quer
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
+from pydantic import AfterValidator, BaseModel, Field, SerializerFunctionWrapHandler, TypeAdapter, model_serializer
 from pydantic_core import PydanticCustomError
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.routing import Match
@@ -157,6 +157,8 @@ class OverrideRequest(BaseModel):
 class PaidEarlyRequest(BaseModel):
     due_date: PlanDate  # The payment's own date, as source_date in the projection.
     paid_date: PlanDate
+    # Paid on the balance date, and the balance already includes it, so it is not taken off again. Kept only for that day.
+    in_balance: bool = False
 
 
 class OverrideResponse(BaseModel):
@@ -167,6 +169,15 @@ class OverrideResponse(BaseModel):
     new_date: date
     created_at: str
     paid_early: bool = False  # True: the person paid it on new_date. False: a move, from a suggestion.
+    in_balance: bool = False  # Paid on the balance date, which the balance already includes. Left out when false.
+
+    @model_serializer(mode="wrap")
+    def _only_when_in_balance(self, handler: SerializerFunctionWrapHandler) -> dict:
+        """Older apps and exports keep the shape they know: the field is there only for a payment it applies to."""
+        data = handler(self)
+        if not self.in_balance:
+            data.pop("in_balance", None)
+        return data
 
 
 class RecurrenceResponse(BaseModel):
@@ -715,7 +726,10 @@ def create_account(request: AccountRequest, user_id: int = Depends(current_user_
 
 @app.put("/api/v1/accounts/{account_id}")
 def update_account(account_id: Id, request: AccountRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
-    """Starts the projection again from a new balance and date. The cushion, incomes, bills, and moved bills stay."""
+    """Starts the projection again from a new balance and date. The cushion, incomes, bills, and moved bills stay.
+
+    A payment marked as already in the balance was about the old one, so it is counted again unless the new date or day leaves it out.
+    """
     if not store.update_account(account_id, user_id, Account(request.starting_balance, request.as_of, day_complete=request.day_complete)):
         raise HTTPException(status_code=404, detail="Account not found")
     return {"id": account_id}
@@ -949,8 +963,10 @@ def mark_paid_early(account_id: Id, item_id: Id, request: PaidEarlyRequest, user
 
     Unlike a move, this is allowed when the balance already includes the payment or its day is complete: the projection then
     leaves it out, which is right, because it was paid. Marking the same payment again replaces its earlier mark or move.
+    Paid on the balance date of a day that is not complete, it is counted on that day unless in_balance says the balance has it.
     """
-    if store.get_account(account_id, user_id) is None:
+    account = store.get_account(account_id, user_id)
+    if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
     bill = next((record.item for record in store.list_items(account_id, "bill") if record.id == item_id), None)
     if bill is None:
@@ -966,7 +982,8 @@ def mark_paid_early(account_id: Id, item_id: Id, request: PaidEarlyRequest, user
     replaces = any(move["item_id"] == item_id and move["occurrence_date"] == request.due_date for move in store.list_overrides(account_id))
     if not replaces and store.count_overrides(account_id) >= MAX_OVERRIDES:
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved or paid-early bills. Undo one to add another.")
-    override_id = store.create_override(account_id, item_id, request.due_date, request.paid_date, paid_early=True)
+    in_balance = request.in_balance and request.paid_date == account.as_of  # On any other day it would mean nothing.
+    override_id = store.create_override(account_id, item_id, request.due_date, request.paid_date, paid_early=True, in_balance=in_balance)
     if override_id is None:  # Deleted since the check above.
         raise HTTPException(status_code=404, detail="Bill not found")
     return next(move for move in store.list_overrides(account_id) if move["id"] == override_id)
