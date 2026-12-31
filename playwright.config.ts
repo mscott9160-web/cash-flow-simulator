@@ -24,6 +24,18 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
+  // Screenshot baselines (visual.spec.ts). CI never writes a missing one, so a retry cannot
+  // compare a picture with itself. New baselines come from the CI workflow's update-baselines run.
+  updateSnapshots: process.env.CI ? "none" : "missing",
+  expect: {
+    toHaveScreenshot: {
+      animations: "disabled",
+      caret: "hide",
+      // Room for small anti-aliasing changes, not for a moved or recolored part.
+      maxDiffPixelRatio: 0.002,
+      threshold: 0.2,
+    },
+  },
   use: {
     baseURL: `http://127.0.0.1:${frontendPort}`,
     // Local runs have no retries, so keep the recording of a failure.

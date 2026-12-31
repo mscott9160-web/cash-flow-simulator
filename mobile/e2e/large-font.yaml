@@ -1,0 +1,35 @@
+# Android only, with the phone's text at twice its size (font_scale 2.0), set by run.sh.
+# Opens the plan made by large-font-sign-up.yaml again, so the app starts at the new size.
+# The tab names must still be on the screen. The pictures are for a person to check that no
+# name is cut short, since the test tool reads a tab's full name even when it is shortened.
+appId: com.developerfromspace.cashflow
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: update-balance
+    timeout: 60000
+- runFlow: go-to-top.yaml
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-large-font-projection
+- assertVisible: Projection tab
+- assertVisible: Income tab
+- assertVisible: Bills tab
+- assertVisible: Assumptions tab
+- tapOn: Bills tab
+- extendedWaitUntil:
+    visible:
+      text: Bills tab
+      selected: true
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-large-font-bills
+- runFlow: close-password-prompt.yaml
+- tapOn: Settings
+- extendedWaitUntil:
+    visible:
+      id: theme-dusk
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-large-font-settings

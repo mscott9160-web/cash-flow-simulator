@@ -2,6 +2,12 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      update-baselines:
+        description: Make new screenshot baselines and upload them as an artifact
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -36,8 +42,28 @@ jobs:
         run: npm run build
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+      # Screenshot baselines are made and compared only here, on Linux. See docs/PROGRESS.md.
+      - name: Make new screenshot baselines
+        if: inputs.update-baselines
+        run: npx playwright test tests/e2e/visual.spec.ts --update-snapshots=all
+      - name: Upload new screenshot baselines
+        if: inputs.update-baselines
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-baselines
+          path: tests/e2e/visual.spec.ts-snapshots
+          retention-days: 14
       - name: Run web E2E
         run: npm run e2e
+      # The expected, actual and diff pictures of any screenshot that changed.
+      - name: Upload screenshot differences
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-differences
+          path: test-results/**/*.png
+          if-no-files-found: ignore
+          retention-days: 14
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 20

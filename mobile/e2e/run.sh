@@ -73,3 +73,12 @@ appearance dark
 check look-dark.yaml
 appearance light
 check look-light.yaml
+if [ "$(uname)" != Darwin ]; then
+  # The phone's text at twice its size. Its pictures are kept with the others.
+  adb shell am force-stop com.developerfromspace.cashflow
+  sleep 5
+  check large-font-sign-up.yaml
+  adb shell settings put system font_scale 2.0
+  check large-font.yaml
+  adb shell settings put system font_scale 1.0
+fi

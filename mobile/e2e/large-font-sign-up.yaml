@@ -1,0 +1,12 @@
+# Android only. Makes a made-up account at the usual text size. run.sh then sets the phone's
+# text to twice its size (font_scale 2.0) and runs large-font.yaml.
+appId: com.developerfromspace.cashflow
+env:
+  EMAIL: large-${Date.now()}@example.com
+  PASSWORD: correct-horse-battery-staple
+---
+- runFlow: sign-up.yaml
+- extendedWaitUntil:
+    visible:
+      id: update-balance
+    timeout: 60000
