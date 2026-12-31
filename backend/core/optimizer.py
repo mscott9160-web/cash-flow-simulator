@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from .models import Account, Bill, BillOccurrenceOverride, Flexibility, IncomeSource
-from .projection import event_amount, index_overrides, posted_date, project
+from .projection import event_amount, index_overrides, override_for, posted_date, project
 from .recurrence import expand_recurrence
 from .scheduling import allowed_bill_dates
 
@@ -117,11 +117,13 @@ def optimize_schedule(
     closings = [day.closing_balance for day in baseline]
     first = account.first_day
     end = account.as_of + timedelta(days=horizon_days - 1)
+    saved = index_overrides(overrides)
     movable = [
         (bill, occurrence, count * event_amount(bill.amount, bill.variance_pct), [day for day in allowed_bill_dates(bill, occurrence) if first <= day <= end])
         for bill in bills
         if bill.flexibility != Flexibility.FIXED
         for occurrence, count in Counter(expand_recurrence(bill.recurrence, account.as_of, end)).items()  # Two on one date move together.
+        if not getattr(override_for(bill, occurrence, saved), "paid_early", False)  # Already paid, so it cannot move.
     ]
 
     while current_negative and len(moves) < MAX_MOVES:

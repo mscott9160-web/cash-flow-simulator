@@ -24,11 +24,19 @@ def index_overrides(overrides: tuple[BillOccurrenceOverride, ...]) -> OverrideIn
     return index
 
 
-def posted_date(bill: Bill, occurrence: date, overrides: OverrideIndex) -> date:
-    """The day a bill is paid: where it was moved to, or its own date."""
+def override_for(bill: Bill, occurrence: date, overrides: OverrideIndex) -> BillOccurrenceOverride | None:
+    """The saved move or paid-early mark for this payment, if there is one."""
     for override in overrides.get((bill.name, occurrence), ()):
         if override.bill_id is None or override.bill_id == bill.item_id:
-            return override.new_date
+            return override
+    return None
+
+
+def posted_date(bill: Bill, occurrence: date, overrides: OverrideIndex) -> date:
+    """The day a bill is paid: where it was moved to, or its own date."""
+    override = override_for(bill, occurrence, overrides)
+    if override is not None:
+        return override.new_date
     return shift_business_day(occurrence, 1) if bill.flexibility == Flexibility.FIXED else occurrence
 
 
@@ -56,7 +64,9 @@ def project(
         for source_date in expand_recurrence(bill.recurrence, account.as_of - MAX_SHIFT, end + MAX_SHIFT):
             posted = posted_date(bill, source_date, override_index)
             if first <= posted <= end:
-                events.setdefault(posted, []).append(Event(bill.name, -event_amount(bill.amount, bill.variance_pct), source_date, posted, EventKind.BILL))
+                override = override_for(bill, source_date, override_index)
+                paid_early = override is not None and override.paid_early
+                events.setdefault(posted, []).append(Event(bill.name, -event_amount(bill.amount, bill.variance_pct), source_date, posted, EventKind.BILL, paid_early))
     result: list[ProjectedDay] = []
     balance = account.starting_balance
     for offset in range(horizon_days):
