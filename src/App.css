@@ -589,18 +589,17 @@ h2 {
     400 16px Georgia,
     serif;
 }
+/* Any day opens its details, as in the calendar. */
 .day-button {
   border-inline: 0;
   border-bottom: 0;
   background: transparent;
+  color: inherit;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
   font-family: inherit;
 }
-.day-button.danger {
-  cursor: pointer;
-}
-.day-button:hover.danger {
+.day-button:hover .date-block strong {
   text-decoration: underline;
 }
 .detail-panel {

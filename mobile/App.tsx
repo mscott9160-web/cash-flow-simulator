@@ -2330,17 +2330,21 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
       ))}
     </>
   );
-  return negative ? (
+  // Any day opens its details, as in the calendar.
+  const events = day.events.map((event) => {
+    const tag = paidTag(event, dateLabel);
+    return `${event.name} ${money(event.amount)}${tag ? `, ${tag}` : ""}`;
+  });
+  return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`View details for ${dateLabel(day.date)}, below zero`}
+      accessibilityLabel={`${longDate(day.date)}: ${events.join(", ") || "no scheduled events"}. Balance ${money(day.closing_balance)}${negative ? ", below zero" : ""}`}
+      accessibilityHint="Opens the day's details."
       onPress={() => onPress(day)}
-      style={[styles.dayRow, styles.dayDanger]}
+      style={[styles.dayRow, negative && styles.dayDanger, { minHeight: 44 }]}
     >
       {content}
     </Pressable>
-  ) : (
-    <View style={styles.dayRow}>{content}</View>
   );
 }
 /** Any projected day: a negative one from the list, or any day from the calendar. */
@@ -2371,7 +2375,7 @@ function DayDetailsModal({
     if (!saving) onClose();
   };
   async function markPaid(event: Event, paidDate: string) {
-    const bill = billOf(event.name, bills);
+    const bill = billOf(event, bills);
     if (!bill) throw new ServerError(`${event.name} is no longer in your plan.`);
     await markPaidEarly(token, accountId, bill.item_id, event.source_date, paidDate);
     onMarked();

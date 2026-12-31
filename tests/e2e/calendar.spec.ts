@@ -168,18 +168,33 @@ test("any day in the plan opens its details, also from the keyboard", async ({ p
   await expect(dialog.locator(".negative")).toHaveText("-$610");
 });
 
-test("the list still opens only days below zero", async ({ page }) => {
+test("the list opens any day too, each row named for a screen reader", async ({ page }) => {
   await mockPlan(page, days, { cushion: "100" });
   await panel(page)
     .getByRole("button", { name: /View all days/ })
     .click();
-  await panel(page).locator(".day-row").first().click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  const fine = panel(page).getByRole("button", {
+    name: "Friday, December 18: Phone -$60. Balance $240",
+    exact: true,
+  });
+  expect(Math.round((await fine.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+  await fine.click();
+  await expect(dialog.locator(".eyebrow")).toHaveText("Projected day");
+  await expect(dialog).toContainText("Phone: -$60");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(fine).toBeFocused(); // The keyboard goes back to the row.
+
   await panel(page)
-    .getByRole("button", { name: /Below zero/ })
-    .first()
+    .getByRole("button", { name: "Wednesday, December 16: no scheduled events. Balance $300" })
+    .press("Enter");
+  await expect(dialog).toContainText("No scheduled items.");
+  await page.keyboard.press("Escape");
+  await panel(page)
+    .getByRole("button", { name: "Monday, December 28: Rent -$700. Balance -$610, below zero" })
     .click();
-  await expect(page.getByRole("dialog").locator(".eyebrow")).toHaveText("Negative day");
+  await expect(dialog.locator(".eyebrow")).toHaveText("Negative day");
 });
 
 test("the calendar cells grow with the text size", async ({ page }) => {

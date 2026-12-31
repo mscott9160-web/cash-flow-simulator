@@ -1286,6 +1286,17 @@ function blankItem() {
   };
 }
 
+/** What a screen reader says for a day in the list, which opens its details. */
+function dayRowLabel(day: ProjectedDay) {
+  const events = day.events.map((event) => {
+    const tag = paidTag(event, shortDate);
+    return `${event.name} ${money(amount(event.amount))}${tag ? `, ${tag}` : ""}`;
+  });
+  const balance = money(amount(day.closing_balance));
+  const below = amount(day.closing_balance) < 0 ? ", below zero" : "";
+  return `${longDate(day.date)}: ${events.join(", ") || "no scheduled events"}. Balance ${balance}${below}`;
+}
+
 function CashflowApp({ authNotice }: { authNotice: string }) {
   const [token, setToken] = useState(() => getSession().token);
   const [isDemo, setIsDemo] = useState(() => getSession().isDemo);
@@ -1579,7 +1590,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
 
   /** Marks one payment paid early. A refusal is thrown, so the form can show it. */
   async function handleMarkPaid(event: Event, paidDate: string) {
-    const bill = billOf(event.name, items);
+    const bill = billOf(event, items);
     if (!accountId || !bill) throw new ServerError(`${event.name} is no longer in your plan.`, 404);
     await markPaidEarly(accountId, bill.item_id, event.source_date, paidDate);
     setError("");
@@ -2470,7 +2481,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                               : "day-row day-button"
                           }
                           key={`${day.date}-${index}`}
-                          onClick={() => amount(day.closing_balance) < 0 && setSelectedDay(day)}
+                          onClick={() => setSelectedDay(day)}
+                          aria-label={dayRowLabel(day)}
                         >
                           <div className="date-block">
                             <strong>

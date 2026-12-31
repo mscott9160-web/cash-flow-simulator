@@ -126,7 +126,7 @@ test("all text is readable in every theme", async ({ page }) => {
       await page.getByRole("button", { name: tab, exact: true }).click();
       expect.soft(await faintText(page), `${name}, ${tab}`).toEqual([]);
     }
-    for (const opener of ["Update balance", /cushion$/, /Add item/, /Below zero/]) {
+    for (const opener of ["Update balance", /cushion$/, /Add item/, /, below zero$/]) {
       await page.getByRole("button", { name: opener }).first().click();
       expect.soft(await faintText(page), `${name}, ${opener}`).toEqual([]);
       await page.keyboard.press("Escape");
