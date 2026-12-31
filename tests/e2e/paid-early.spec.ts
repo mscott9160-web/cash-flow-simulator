@@ -22,6 +22,7 @@ test("a bill can be marked paid early from its day, and the mark undone", async 
   // More than the balance, so its day is below zero and opens from the list.
   await startPlan(page, "100", undefined, { name: "Phone", amount: "500", date: due.value });
   const today = await day(page, 0);
+  const days = await Promise.all([10, 11, 12, 13, 14, 15].map((offset) => day(page, offset)));
   const paidOn = await day(page, 2);
   const list = page.locator(".day-list");
   await page.getByRole("button", { name: /View all days/ }).click();
@@ -38,17 +39,24 @@ test("a bill can be marked paid early from its day, and the mark undone", async 
   const date = form.getByLabel("Date paid");
   await expect(date).toBeFocused();
   await expect(date).toHaveValue(today.value);
-  await expect(form).toContainText(`Due ${due.shown}. You can pick up to 31 days early.`);
-  await expect(date).toHaveAttribute("max", due.value);
+  // A fixed bill due on a weekend is counted on the next working day, which can also be chosen.
+  const latest = (await date.getAttribute("max"))!;
+  const counted = days.find((offset) => offset.value === latest)!;
+  expect(counted).toBeDefined();
+  await expect(form).toContainText(
+    `Due ${due.shown}${latest === due.value ? "" : `, counted on ${counted.shown}`}. You can pick up to 31 days early.`,
+  );
 
   // The server's reasons are shown in the form.
   await date.fill((await day(page, 10 - 32)).value);
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form.getByRole("alert")).toHaveText("You can mark a payment up to 31 days early.");
   await expect(date).toHaveAttribute("aria-invalid", "true");
-  await date.fill((await day(page, 11)).value);
+  await date.fill(days[days.indexOf(counted) + 1].value);
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(form.getByRole("alert")).toHaveText("Pick a date on or before the due date.");
+  await expect(form.getByRole("alert")).toHaveText(
+    "Pick a date on or before the day this payment is counted.",
+  );
 
   // Cancel gives the keyboard back to the button, and Escape closes only the form.
   await form.getByRole("button", { name: "Cancel" }).click();
@@ -217,4 +225,118 @@ test("on a narrow screen the form fits and its buttons are big enough to tap", a
     .locator(".detail-panel")
     .evaluate((panel) => panel.scrollWidth > panel.clientWidth + 1);
   expect(overflows).toBe(false);
+});
+
+const bill = (name: string, amount: number, date: string, changes = {}) => ({
+  name,
+  amount: String(amount),
+  source_date: date,
+  posted_date: date,
+  kind: "bill" as const,
+  ...changes,
+});
+
+test("two bills with one name on a day each have their own button and form", async ({ page }) => {
+  const days = plan(TODAY, 300, [["2026-12-18", -1000]]).map((day) =>
+    day.date === "2026-12-18"
+      ? {
+          ...day,
+          events: [
+            bill("Rent", -700, day.date, { item_id: 1 }),
+            bill("Rent", -300, day.date, { item_id: 2 }),
+          ],
+        }
+      : day,
+  );
+  const { sent } = await mockPlan(page, days, {
+    bills: [item("bill", 1, "Rent"), item("bill", 2, "Rent", { amount: "300" })],
+  });
+  await page.locator(".day-row.danger").first().click();
+  const details = page.getByRole("dialog");
+  const big = details.getByRole("button", { name: "I paid this early: Rent, -$700" });
+  const small = details.getByRole("button", { name: "I paid this early: Rent, -$300" });
+  await small.click();
+  await expect(details.getByRole("form")).toHaveCount(1);
+  await expect(big).toBeDisabled(); // One form at a time.
+  await details.getByRole("button", { name: "Cancel" }).click();
+  await expect(small).toBeFocused();
+
+  await small.click();
+  await details.getByLabel("Date paid").fill("2026-12-17");
+  await details.getByRole("button", { name: "Save" }).click();
+  await expect(details.locator(".paid-notice")).toHaveText(
+    "Rent, due Dec 18, marked paid on Dec 17.",
+  );
+  // Sent for the second bill, by its id, not the first one with that name.
+  expect(sent.filter((request) => request.method === "POST")).toEqual([
+    {
+      method: "POST",
+      path: "/bills/2/paid-early",
+      body: { due_date: "2026-12-18", paid_date: "2026-12-17" },
+    },
+  ]);
+});
+
+test("a fixed bill due on a weekend can be marked up to the day it is counted", async ({
+  page,
+}) => {
+  // Due Saturday the 19th, counted on Monday the 21st.
+  const days = plan(TODAY, 300, [["2026-12-21", -700]]).map((day) =>
+    day.date === "2026-12-21"
+      ? {
+          ...day,
+          events: [bill("Rent", -700, "2026-12-19", { posted_date: day.date, item_id: 1 })],
+        }
+      : day,
+  );
+  await mockPlan(page, days, { bills: [item("bill", 1, "Rent")] });
+  await page.locator(".day-row.danger").first().click();
+  const details = page.getByRole("dialog");
+  await details.getByRole("button", { name: "I paid this early: Rent" }).click();
+  const form = details.getByRole("form", { name: "When did you pay Rent?" });
+  await expect(form.getByLabel("Date paid")).toHaveAttribute("max", "2026-12-21");
+  await expect(form).toContainText(
+    "Due Dec 19, counted on Dec 21. You can pick up to 31 days early.",
+  );
+});
+
+test("new dates for a bill remove its paid-early mark, and the form says so first", async ({
+  page,
+}) => {
+  await signUp(page, `paid-early-edit-${crypto.randomUUID()}@example.com`);
+  const due = await day(page, 10);
+  await startPlan(page, "100", undefined, { name: "Phone", amount: "500", date: due.value });
+  await page.getByRole("button", { name: /View all days/ }).click();
+  await page.locator(".day-list .day-row.danger").first().click();
+  const details = page.getByRole("dialog");
+  await details.getByRole("button", { name: "I paid this early: Phone" }).click();
+  await details.getByLabel("Date paid").fill((await day(page, 2)).value);
+  await details.getByRole("button", { name: "Save" }).click();
+  await expect(details.locator(".paid-notice")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const marks = page.getByRole("region", { name: "Paid early" });
+  await expect(marks).toContainText("Phone: Paid early");
+
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Phone" }).click();
+  const form = page.locator("form.item-form");
+  const warning = form.locator(".marks-warning");
+  await expect(warning).toHaveText("");
+  await form.getByLabel("Name").fill("Phone plan"); // Not a date, so no warning.
+  await expect(warning).toHaveText("");
+  await form.getByLabel("First date").fill((await day(page, 12)).value);
+  await expect(warning).toHaveText(
+    "This bill has 1 payment marked paid early. Changing its dates removes that mark — mark it again after saving if you need to.",
+  );
+  await expect(warning).toHaveAttribute("role", "status");
+  await form.getByLabel("First date").fill(due.value); // Back as it was.
+  await expect(warning).toHaveText("");
+  await form.getByLabel("First date").fill((await day(page, 12)).value);
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Projection", exact: true }).click();
+  await expect(marks).toHaveCount(0);
+  await expect(page.locator(".day-row").filter({ hasText: "Phone plan" })).not.toContainText(
+    "Paid early",
+  );
 });

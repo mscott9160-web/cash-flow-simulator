@@ -5,15 +5,16 @@ import { relativeDate, shortDate } from "./dates";
 import {
   canMarkPaid,
   earliestPaidDate,
+  latestPaidDate,
+  markButtonName,
   paidHelp,
   paidNotice,
   paidQuestion,
   paidTag,
+  paymentKey,
   startingPaidDate,
 } from "./paidEarly";
 import { saveFailure } from "./saveOnce";
-
-const keyOf = (event: Event) => `${event.name}|${event.source_date}`;
 
 /**
  * The payments on one day in its details, each bill with "I paid this early".
@@ -21,14 +22,14 @@ const keyOf = (event: Event) => `${event.name}|${event.source_date}`;
  */
 export function DayEvents({
   events,
-  describe,
+  amountOf,
   disabled,
   onSave,
   onSaving,
 }: {
   events: Event[];
-  /** Such as "Rent: -$700". */
-  describe: (event: Event) => string;
+  /** Such as "-$700". */
+  amountOf: (event: Event) => string;
   disabled: boolean;
   onSave: (event: Event, paidDate: string) => Promise<void>;
   /** Locks the day details while a save is on its way. */
@@ -53,13 +54,13 @@ export function DayEvents({
       )}
       {events.length ? (
         events.map((event, index) => {
-          const key = keyOf(event);
+          const key = paymentKey(event);
           const tag = paidTag(event, shortDate);
           return (
             <div className="day-event" key={`${key}-${index}`}>
               <div className="day-event-line">
                 <p>
-                  {describe(event)}
+                  {event.name}: {amountOf(event)}
                   {tag && <span className="paid-tag">{tag}</span>}
                 </p>
                 {canMarkPaid(event) && open !== key && (
@@ -75,7 +76,7 @@ export function DayEvents({
                       setOpen(key);
                     }}
                     disabled={disabled || open !== null}
-                    aria-label={`I paid this early: ${event.name}`}
+                    aria-label={markButtonName(event, events, amountOf(event))}
                   >
                     I paid this early
                   </button>
@@ -120,7 +121,8 @@ function PaidEarlyForm({
   onCancel: () => void;
 }) {
   const due = event.source_date;
-  const [date, setDate] = useState(() => startingPaidDate(relativeDate(0), due));
+  const latest = latestPaidDate(event);
+  const [date, setDate] = useState(() => startingPaidDate(relativeDate(0), due, latest));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -173,7 +175,7 @@ function PaidEarlyForm({
           type="date"
           required
           min={earliestPaidDate(due)}
-          max={due}
+          max={latest}
           value={date}
           onChange={(change) => setDate(change.target.value)}
           disabled={saving}
@@ -182,7 +184,7 @@ function PaidEarlyForm({
         />
       </label>
       <p className="form-note" id={`${id}-help`}>
-        {paidHelp(due, shortDate)}
+        {paidHelp(due, shortDate, latest)}
       </p>
       {error && (
         <p className="form-error" id={`${id}-error`} role="alert">

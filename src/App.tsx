@@ -44,7 +44,15 @@ import { chartBalance, money, plainAmount } from "./money";
 import { safeToSpend } from "./safeToSpend";
 import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
 import { ProjectionCalendar } from "./ProjectionCalendar";
-import { billOf, markWords, paidNotice, paidTag } from "./paidEarly";
+import {
+  billOf,
+  marksOn,
+  marksWarning,
+  markWords,
+  paidNotice,
+  paidTag,
+  unmarkedNote,
+} from "./paidEarly";
 import { DayEvents } from "./DayEvents";
 import { onePress } from "./secondPress";
 import {
@@ -1485,6 +1493,19 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const paidMarks = overrides
     .filter((override) => override.paid_early && inPlan(override))
     .reverse();
+  // A bill's new dates remove its paid-early marks that no longer match a payment, so the form says so first.
+  const savedRule = editingItem?.recurrence;
+  const datesChanged =
+    savedRule !== undefined &&
+    (form.date !== savedRule.anchor ||
+      form.recurrence !== savedRule.kind ||
+      (form.recurrence === "SEMI_MONTHLY" &&
+        (form.firstDay !== String(savedRule.day_of_month ?? "") ||
+          form.secondDay !== String(savedRule.second_day_of_month ?? ""))));
+  const marksNote =
+    editingItem?.kind === "bill" && datesChanged
+      ? marksWarning(marksOn(editingItem.item_id, overrides, planStart))
+      : "";
   // The open day, as the plan shows it now.
   const shownDay =
     selectedDay && (days.find((day) => day.date === selectedDay.date) ?? selectedDay);
@@ -1524,7 +1545,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       const plan = await refreshAccount(accountId);
       if (undone && plan && isCovered(undone, plan)) {
         const day = shortDate(undone.occurrence_date);
-        note = `${undone.bill_name} is back on ${day}. Your balance already includes that day, so it is not counted again.`;
+        note = undone.paid_early
+          ? unmarkedNote(undone.bill_name, undone.occurrence_date, shortDate, true)
+          : `${undone.bill_name} is back on ${day}. Your balance already includes that day, so it is not counted again.`;
       }
       changed = true;
     } catch (changeError) {
@@ -1583,7 +1606,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     void changeSchedule(
       button,
       () => deleteOverride(accountId, mark.id),
-      `${mark.bill_name} is no longer marked paid early`,
+      unmarkedNote(mark.bill_name, mark.occurrence_date, shortDate, false),
       mark,
     );
   }
@@ -2610,7 +2633,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </p>
             <DayEvents
               events={shownDay.events}
-              describe={(event) => `${event.name}: ${money(amount(event.amount))}`}
+              amountOf={(event) => money(amount(event.amount))}
               disabled={loading}
               onSave={handleMarkPaid}
               onSaving={setMarkingPaid}
@@ -2770,6 +2793,11 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                   {MOVABILITY_HINT}
                 </p>
               </>
+            )}
+            {editingItem?.kind === "bill" && (
+              <p className="form-note marks-warning" role="status">
+                {marksNote}
+              </p>
             )}
             {itemError && (
               <p className="form-error" role="alert">

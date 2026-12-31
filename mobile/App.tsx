@@ -60,7 +60,7 @@ import { couldNotSave, useSaveItem } from "./saveItem";
 import { dayStatus, itemCount, longDate, STATUS } from "./calendar";
 import { ProjectionCalendar, ViewSwitch, type DaysView } from "./ProjectionCalendar";
 import { DayEvents } from "./DayEvents";
-import { billOf, markWords, paidTag } from "./paidEarly";
+import { billOf, marksOn, marksWarning, markWords, paidTag, unmarkedNote } from "./paidEarly";
 import { Setup } from "./Setup";
 import { SlowSaveNotice } from "./SlowSaveNotice";
 import {
@@ -1034,7 +1034,8 @@ function TabbedDashboard({
   cushion: string | null;
   loading: boolean;
   error: string;
-  onRefresh: () => void;
+  /** Done once the plan has loaded again, or could not. */
+  onRefresh: () => Promise<void>;
   onBalanceSaved: (isRead: boolean) => void;
   onDeleted: (item: SavedItem) => void;
   onFinishSetup: () => void;
@@ -1168,6 +1169,11 @@ function TabbedDashboard({
         knownIds={[...incomes, ...bills].map((item) => item.item_id)}
         token={token}
         accountId={accountId}
+        paidMarks={
+          modalItem?.kind === "bill"
+            ? marksOn(modalItem.item_id, overrides, projection[0]?.date ?? "")
+            : 0
+        }
         onClose={() => {
           setShowAdd(false);
           setModalItem(null);
@@ -1371,7 +1377,7 @@ function ProjectionTab({
   incomes: SavedItem[];
   bills: Bill[];
   cushion: string;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
   onBalanceSaved: (isRead: boolean) => void;
   onAdd: () => void;
   onEdit: (item: SavedItem) => void;
@@ -1399,13 +1405,15 @@ function ProjectionTab({
     onRefresh();
   };
   // Decided once the plan has loaded again, because the balance may have been changed on another device.
-  const undoText =
-    notice?.undone && notice.before !== optimization
-      ? undoNote(notice.undone, { projection: upcoming, bills }, dateLabel)
-      : "";
+  const undone = notice?.undone && notice.before !== optimization ? notice.undone : undefined;
+  const movedBack = undone ? undoNote(undone, { projection: upcoming, bills }, dateLabel) : "";
+  // A mark is not a move, so undoing one is said in its own words.
+  const undoText = undone?.paid_early
+    ? unmarkedNote(undone.bill_name, undone.occurrence_date, dateLabel, Boolean(movedBack))
+    : movedBack;
   const reload = () => {
     setNotice(null);
-    onRefresh();
+    return onRefresh();
   };
   const date = useToday();
   const answer = useRef<ComponentRef<typeof Text>>(null);
@@ -1617,6 +1625,7 @@ function ProjectionTab({
         token={token}
         accountId={accountId}
         bills={bills}
+        upToDate={upToDate}
         onMarked={reload}
         onClose={() => setSelectedDay(null)}
       />
@@ -2032,7 +2041,7 @@ function AppliedOverride({
     <View style={recommendationStyles.applied}>
       <View style={recommendationStyles.appliedCopy}>
         <Text style={styles.cardLabel}>
-          {override.paid_early ? "PAID EARLY" : "CHANGE IN YOUR PLAN"}
+          {override.paid_early ? "PAID EARLY" : "MOVED BY A SUGGESTION"}
         </Text>
         <Text style={recommendationStyles.recommendationTitle}>{override.bill_name}</Text>
         <Text style={recommendationStyles.recommendationText}>
@@ -2064,6 +2073,7 @@ function AddModal({
   knownIds,
   token,
   accountId,
+  paidMarks,
   onClose,
   onSaved,
 }: {
@@ -2072,6 +2082,8 @@ function AddModal({
   knownIds: number[];
   token: string;
   accountId: number;
+  /** How many of the bill's payments are marked paid early. New dates can remove those marks. */
+  paidMarks: number;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -2098,6 +2110,18 @@ function AddModal({
   const sheet = useRef<ComponentRef<typeof ScrollView>>(null);
   const [busy, setBusy] = useState(false);
   const close = () => !busy && onClose(); // Closing early would hide whether it was saved.
+  const savedRule = editingItem?.recurrence;
+  const datesChanged =
+    savedRule !== undefined &&
+    (anchor !== savedRule.anchor ||
+      recurrence !== savedRule.kind ||
+      (recurrence === "SEMI_MONTHLY" &&
+        (firstDay !== savedRule.day_of_month || secondDay !== savedRule.second_day_of_month)));
+  const marksNote = editingItem?.kind === "bill" && datesChanged ? marksWarning(paidMarks) : "";
+  // Said once when it appears.
+  useEffect(() => {
+    if (marksNote) AccessibilityInfo.announceForAccessibility(marksNote);
+  }, [marksNote]);
   const [problem, setProblem] = useState<{
     at: "amount" | "days" | "window" | "form";
     text: string;
@@ -2282,6 +2306,11 @@ function AddModal({
             </>
           )}
           {problemAt("form")}
+          {marksNote ? (
+            <Text accessibilityLiveRegion="polite" testID="marks-warning" style={styles.safeNote}>
+              {marksNote}
+            </Text>
+          ) : null}
           <SlowSaveNotice />
           <Action
             title={busy ? "Saving..." : `Save ${kind}`}
@@ -2354,6 +2383,7 @@ function DayDetailsModal({
   token,
   accountId,
   bills,
+  upToDate,
   onMarked,
   onClose,
 }: {
@@ -2362,8 +2392,10 @@ function DayDetailsModal({
   token: string;
   accountId: number;
   bills: Bill[];
-  /** A payment was marked paid early, so the plan loads again. */
-  onMarked: () => void;
+  /** False while the plan loads again, and after that fails. The day shown may be out of date then. */
+  upToDate: boolean;
+  /** A payment was marked paid early, so the plan loads again. Done once it has. */
+  onMarked: () => Promise<void>;
   onClose: () => void;
 }) {
   const { color } = useTheme();
@@ -2378,7 +2410,7 @@ function DayDetailsModal({
     const bill = billOf(event, bills);
     if (!bill) throw new ServerError(`${event.name} is no longer in your plan.`);
     await markPaidEarly(token, accountId, bill.item_id, event.source_date, paidDate);
-    onMarked();
+    await onMarked();
   }
   return (
     <Modal visible={Boolean(day)} animationType="slide" transparent onRequestClose={close}>
@@ -2417,7 +2449,7 @@ function DayDetailsModal({
               <DayEvents
                 key={day.date}
                 events={day.events}
-                disabled={false}
+                disabled={!upToDate}
                 onSave={markPaid}
                 onSaving={setSaving}
               />

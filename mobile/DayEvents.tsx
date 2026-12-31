@@ -5,10 +5,13 @@ import type { Event } from "./api";
 import {
   canMarkPaid,
   earliestPaidDate,
+  latestPaidDate,
+  markButtonName,
   paidHelp,
   paidNotice,
   paidQuestion,
   paidTag,
+  paymentKey,
   startingPaidDate,
 } from "./paidEarly";
 import { couldNotSave } from "./saveItem";
@@ -26,7 +29,6 @@ import {
 } from "./ui";
 import { themed, useTheme } from "./useTheme";
 
-const keyOf = (event: Event) => `${event.name}|${event.source_date}`;
 /** For tests: "Car repair" becomes "car-repair". */
 const slugOf = (name: string) => name.toLowerCase().trim().replace(/\W+/g, "-");
 
@@ -99,7 +101,11 @@ export function DayEvents({
         </Text>
       ) : null}
       {events.map((event, index) => {
-        const key = keyOf(event);
+        const key = paymentKey(event);
+        // Two bills with one name on a day get the bill's id in their test name.
+        const twin = events.some(
+          (other) => other !== event && other.kind === "bill" && other.name === event.name,
+        );
         const tag = paidTag(event, dateLabel);
         return (
           <View key={`${key}-${index}`}>
@@ -117,9 +123,9 @@ export function DayEvents({
                   else buttons.current.delete(key);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`I paid this early: ${event.name}`}
+                accessibilityLabel={markButtonName(event, events, money(event.amount))}
                 accessibilityState={{ disabled: disabled || open !== null }}
-                testID={`paid-early-${slugOf(event.name)}`}
+                testID={`paid-early-${slugOf(event.name)}${twin ? `-${event.item_id ?? index}` : ""}`}
                 disabled={disabled || open !== null}
                 onPress={() => {
                   setNotice("");
@@ -175,11 +181,12 @@ function PaidEarlyForm({
   const styles = useStyles();
   const paidStyles = usePaidStyles();
   const due = event.source_date;
-  const [date, setDate] = useState(() => startingPaidDate(today(), due));
+  const latest = latestPaidDate(event);
+  const [date, setDate] = useState(() => startingPaidDate(today(), due, latest));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const question = useRef<ComponentRef<typeof Text>>(null);
-  const help = paidHelp(due, dateLabel);
+  const help = paidHelp(due, dateLabel, latest);
   // Moves a screen reader into the form.
   useEffect(() => {
     if (question.current) AccessibilityInfo.sendAccessibilityEvent(question.current, "focus");
@@ -215,7 +222,7 @@ function PaidEarlyForm({
         value={date}
         onChange={setDate}
         earliest={earliestPaidDate(due)}
-        latest={due}
+        latest={latest}
         accessibilityHint={error ? `${error} ${help}` : help}
       />
       <Text style={styles.safeNote}>{help}</Text>
