@@ -10,6 +10,8 @@ import {
   monthName,
   monthOf,
   monthSummary,
+  openingMonth,
+  openingWeek,
   rowDate,
   statusMarks,
   statusWords,
@@ -164,8 +166,9 @@ function MonthCalendar({ days, cushion, onOpen }: CalendarProps) {
   const months = calendarMonths(days);
   const [chosen, setChosen] = useState<string | null>(null);
   const { today, covered } = useToday(days);
-  // Opens on the plan's first month, and goes back there when a new projection no longer has the chosen one.
-  const month = chosen && months.includes(chosen) ? chosen : months[0];
+  // Opens on the plan's first month, or the next when the first has only a few days, and goes back there
+  // when a new projection no longer has the chosen one.
+  const month = chosen && months.includes(chosen) ? chosen : openingMonth(days, cushion);
   if (!month) return null;
 
   return (
@@ -236,8 +239,9 @@ function WeekCalendar({ days, cushion, onOpen }: CalendarProps) {
   const weeks = calendarWeeks(days);
   const [chosen, setChosen] = useState<string | null>(null);
   const { today, covered } = useToday(days);
-  // Opens on the plan's first week, and goes back there when a new projection no longer has the chosen one.
-  const week = chosen && weeks.includes(chosen) ? chosen : weeks[0];
+  // Opens on the plan's first week, or the next when the first has only a few days, and goes back there
+  // when a new projection no longer has the chosen one.
+  const week = chosen && weeks.includes(chosen) ? chosen : openingWeek(days, cushion);
   if (!week) return null;
 
   return (

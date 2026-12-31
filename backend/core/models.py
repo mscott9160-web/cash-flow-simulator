@@ -71,6 +71,7 @@ class BillOccurrenceOverride:
     new_date: date
     bill_id: int | None = None
     paid_early: bool = False  # The person paid it on new_date, rather than the optimizer suggesting the move.
+    in_balance: bool = False  # Paid on the balance date, and the person said the balance already includes it.
 
 
 @dataclass(frozen=True)

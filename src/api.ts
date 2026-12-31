@@ -37,6 +37,8 @@ export type Override = {
   created_at: string;
   /** True: the person paid it on new_date. False: a move from a suggestion. */
   paid_early?: boolean;
+  /** Paid on the balance date, which already includes it. Only sent when true. */
+  in_balance?: boolean;
 };
 export type RecurrenceKind = "ONCE" | "WEEKLY" | "BIWEEKLY" | "SEMI_MONTHLY" | "MONTHLY";
 export type Recurrence = {
@@ -59,6 +61,7 @@ export type SavedItem = {
   window_end?: number;
 };
 
+import { paidEarlyBody } from "./paidEarly";
 import { endSession, getSession } from "./session";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
@@ -338,10 +341,11 @@ export async function markPaidEarly(
   billId: number,
   dueDate: string,
   paidDate: string,
+  inBalance = false, // Paid on the balance date, and the balance already includes it.
 ) {
   const response = await request(`/api/v1/accounts/${accountId}/bills/${billId}/paid-early`, {
     method: "POST",
-    body: JSON.stringify({ due_date: dueDate, paid_date: paidDate }),
+    body: JSON.stringify(paidEarlyBody(dueDate, paidDate, inBalance)),
   });
   return (await response.json()) as Override;
 }

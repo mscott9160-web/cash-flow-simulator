@@ -1937,6 +1937,39 @@ button.week-row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+.paid-form fieldset {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.paid-form legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--ink);
+  font: 700 14px/1.4 var(--sans);
+}
+.paid-form fieldset label {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  color: var(--ink);
+  font: 14px/1.4 var(--sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.paid-form input[type="radio"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
 .paid-form .dialog-actions {
   flex-wrap: wrap;
   margin-top: 4px;

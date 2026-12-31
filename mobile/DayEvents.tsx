@@ -3,8 +3,14 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 
 import type { Event } from "./api";
 import {
+  answerAfterDateChange,
+  asksInBalance,
   canMarkPaid,
   earliestPaidDate,
+  IN_BALANCE_UNANSWERED,
+  inBalanceNote,
+  inBalanceQuestion,
+  inBalanceToSend,
   latestPaidDate,
   markButtonName,
   paidHelp,
@@ -13,12 +19,14 @@ import {
   paidTag,
   paymentKey,
   startingPaidDate,
+  type Balance,
 } from "./paidEarly";
 import { couldNotSave } from "./saveItem";
 import {
   AccessibilityInfo,
   DateField,
   Pressable,
+  RadioRow,
   StyleSheet,
   Text,
   View,
@@ -53,6 +61,7 @@ const usePaidStyles = themed((color) =>
       marginTop: 10,
     },
     question: { color: color.ink, fontFamily: "Georgia", fontSize: 18, marginBottom: 12 },
+    inBalance: { color: color.ink, fontSize: 15, fontWeight: "700", marginTop: 12 },
     notice: {
       color: color.accent,
       backgroundColor: color.tint,
@@ -70,13 +79,17 @@ const usePaidStyles = themed((color) =>
  */
 export function DayEvents({
   events,
+  balance,
   disabled,
   onSave,
   onSaving,
 }: {
   events: Event[];
+  /** The plan's starting balance, so a payment on its date can be asked about. */
+  balance: Balance | null;
   disabled: boolean;
-  onSave: (event: Event, paidDate: string) => Promise<void>;
+  /** `inBalance`: paid on the balance date, and the balance already includes it. */
+  onSave: (event: Event, paidDate: string, inBalance: boolean) => Promise<void>;
   onSaving: (saving: boolean) => void;
 }) {
   const { color } = useTheme();
@@ -143,18 +156,25 @@ export function DayEvents({
             {open === key ? (
               <PaidEarlyForm
                 event={event}
+                balance={balance}
                 onCancel={() => {
                   returnTo.current = key;
                   setOpen(null);
                 }}
-                onSave={async (paidDate) => {
+                onSave={async (paidDate, inBalance) => {
                   onSaving(true);
                   try {
-                    await onSave(event, paidDate);
+                    await onSave(event, paidDate, inBalance);
                   } finally {
                     onSaving(false);
                   }
-                  const text = paidNotice(event.name, event.source_date, paidDate, dateLabel);
+                  const text = paidNotice(
+                    event.name,
+                    event.source_date,
+                    paidDate,
+                    dateLabel,
+                    inBalance,
+                  );
                   setOpen(null);
                   setNotice(text);
                   AccessibilityInfo.announceForAccessibility(text);
@@ -170,11 +190,13 @@ export function DayEvents({
 
 function PaidEarlyForm({
   event,
+  balance,
   onSave,
   onCancel,
 }: {
   event: Event;
-  onSave: (paidDate: string) => Promise<void>;
+  balance: Balance | null;
+  onSave: (paidDate: string, inBalance: boolean) => Promise<void>;
   onCancel: () => void;
 }) {
   const { color } = useTheme();
@@ -183,10 +205,14 @@ function PaidEarlyForm({
   const due = event.source_date;
   const latest = latestPaidDate(event);
   const [date, setDate] = useState(() => startingPaidDate(today(), due, latest));
+  const [inBalance, setInBalance] = useState<boolean | null>(null);
+  const [unanswered, setUnanswered] = useState(false); // Apart from `error`, which is about the date.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const question = useRef<ComponentRef<typeof Text>>(null);
   const help = paidHelp(due, dateLabel, latest);
+  const asks = asksInBalance(date.trim(), balance);
+  const inBalanceText = balance ? inBalanceQuestion(balance.amount) : "";
   // Moves a screen reader into the form.
   useEffect(() => {
     if (question.current) AccessibilityInfo.sendAccessibilityEvent(question.current, "focus");
@@ -199,10 +225,17 @@ function PaidEarlyForm({
       AccessibilityInfo.announceForAccessibility("Pick the day you paid it.");
       return;
     }
+    const send = inBalanceToSend(date.trim(), balance, inBalance);
+    if (send === null) {
+      setError("");
+      setUnanswered(true);
+      AccessibilityInfo.announceForAccessibility(`${IN_BALANCE_UNANSWERED} ${inBalanceText}`);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      await onSave(date.trim());
+      await onSave(date.trim(), send);
       // Gone once it is saved, so it stays locked until then.
     } catch (caught) {
       const text = couldNotSave(caught);
@@ -220,12 +253,58 @@ function PaidEarlyForm({
       <DateField
         label="Date paid"
         value={date}
-        onChange={setDate}
+        onChange={(value) => {
+          setDate(value);
+          setInBalance((answer) => answerAfterDateChange(date.trim(), value.trim(), answer));
+          setUnanswered(false);
+        }}
         earliest={earliestPaidDate(due)}
         latest={latest}
         accessibilityHint={error ? `${error} ${help}` : help}
       />
       <Text style={styles.safeNote}>{help}</Text>
+      {asks ? (
+        <>
+          {/* Read once, as the group's name, rather than again before it. */}
+          <Text
+            style={paidStyles.inBalance}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {inBalanceText}
+          </Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={inBalanceText}>
+            <RadioRow
+              label="Yes"
+              testID="in-balance-yes"
+              selected={inBalance === true}
+              onPress={() => {
+                setInBalance(true);
+                setUnanswered(false);
+              }}
+            />
+            <RadioRow
+              label="No"
+              testID="in-balance-no"
+              selected={inBalance === false}
+              onPress={() => {
+                setInBalance(false);
+                setUnanswered(false);
+              }}
+            />
+          </View>
+          {inBalance !== null ? (
+            <Text accessibilityLiveRegion="polite" style={styles.safeNote}>
+              {inBalanceNote(inBalance, date.trim(), dateLabel)}
+            </Text>
+          ) : null}
+          {unanswered ? (
+            <Text testID="in-balance-unanswered" style={styles.error}>
+              {IN_BALANCE_UNANSWERED}
+            </Text>
+          ) : null}
+        </>
+      ) : null}
       {error ? (
         <Text testID="paid-early-error" style={styles.error}>
           {error}

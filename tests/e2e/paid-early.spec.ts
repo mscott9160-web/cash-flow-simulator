@@ -423,3 +423,129 @@ test("the Week view tags a bill paid early, and its day opens with the paid-earl
   expect(outside).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test("paid on the balance date, the form asks whether the balance already includes it", async ({
+  page,
+}) => {
+  const days = plan(TODAY, 300, [["2026-12-18", -700]]).map((day, index) => ({
+    ...day,
+    ...(index === 0 ? { opening_balance: "300" } : {}),
+    ...(day.date === "2026-12-18"
+      ? { events: [bill("Rent", -700, day.date, { item_id: 1 })] }
+      : {}),
+  }));
+  const { sent } = await mockPlan(page, days, { bills: [item("bill", 1, "Rent")] });
+  const saved = () => sent.filter((request) => request.method === "POST").map(({ body }) => body);
+  await page.locator(".day-row.danger").first().click();
+  const details = page.getByRole("dialog");
+  const mark = details.getByRole("button", { name: "I paid this early: Rent" });
+  await mark.click();
+  const form = details.getByRole("form", { name: "When did you pay Rent?" });
+  const date = form.getByLabel("Date paid");
+  const question = form.getByRole("group", {
+    name: "Is this payment already in your balance of $300?",
+  });
+  const yes = question.getByRole("radio", { name: "Yes" });
+  const no = question.getByRole("radio", { name: "No" });
+  await expect(date).toHaveValue(TODAY); // The balance date.
+  await expect(question).toBeVisible();
+
+  // It must be answered, and the keyboard is taken to the answers.
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Choose yes or no.");
+  await expect(yes).toBeFocused();
+  await expect(yes).toHaveAttribute("aria-describedby", /unanswered/);
+  for (const answer of [yes, no]) await expect(answer).toHaveAttribute("aria-invalid", "true");
+  expect(saved()).toEqual([]);
+  // In order: the date, the answers, then the buttons.
+  await page.keyboard.press("Shift+Tab");
+  await expect(date).toBeFocused();
+  await no.focus();
+  await page.keyboard.press("Tab");
+  await expect(form.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // Each answer, with its words, is big enough to tap.
+  for (const label of await question.locator("label").all())
+    expect(Math.round((await label.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+
+  // Another day is not asked about, and coming back asks again.
+  await yes.check();
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(no).toHaveAttribute("aria-invalid", "false");
+  await expect(form.getByRole("status")).toHaveText("It will not be taken off your balance again.");
+  await date.fill("2026-12-17");
+  await expect(question).toHaveCount(0);
+  await date.fill(TODAY);
+  await expect(question).toBeVisible();
+  await expect(yes).not.toBeChecked();
+  await expect(no).not.toBeChecked();
+
+  // No: counted on that day, as before, and sent as before.
+  await no.check();
+  await expect(form.getByRole("status")).toHaveText("It will be taken off your balance on Dec 16.");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(details.locator(".paid-notice")).toHaveText(
+    "Rent, due Dec 18, marked paid on Dec 16.",
+  );
+  expect(saved()).toEqual([{ due_date: "2026-12-18", paid_date: TODAY }]);
+
+  // Yes: the server is told, so it is not taken off again.
+  await mark.click();
+  await yes.check();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(details.locator(".paid-notice")).toHaveText(
+    "Rent, due Dec 18, marked paid on Dec 16. It is already in your balance, so it is not taken off again.",
+  );
+  expect(saved()[1]).toEqual({ due_date: "2026-12-18", paid_date: TODAY, in_balance: true });
+});
+
+test("once the balance date is complete, the form does not ask", async ({ page }) => {
+  const days = plan(TODAY, 300, [["2026-12-18", -700]]).map((day) =>
+    day.date === "2026-12-18"
+      ? { ...day, events: [bill("Rent", -700, day.date, { item_id: 1 })] }
+      : day,
+  );
+  const { sent } = await mockPlan(page, days, {
+    bills: [item("bill", 1, "Rent")],
+    day_complete: true,
+  });
+  await page.locator(".day-row.danger").first().click();
+  const details = page.getByRole("dialog");
+  await details.getByRole("button", { name: "I paid this early: Rent" }).click();
+  const form = details.getByRole("form", { name: "When did you pay Rent?" });
+  await expect(form.getByLabel("Date paid")).toHaveValue(TODAY);
+  await expect(form.getByRole("group")).toHaveCount(0);
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(details.locator(".paid-notice")).toBeVisible();
+  expect(sent.filter((request) => request.method === "POST").map(({ body }) => body)).toEqual([
+    { due_date: "2026-12-18", paid_date: TODAY },
+  ]);
+});
+
+test("a payment already in the balance is not taken off again", async ({ page }) => {
+  localOnly();
+  await signUp(page, `paid-in-balance-${crypto.randomUUID()}@example.com`);
+  const due = await day(page, 10);
+  await startPlan(page, "100", undefined, { name: "Phone", amount: "500", date: due.value });
+  const list = page.locator(".day-list");
+  await page.getByRole("button", { name: /View all days/ }).click();
+  await list.locator(".day-row.danger").first().click();
+  const details = page.getByRole("dialog");
+  await details.getByRole("button", { name: "I paid this early: Phone" }).click();
+  const form = details.getByRole("form", { name: "When did you pay Phone?" });
+  await expect(form.getByLabel("Date paid")).toHaveValue((await day(page, 0)).value);
+  await form
+    .getByRole("group", { name: "Is this payment already in your balance of $100?" })
+    .getByRole("radio", { name: "Yes" })
+    .check();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(details.locator(".paid-notice")).toContainText("It is already in your balance");
+  await page.keyboard.press("Escape");
+
+  // Not counted today, nor on its due date, so no day goes below zero.
+  await expect(list.locator(".day-row").filter({ hasText: "Phone" })).toHaveCount(0);
+  await expect(list.locator(".day-row.danger")).toHaveCount(0);
+  const marks = page.getByRole("region", { name: "Paid early" });
+  await expect(marks).toContainText(
+    `Phone: Paid early, was due ${due.shown}, already in your balance`,
+  );
+});

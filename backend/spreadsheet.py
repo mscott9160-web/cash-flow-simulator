@@ -148,6 +148,12 @@ def _day_row(day: ProjectedDay, cushion: Decimal) -> list:
     return [day.date, Money(money_in), Money(money_out), Money(day.closing_balance), _yes(day.closing_balance < cushion)]
 
 
+def _mark_type(move: dict) -> str:
+    if not move.get("paid_early"):
+        return "Moved"
+    return "Paid early, already in balance" if move.get("in_balance") else "Paid early"
+
+
 def build_workbook(email: str | None, account: Account, incomes: list[ItemRecord], bills: list[ItemRecord], overrides: list[dict], days: list[ProjectedDay]) -> bytes:
     workbook = Workbook()
     workbook.remove(workbook.active)
@@ -156,7 +162,7 @@ def build_workbook(email: str | None, account: Account, incomes: list[ItemRecord
     _sheet(workbook, "Income", ITEM_HEADERS, [_item_row(record) for record in incomes])
     _sheet(workbook, "Bills", BILL_HEADERS, [_item_row(record) for record in bills])
     # Type, last so the other columns keep their places: a move from a suggestion, or a payment the person marked paid early on "Now on".
-    _sheet(workbook, "Moved bills", ["Bill", "Was due", "Now on", "Moved on", "Type"], [[Text(move["bill_name"]), move["occurrence_date"], move["new_date"], _moved_on(move["created_at"]), Text("Paid early" if move.get("paid_early") else "Moved")] for move in overrides])
+    _sheet(workbook, "Moved bills", ["Bill", "Was due", "Now on", "Moved on", "Type"], [[Text(move["bill_name"]), move["occurrence_date"], move["new_date"], _moved_on(move["created_at"]), Text(_mark_type(move))] for move in overrides])
     _sheet(workbook, "Next 90 days", ["Date", "Money in", "Money out", "Balance", "Below cushion"], [_day_row(day, account.cushion) for day in days])
     output = BytesIO()
     workbook.save(output)

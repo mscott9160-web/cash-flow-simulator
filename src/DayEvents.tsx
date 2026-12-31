@@ -3,8 +3,14 @@ import { flushSync } from "react-dom";
 import type { Event } from "./api";
 import { relativeDate, shortDate } from "./dates";
 import {
+  answerAfterDateChange,
+  asksInBalance,
   canMarkPaid,
   earliestPaidDate,
+  IN_BALANCE_UNANSWERED,
+  inBalanceNote,
+  inBalanceQuestion,
+  inBalanceToSend,
   latestPaidDate,
   markButtonName,
   paidHelp,
@@ -13,6 +19,7 @@ import {
   paidTag,
   paymentKey,
   startingPaidDate,
+  type Balance,
 } from "./paidEarly";
 import { saveFailure } from "./saveOnce";
 
@@ -23,6 +30,7 @@ import { saveFailure } from "./saveOnce";
 export function DayEvents({
   events,
   amountOf,
+  balance,
   disabled,
   onSave,
   onSaving,
@@ -30,8 +38,11 @@ export function DayEvents({
   events: Event[];
   /** Such as "-$700". */
   amountOf: (event: Event) => string;
+  /** The plan's starting balance, so a payment on its date can be asked about. */
+  balance: Balance | null;
   disabled: boolean;
-  onSave: (event: Event, paidDate: string) => Promise<void>;
+  /** `inBalance`: paid on the balance date, and the balance already includes it. */
+  onSave: (event: Event, paidDate: string, inBalance: boolean) => Promise<void>;
   /** Locks the day details while a save is on its way. */
   onSaving: (saving: boolean) => void;
 }) {
@@ -85,17 +96,20 @@ export function DayEvents({
               {open === key && (
                 <PaidEarlyForm
                   event={event}
+                  balance={balance}
                   onCancel={() => close(key)}
-                  onSave={async (paidDate) => {
+                  onSave={async (paidDate, inBalance) => {
                     onSaving(true);
                     try {
-                      await onSave(event, paidDate);
+                      await onSave(event, paidDate, inBalance);
                     } finally {
                       onSaving(false);
                     }
                     flushSync(() => {
                       setOpen(null);
-                      setNotice(paidNotice(event.name, event.source_date, paidDate, shortDate));
+                      setNotice(
+                        paidNotice(event.name, event.source_date, paidDate, shortDate, inBalance),
+                      );
                     });
                     noticeRef.current?.focus(); // Brings it into view and reads it out.
                   }}
@@ -113,20 +127,26 @@ export function DayEvents({
 
 function PaidEarlyForm({
   event,
+  balance,
   onSave,
   onCancel,
 }: {
   event: Event;
-  onSave: (paidDate: string) => Promise<void>;
+  balance: Balance | null;
+  onSave: (paidDate: string, inBalance: boolean) => Promise<void>;
   onCancel: () => void;
 }) {
   const due = event.source_date;
   const latest = latestPaidDate(event);
   const [date, setDate] = useState(() => startingPaidDate(relativeDate(0), due, latest));
+  const [inBalance, setInBalance] = useState<boolean | null>(null);
+  const [unanswered, setUnanswered] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const firstAnswer = useRef<HTMLInputElement>(null);
   const id = useId();
+  const asks = asksInBalance(date, balance);
 
   async function handleSave(submit: FormEvent) {
     submit.preventDefault();
@@ -136,10 +156,19 @@ function PaidEarlyForm({
       input.current?.focus();
       return;
     }
+    const send = inBalanceToSend(date, balance, inBalance);
+    if (send === null) {
+      flushSync(() => {
+        setError("");
+        setUnanswered(true);
+      });
+      firstAnswer.current?.focus();
+      return;
+    }
     setError("");
     setSaving(true);
     try {
-      await onSave(date);
+      await onSave(date, send);
       // Gone once it is saved, so it stays locked until then.
     } catch (saveError) {
       flushSync(() => {
@@ -177,7 +206,12 @@ function PaidEarlyForm({
           min={earliestPaidDate(due)}
           max={latest}
           value={date}
-          onChange={(change) => setDate(change.target.value)}
+          onChange={(change) => {
+            const next = change.target.value;
+            setDate(next);
+            setInBalance((answer) => answerAfterDateChange(date, next, answer));
+            setUnanswered(false);
+          }}
           disabled={saving}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-help ${id}-error` : `${id}-help`}
@@ -186,6 +220,38 @@ function PaidEarlyForm({
       <p className="form-note" id={`${id}-help`}>
         {paidHelp(due, shortDate, latest)}
       </p>
+      {asks && balance && (
+        <fieldset>
+          <legend>{inBalanceQuestion(balance.amount)}</legend>
+          {[true, false].map((value) => (
+            <label key={String(value)}>
+              <input
+                ref={value ? firstAnswer : undefined}
+                type="radio"
+                name={`${id}-in-balance`}
+                checked={inBalance === value}
+                onChange={() => {
+                  setInBalance(value);
+                  setUnanswered(false);
+                }}
+                disabled={saving}
+                aria-invalid={unanswered}
+                aria-describedby={unanswered ? `${id}-unanswered` : undefined}
+              />
+              {value ? "Yes" : "No"}
+            </label>
+          ))}
+          {/* Always there, even empty: a screen reader reads a status only when it was already on the page. */}
+          <p className="form-note" role="status">
+            {inBalance !== null && inBalanceNote(inBalance, date, shortDate)}
+          </p>
+          {unanswered && (
+            <p className="form-error" id={`${id}-unanswered`} role="alert">
+              {IN_BALANCE_UNANSWERED}
+            </p>
+          )}
+        </fieldset>
+      )}
       {error && (
         <p className="form-error" id={`${id}-error`} role="alert">
           {error}
