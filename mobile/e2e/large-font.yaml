@@ -2,13 +2,17 @@
 # Opens the plan made by large-font-sign-up.yaml again, so the app starts at the new size.
 # The tab names must still be on the screen. The pictures are for a person to check that no
 # name is cut short, since the test tool reads a tab's full name even when it is shortened.
+# On 2026-12-31 they showed "Projecti..." and "Assump..." cut short; the text-size polish item fixes that.
 appId: com.developerfromspace.cashflow
 ---
 - stopApp
 - launchApp
+# The larger text pushes the balance card below the screen, so wait for the plan by its tabs.
 - extendedWaitUntil:
-    visible:
-      id: update-balance
+    visible: Projection tab
+    timeout: 60000
+- extendedWaitUntil:
+    visible: Finish setting up
     timeout: 60000
 - runFlow: go-to-top.yaml
 - waitForAnimationToEnd
