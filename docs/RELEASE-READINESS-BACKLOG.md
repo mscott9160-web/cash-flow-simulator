@@ -256,7 +256,7 @@ Do not add these during this release-readiness phase:
 - Budgeting, categorization, or transaction analysis.
 - Net worth, debt payoff, or investment forecasting.
 - Payment execution or biller integrations.
-- Notifications, other than account emails.
+- Notifications, other than account emails. Update 2026-12-30: the owner approved planning phone reminders and an "Add to calendar" file as an exception; see [REMINDERS-PLAN.md](REMINDERS-PLAN.md). Live sync into the phone calendar or Apple Reminders stays deferred.
 - Household collaboration.
 - Multi-step optimization or scenario history.
 
