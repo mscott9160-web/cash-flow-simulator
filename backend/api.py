@@ -217,6 +217,7 @@ class EventResponse(BaseModel):
     posted_date: date
     kind: str
     paid_early: bool = False  # A bill the person paid before source_date, its due date.
+    item_id: int | None = None  # The saved bill, so two bills with the same name can be told apart. None for income.
 
 
 class ProjectedDayResponse(BaseModel):
@@ -1025,7 +1026,7 @@ def _projection_response(account: Account, incomes: list[IncomeSource], bills: l
         ProjectedDayResponse(
             date=day.date,
             opening_balance=day.opening_balance,
-            events=[EventResponse(name=event.name, amount=event.amount, source_date=event.source_date, posted_date=event.posted_date, kind=event.kind.value, paid_early=event.paid_early) for event in day.events],
+            events=[EventResponse(name=event.name, amount=event.amount, source_date=event.source_date, posted_date=event.posted_date, kind=event.kind.value, paid_early=event.paid_early, item_id=event.item_id) for event in day.events],
             closing_balance=day.closing_balance,
         )
         for day in series

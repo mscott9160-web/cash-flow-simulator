@@ -66,7 +66,7 @@ def project(
             if first <= posted <= end:
                 override = override_for(bill, source_date, override_index)
                 paid_early = override is not None and override.paid_early
-                events.setdefault(posted, []).append(Event(bill.name, -event_amount(bill.amount, bill.variance_pct), source_date, posted, EventKind.BILL, paid_early))
+                events.setdefault(posted, []).append(Event(bill.name, -event_amount(bill.amount, bill.variance_pct), source_date, posted, EventKind.BILL, paid_early, bill.item_id))
     result: list[ProjectedDay] = []
     balance = account.starting_balance
     for offset in range(horizon_days):

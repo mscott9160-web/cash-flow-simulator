@@ -130,9 +130,33 @@ def test_marking_paid_after_the_balance_date_tags_the_event(plan):
     account, bill_id = plan
     assert _mark(account, bill_id, date(2027, 1, 2)).status_code == 200
     after = _projection(account)
-    assert after["2027-01-02"]["events"] == [{"name": "Rent", "amount": "-100", "source_date": "2027-01-05", "posted_date": "2027-01-02", "kind": "bill", "paid_early": True}]
+    assert after["2027-01-02"]["events"] == [{"name": "Rent", "amount": "-100", "source_date": "2027-01-05", "posted_date": "2027-01-02", "kind": "bill", "paid_early": True, "item_id": bill_id}]
     assert after["2027-01-05"]["events"] == []
     assert after["2027-02-05"]["events"][0]["paid_early"] is False
+
+
+def test_events_name_their_bill_even_when_two_bills_share_a_name(plan):
+    account, bill_id = plan
+    second = {"name": "Rent", "amount": "40", "recurrence": {"kind": "MONTHLY", "anchor": DUE.isoformat(), "day_of_month": 5}, "flexibility": "FIXED"}
+    second_id = web.post(f"{account}/bills", json=second).json()["id"]
+    income = {"name": "Pay", "amount": "50", "recurrence": {"kind": "MONTHLY", "anchor": DUE.isoformat(), "day_of_month": 5}}
+    web.post(f"{account}/incomes", json=income)
+    events = _projection(account)["2027-01-05"]["events"]
+    assert sorted((event["kind"], event["amount"], event["item_id"]) for event in events) == [("bill", "-100", bill_id), ("bill", "-40", second_id), ("income", "50", None)]
+
+    # Marking one of them leaves the other on its due date.
+    assert _mark(account, second_id, date(2027, 1, 2)).status_code == 200
+    after = _projection(account)
+    assert [(event["item_id"], event["paid_early"]) for event in after["2027-01-02"]["events"]] == [(second_id, True)]
+    assert [(event["item_id"], event["paid_early"]) for event in after["2027-01-05"]["events"] if event["kind"] == "bill"] == [(bill_id, False)]
+
+
+def test_projected_events_carry_the_bill_id():
+    account = Account(Decimal("1000"), BALANCE_DATE)
+    pay = IncomeSource("Pay", Decimal("50"), RecurrenceRule(RecurrenceType.MONTHLY, DUE, 5))
+    other = Bill("Rent", Decimal("40"), RecurrenceRule(RecurrenceType.MONTHLY, DUE, 5), Flexibility.FIXED, item_id=8)
+    events = _by_day(project(account, [pay], [RENT, other], HORIZON))[DUE].events
+    assert sorted((event.kind.value, event.item_id) for event in events) == [("bill", 7), ("bill", 8), ("income", None)]
 
 
 def test_paid_today_and_on_the_due_date_are_accepted(plan):

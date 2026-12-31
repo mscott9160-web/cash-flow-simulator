@@ -51,11 +51,15 @@ export function paidTag(event: Posted, short: ShortDate) {
 export const markWords = (mark: Mark, short: ShortDate) =>
   mark.paid_early ? `Paid early, was due ${short(mark.occurrence_date)}` : "";
 
-/** The saved bill that a payment in the projection belongs to. The projection names bills, it has no ids. */
-export function billOf<Bill extends { kind?: string; name: string; enabled?: boolean }>(
-  name: string,
-  bills: Bill[],
-) {
-  const named = bills.filter((bill) => bill.kind !== "income" && bill.name === name);
+/**
+ * The saved bill that a payment in the projection belongs to, by its id. A server from before events had ids
+ * only gives the name, so then it is the bill with that name.
+ */
+export function billOf<
+  Bill extends { item_id: number; kind?: string; name: string; enabled?: boolean },
+>(event: { name: string; item_id?: number | null }, bills: Bill[]) {
+  const ownBills = bills.filter((bill) => bill.kind !== "income");
+  if (event.item_id != null) return ownBills.find((bill) => bill.item_id === event.item_id);
+  const named = ownBills.filter((bill) => bill.name === event.name);
   return named.find((bill) => bill.enabled !== false) ?? named[0];
 }

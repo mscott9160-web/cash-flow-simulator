@@ -64,16 +64,33 @@ for (const [copy, paid] of Object.entries(copies))
       expect(paid.markWords({ occurrence_date: "2026-12-28" }, short)).toBe(""); // An older server.
     });
 
-    test("a payment belongs to the bill with its name", () => {
+    test("a payment belongs to the bill with its id, even when two share a name", () => {
+      const bills = [
+        { item_id: 1, kind: "income", name: "Rent", enabled: true },
+        { item_id: 2, kind: "bill", name: "Rent", enabled: false },
+        { item_id: 3, kind: "bill", name: "Rent", enabled: true },
+        { item_id: 4, kind: "bill", name: "Phone", enabled: true },
+        { item_id: 5, kind: "bill", name: "Rent", enabled: true },
+      ];
+      expect(paid.billOf({ name: "Rent", item_id: 5 }, bills)?.item_id).toBe(5);
+      expect(paid.billOf({ name: "Rent", item_id: 3 }, bills)?.item_id).toBe(3);
+      // The id wins over the name, and an income is never the bill.
+      expect(paid.billOf({ name: "Phone", item_id: 5 }, bills)?.item_id).toBe(5);
+      expect(paid.billOf({ name: "Rent", item_id: 1 }, bills)).toBeUndefined();
+      expect(paid.billOf({ name: "Rent", item_id: 99 }, bills)).toBeUndefined(); // Deleted since.
+    });
+
+    test("without an id, as from an older server, it is the bill with that name", () => {
       const bills = [
         { item_id: 1, kind: "income", name: "Rent", enabled: true },
         { item_id: 2, kind: "bill", name: "Rent", enabled: false },
         { item_id: 3, kind: "bill", name: "Rent", enabled: true },
         { item_id: 4, kind: "bill", name: "Phone", enabled: true },
       ];
-      expect(paid.billOf("Rent", bills)?.item_id).toBe(3); // Paused bills are not in the projection.
-      expect(paid.billOf("Phone", bills)?.item_id).toBe(4);
-      expect(paid.billOf("Gym", bills)).toBeUndefined();
-      expect(paid.billOf("Rent", [bills[1]])?.item_id).toBe(2);
+      expect(paid.billOf({ name: "Rent" }, bills)?.item_id).toBe(3); // Paused bills are not in the projection.
+      expect(paid.billOf({ name: "Rent", item_id: null }, bills)?.item_id).toBe(3);
+      expect(paid.billOf({ name: "Phone" }, bills)?.item_id).toBe(4);
+      expect(paid.billOf({ name: "Gym" }, bills)).toBeUndefined();
+      expect(paid.billOf({ name: "Rent" }, [bills[1]])?.item_id).toBe(2);
     });
   });

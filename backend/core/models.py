@@ -81,6 +81,7 @@ class Event:
     posted_date: date
     kind: EventKind
     paid_early: bool = False  # A bill paid before source_date, its due date.
+    item_id: int | None = None  # The saved bill it belongs to. None for income, and for a bill that is not saved.
 
 
 @dataclass(frozen=True)

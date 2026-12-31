@@ -6,6 +6,8 @@ export type Event = {
   kind: "income" | "bill";
   /** A bill the person paid on posted_date, before source_date, its due date. */
   paid_early?: boolean;
+  /** The saved bill it belongs to. Null for income. */
+  item_id?: number | null;
 };
 export type ProjectedDay = {
   date: string;
