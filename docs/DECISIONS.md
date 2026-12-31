@@ -132,6 +132,16 @@ Mark a bill paid early (owner decision, 2026-12-30, an exception to the 2026-12-
 - **Paid means paid.** If the paid day is before the balance date, or is the balance date and that day is complete, the balance already includes the payment, so it leaves the projection. Otherwise it is counted on the paid day and tagged "paid early". Unlike a move, a mark is accepted on a completed day. Suggestions never move a payment marked paid early, and a move cannot replace a mark until it is undone.
 - **Stored as a moved payment with a flag**, so Undo, the 500 limit, and deleting the bill work as they do for moves. A database change (`overrides.paid_early`) tells the two apart; moves saved earlier stay moves.
 
+UI and UX polish before launch (owner decision, 2026-12-31). The whole team reviewed the website from screenshots. Polish and fixes are inside the freeze; the phone chart below is an exception.
+
+- **Order:** first a safety net (screenshot baselines, automatic accessibility checks, a large-text check on web and phone), then one change per pull request: base style fixes and the logo, shared sizes and spacing for web and phone, text that grows with the person's text size with nothing under 12px, clearer headers and wording, tidier item rows and Settings, grouped quiet days in the list, a calendar that matches the rest of the app, and an easier phone-width dashboard.
+- **Logo:** "$" on the website and the phone.
+- **"Assumptions" becomes "Spending".**
+- **Text size:** the full change to sizes that follow the person's setting, done now, not only a 12px minimum.
+- **A small 90-day chart on the phone app** (exception to the freeze).
+- **"An estimate from your plan, not financial advice"** also appears on the what-if result and the suggestion card.
+- **Paid early on the balance date:** when the paid day is the balance date and that day is not complete, the form asks whether the payment is already in the balance, so it is never counted twice.
+
 ## Open Infrastructure Inputs
 
 These require owner credentials or account decisions before implementation:

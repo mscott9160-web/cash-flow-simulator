@@ -29,6 +29,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 **Reminders plan (2026-12-30):** Planning only, owner-approved. Phone reminders come first, then an "Add to calendar" file; deeper calendar sync is left for later. The owner chose the suggested answers to its four questions on 2026-12-31. Nothing is built yet. See [REMINDERS-PLAN.md](REMINDERS-PLAN.md).
 
+**UI and UX polish (2026-12-31):** Owner-approved after a whole-team review. A safety net of screenshot and accessibility checks comes first, then one polish change per pull request; see [DECISIONS.md](DECISIONS.md). A small 90-day chart on the phone app was approved as an exception.
+
 **Sign-in safety (2026-12-25):** Each account now has a random sign-in key, so signing in again is required after a database restore (#76). Settings on the website and phone has a "Sign out everywhere" button that ends every sign-in to the account (#79). Release phone builds need a secure server address (#74). The website's security headers are set in `render.yaml` (#75).
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
