@@ -233,7 +233,7 @@ The release candidate is traceable, tested for its intended audience, and distri
 
 ## Approved Product Additions
 
-Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 2026-12-23 and item 10 on 2026-12-30, each as an exception to the freeze. See [DECISIONS.md](DECISIONS.md#approved-product-additions) for what each one means. Sage verifies each before it is marked done.
+Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 2026-12-23 and item 10 on 2026-12-30, each as an exception to the freeze. Item 12 (polish) was approved on 2026-12-31 within the freeze, and item 13 on 2026-12-31 as an exception. See [DECISIONS.md](DECISIONS.md#approved-product-additions) for what each one means. Sage verifies each before it is marked done.
 
 | Order | Feature | Status |
 | --- | --- | --- |
@@ -248,6 +248,8 @@ Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 20
 | 9 | Projection calendar, beside the list | Done (#72) |
 | 10 | Mark a bill paid early | Done (#87) |
 | 11 | Week view and remembered choice for the projection calendar | Done (#86) |
+| 12 | UI and UX polish before launch (see DECISIONS.md) | In progress |
+| 13 | Small 90-day chart on the phone app | Not started |
 
 ## Explicitly Deferred Product Work
 
