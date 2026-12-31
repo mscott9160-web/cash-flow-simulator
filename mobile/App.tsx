@@ -56,7 +56,8 @@ import { ShareError, shareFile } from "./shareFile";
 import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { dayStatus, itemCount, longDate, STATUS } from "./calendar";
-import { ProjectionCalendar, ViewSwitch, type DaysView } from "./ProjectionCalendar";
+import { ProjectionCalendar, ViewSwitch } from "./ProjectionCalendar";
+import { useDaysView } from "./daysView";
 import { Setup } from "./Setup";
 import { SlowSaveNotice } from "./SlowSaveNotice";
 import {
@@ -1385,7 +1386,7 @@ function ProjectionTab({
   const itemStyles = useItemStyles();
   const [showAll, setShowAll] = useState(false);
   const [selectedDay, setSelectedDay] = useState<ProjectedDay | null>(null);
-  const [daysView, setDaysView] = useState<DaysView>("list");
+  const [daysView, setDaysView] = useDaysView();
   const [showBalance, setShowBalance] = useState(false);
   const [changed, setChanged] = useState<Changed | null>(null);
   // Stays after the plan has loaded again, until the next change here.
@@ -1579,8 +1580,9 @@ function ProjectionTab({
         </Text>
       </View>
       {upcoming.length ? <ViewSwitch view={daysView} onChange={setDaysView} /> : null}
-      {daysView === "calendar" ? (
+      {daysView !== "list" ? (
         <ProjectionCalendar
+          view={daysView}
           days={upcoming}
           cushion={cushion}
           today={date}
