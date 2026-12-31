@@ -23,6 +23,9 @@ import {
 
 // Made-up days and amounts only.
 
+const short = (date: string) =>
+  new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
 function day(date: string, closing: number, kinds: ("income" | "bill")[] = []): ProjectedDay {
   return {
     date,
@@ -361,13 +364,27 @@ test.describe("the week on the phone", () => {
   test("a row also names each bill and pay for a screen reader", async () => {
     const days = [day("2027-03-10", -340, ["income", "bill"])];
     const [row] = weekGrid("2027-03-07", days, 0, "2027-03-10").filter((cell) => cell.projected);
-    expect(weekRowLabel(row)).toBe(
+    expect(weekRowLabel(row, short)).toBe(
       "Today, Wednesday, March 10: -$340, below zero, 1 income, 1 bill. income 0 $10, bill 1 −$10",
     );
     const quiet = weekGrid("2027-03-07", [day("2027-03-08", 5)]).find((cell) => cell.projected)!;
-    expect(weekRowLabel(quiet)).toBe("Monday, March 8: $5, OK, no scheduled items");
-    expect(weekRowLabel(weekGrid("2027-03-07", [])[0])).toBe(
+    expect(weekRowLabel(quiet, short)).toBe("Monday, March 8: $5, OK, no scheduled items");
+    expect(weekRowLabel(weekGrid("2027-03-07", [])[0], short)).toBe(
       "Sunday, March 7: not in this projection",
+    );
+  });
+  test("a bill marked paid says so in the row's name, as in the list", async () => {
+    const plain = day("2027-03-10", 90, ["bill", "bill"]);
+    const shown = {
+      ...plain,
+      events: [
+        { ...plain.events[0], paid_early: true, source_date: "2027-03-18" },
+        { ...plain.events[1], paid_early: true },
+      ],
+    };
+    const [row] = weekGrid("2027-03-07", [shown]).filter((cell) => cell.projected);
+    expect(weekRowLabel(row, short)).toBe(
+      "Wednesday, March 10: $90, OK, 2 bills. bill 0 −$10, Paid early (due Mar 18), bill 1 −$10, Paid",
     );
   });
 });

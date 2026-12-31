@@ -371,6 +371,7 @@ def test_account_export_returns_account_items_and_overrides_shape(tmp_path, monk
             "occurrence_date": "2025-07-03",
             "new_date": "2025-07-04",
             "created_at": payload["overrides"][0]["created_at"],
+            "paid_early": False,
         }
     ]
 

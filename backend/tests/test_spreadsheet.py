@@ -70,7 +70,7 @@ def test_the_workbook_has_five_sheets_with_plain_headers(owner, plan):
     assert [cell.value for cell in workbook["Account"][1]] == ["Email", "Balance", "Balance date", "Cushion"]
     assert [cell.value for cell in workbook["Income"][1]] == spreadsheet.ITEM_HEADERS
     assert [cell.value for cell in workbook["Bills"][1]] == [*spreadsheet.ITEM_HEADERS, "Can move", "Earliest day", "Latest day"]
-    assert [cell.value for cell in workbook["Moved bills"][1]] == ["Bill", "Was due", "Now on", "Moved on"]
+    assert [cell.value for cell in workbook["Moved bills"][1]] == ["Bill", "Was due", "Now on", "Moved on", "Type"]
     assert [cell.value for cell in workbook["Next 90 days"][1]] == ["Date", "Money in", "Money out", "Balance", "Below cushion"]
     for sheet in workbook:
         assert sheet.freeze_panes == "A2"
@@ -119,6 +119,20 @@ def test_values_have_real_types_and_formats(owner, plan):
     assert [cell.value for cell in moved[:3]] == ["Rent", datetime(2025, 7, 10), datetime(2025, 7, 11)]
     assert moved[3].is_date and moved[3].number_format == "yyyy-mm-dd"
     assert moved[3].value.date() >= date(2025, 1, 1)
+    assert (moved[4].value, moved[4].data_type) == ("Moved", "s")
+
+
+def test_paid_early_marks_are_told_apart_from_moves(owner, plan):
+    moved_id = _bill(plan, owner)
+    paid_id = _bill(plan, owner, name="Phone", amount="60.00")
+    assert web.post(f"{plan}/overrides", headers=owner, json={"item_id": moved_id, "occurrence_date": "2025-07-10", "new_date": "2025-07-11"}).status_code == 200
+    paid = web.post(f"{plan}/bills/{paid_id}/paid-early", headers=owner, json={"due_date": "2025-07-10", "paid_date": "2025-07-01"})
+    assert paid.status_code == 200, paid.text
+    rows = workbook_rows(plan, owner, "Moved bills")[1:]
+    assert [(row[0], row[1], row[2], row[4]) for row in rows] == [
+        ("Rent", datetime(2025, 7, 10), datetime(2025, 7, 11), "Moved"),
+        ("Phone", datetime(2025, 7, 10), datetime(2025, 7, 1), "Paid early"),
+    ]
 
 
 def test_the_next_90_days_match_the_projection(owner, plan):

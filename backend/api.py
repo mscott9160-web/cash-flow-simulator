@@ -27,7 +27,8 @@ from starlette.routing import Match
 
 from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRule, RecurrenceType
 from .core.optimizer import OptimizationResult, optimize_schedule
-from .core.projection import MAX_SHIFT, posted_date, project
+from .core.projection import MAX_SHIFT, index_overrides, posted_date, project
+from .core.recurrence import expand_recurrence
 from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, secret_fingerprint, sign_in_limiter, verify_password, warn_limit
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
@@ -153,6 +154,11 @@ class OverrideRequest(BaseModel):
     new_date: PlanDate
 
 
+class PaidEarlyRequest(BaseModel):
+    due_date: PlanDate  # The payment's own date, as source_date in the projection.
+    paid_date: PlanDate
+
+
 class OverrideResponse(BaseModel):
     id: int
     item_id: int
@@ -160,6 +166,7 @@ class OverrideResponse(BaseModel):
     occurrence_date: date
     new_date: date
     created_at: str
+    paid_early: bool = False  # True: the person paid it on new_date. False: a move, from a suggestion.
 
 
 class RecurrenceResponse(BaseModel):
@@ -209,6 +216,8 @@ class EventResponse(BaseModel):
     source_date: date
     posted_date: date
     kind: str
+    paid_early: bool = False  # A bill the person paid before source_date, its due date.
+    item_id: int | None = None  # The saved bill, so two bills with the same name can be told apart. None for income.
 
 
 class ProjectedDayResponse(BaseModel):
@@ -867,10 +876,24 @@ def list_bills(account_id: Id, user_id: int = Depends(current_user_id)) -> list[
 def update_bill(account_id: Id, item_id: Id, request: BillRequest, user_id: int = Depends(current_user_id)) -> dict[str, int]:
     if store.get_account(account_id, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    item = Bill(request.name, request.amount, _recurrence(request.recurrence, _saved_recurrence(account_id, item_id, "bill")), request.flexibility, request.variance_pct, request.window_start, request.window_end)
+    saved = _saved_recurrence(account_id, item_id, "bill")
+    item = Bill(request.name, request.amount, _recurrence(request.recurrence, saved), request.flexibility, request.variance_pct, request.window_start, request.window_end)
     if not store.update_bill(account_id, item_id, item, request.enabled):
         raise HTTPException(status_code=404, detail="Bill not found")
+    if item.recurrence != saved:
+        _remove_unmatched_marks(account_id, item_id, item.recurrence)
     return {"id": item_id}
+
+
+def _remove_unmatched_marks(account_id: int, item_id: int, recurrence: RecurrenceRule) -> None:
+    """New dates can leave a paid-early mark on a payment that is no longer due, so it is removed.
+
+    Moves from a suggestion stay as they were: one that no longer matches a payment does nothing.
+    """
+    for mark in store.list_overrides(account_id):
+        due = mark["occurrence_date"]
+        if mark["item_id"] == item_id and mark["paid_early"] and due not in expand_recurrence(recurrence, due, due):
+            store.delete_override(account_id, mark["id"])
 
 
 @app.delete("/api/v1/accounts/{account_id}/bills/{item_id}", status_code=204)
@@ -898,7 +921,10 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
     item_id = request.item_id or request.bill_id
     if item_id is None:
         raise HTTPException(status_code=422, detail="item_id or bill_id is required")
-    replaces = any(move["item_id"] == item_id and move["occurrence_date"] == request.occurrence_date for move in store.list_overrides(account_id))
+    saved = next((move for move in store.list_overrides(account_id) if move["item_id"] == item_id and move["occurrence_date"] == request.occurrence_date), None)
+    replaces = saved is not None
+    if saved and saved["paid_early"]:  # It was paid, so a suggestion cannot move it.
+        raise HTTPException(status_code=409, detail="This payment is marked as paid early. Undo that first to move it.")
     if not replaces and store.count_overrides(account_id) >= MAX_OVERRIDES:
         raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved bills. Undo one to move another.")
     if abs(request.new_date - request.occurrence_date) > MAX_SHIFT:
@@ -915,6 +941,35 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
     if override_id is None:
         raise HTTPException(status_code=404, detail="Bill not found")
     return {"id": override_id}
+
+
+@app.post("/api/v1/accounts/{account_id}/bills/{item_id}/paid-early", response_model=OverrideResponse)
+def mark_paid_early(account_id: Id, item_id: Id, request: PaidEarlyRequest, user_id: int = Depends(current_user_id)) -> dict:
+    """The person paid one payment of a bill before it was due. Undo it with DELETE /overrides/{id}.
+
+    Unlike a move, this is allowed when the balance already includes the payment or its day is complete: the projection then
+    leaves it out, which is right, because it was paid. Marking the same payment again replaces its earlier mark or move.
+    """
+    if store.get_account(account_id, user_id) is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    bill = next((record.item for record in store.list_items(account_id, "bill") if record.id == item_id), None)
+    if bill is None:
+        raise HTTPException(status_code=404, detail="Bill not found")
+    if request.due_date not in expand_recurrence(bill.recurrence, request.due_date, request.due_date):
+        raise HTTPException(status_code=422, detail="This bill has no payment due on that date.")
+    # Up to the day the payment is counted, when that is later: after a weekend for a fixed bill, or where a suggestion moved it.
+    moves = index_overrides(tuple(move for move in store.get_core_overrides(account_id) if not move.paid_early))
+    if request.paid_date > max(request.due_date, posted_date(bill, request.due_date, moves)):
+        raise HTTPException(status_code=422, detail="Pick a date on or before the day this payment is counted.")
+    if request.due_date - request.paid_date > MAX_SHIFT:
+        raise HTTPException(status_code=422, detail="You can mark a payment up to 31 days early.")
+    replaces = any(move["item_id"] == item_id and move["occurrence_date"] == request.due_date for move in store.list_overrides(account_id))
+    if not replaces and store.count_overrides(account_id) >= MAX_OVERRIDES:
+        raise HTTPException(status_code=409, detail=f"A plan can have up to {MAX_OVERRIDES} moved or paid-early bills. Undo one to add another.")
+    override_id = store.create_override(account_id, item_id, request.due_date, request.paid_date, paid_early=True)
+    if override_id is None:  # Deleted since the check above.
+        raise HTTPException(status_code=404, detail="Bill not found")
+    return next(move for move in store.list_overrides(account_id) if move["id"] == override_id)
 
 
 @app.get("/api/v1/accounts/{account_id}/overrides", response_model=list[OverrideResponse])
@@ -987,7 +1042,7 @@ def _projection_response(account: Account, incomes: list[IncomeSource], bills: l
         ProjectedDayResponse(
             date=day.date,
             opening_balance=day.opening_balance,
-            events=[EventResponse(name=event.name, amount=event.amount, source_date=event.source_date, posted_date=event.posted_date, kind=event.kind.value) for event in day.events],
+            events=[EventResponse(name=event.name, amount=event.amount, source_date=event.source_date, posted_date=event.posted_date, kind=event.kind.value, paid_early=event.paid_early, item_id=event.item_id) for event in day.events],
             closing_balance=day.closing_balance,
         )
         for day in series

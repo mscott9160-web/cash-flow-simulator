@@ -589,18 +589,17 @@ h2 {
     400 16px Georgia,
     serif;
 }
+/* Any day opens its details, as in the calendar. */
 .day-button {
   border-inline: 0;
   border-bottom: 0;
   background: transparent;
+  color: inherit;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
   font-family: inherit;
 }
-.day-button.danger {
-  cursor: pointer;
-}
-.day-button:hover.danger {
+.day-button:hover .date-block strong {
   text-decoration: underline;
 }
 .detail-panel {
@@ -1710,6 +1709,15 @@ button.week-row:focus-visible {
   padding-left: 1.5rem;
   font-size: 0.8125rem;
 }
+.week-item {
+  min-width: 0;
+}
+/* Grows with the text size and wraps inside the row on a narrow screen. */
+.week-item .paid-tag {
+  max-width: 100%;
+  margin-left: 0.5rem;
+  font-size: 0.6875rem;
+}
 .week-row.outside .week-date {
   padding-left: 1.5rem;
 }
@@ -1865,4 +1873,100 @@ button.week-row:focus-visible {
   .week-row.outside {
     border: 1px dashed CanvasText;
   }
+}
+/* Marking a bill paid early, in the day details and the list of marks. */
+.day-event-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.day-event-line p {
+  flex: 1 1 12em;
+}
+.paid-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: 700 10px var(--sans);
+  font-style: normal;
+}
+.paid-button,
+.paid-marks .outline-button {
+  min-height: 44px;
+  margin-top: 13px;
+}
+.paid-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 13px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--tint);
+}
+.paid-form h3 {
+  color: var(--ink);
+  font:
+    16px Georgia,
+    serif;
+}
+.paid-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--muted);
+  font: 700 10px var(--sans);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.paid-form input {
+  min-height: 44px;
+  border: 1px solid var(--control);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 9px 12px;
+  font:
+    15px Georgia,
+    serif;
+}
+.paid-form input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.paid-form .dialog-actions {
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.paid-form .dialog-actions button {
+  min-height: 44px;
+}
+.paid-notice:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.paid-marks {
+  margin-top: 13px;
+}
+.paid-marks ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.paid-marks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  border-top: 1px solid var(--line);
+  margin-top: 13px;
+  color: var(--muted);
+  font: 13px/1.45 var(--sans);
+}
+.paid-marks li strong {
+  color: var(--ink);
 }
