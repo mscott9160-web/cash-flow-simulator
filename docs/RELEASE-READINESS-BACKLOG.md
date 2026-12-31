@@ -246,6 +246,7 @@ Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 20
 | 7 | Guided setup | Done (PR #49, PR #51) |
 | 8 | Clearer first screen | Done (PR #49) |
 | 9 | Projection calendar, beside the list | Done (#72) |
+| 11 | Week view and remembered choice for the projection calendar | In progress |
 
 ## Explicitly Deferred Product Work
 

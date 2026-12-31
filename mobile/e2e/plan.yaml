@@ -54,13 +54,21 @@ env:
     element: 7 negative days
 - takeScreenshot: ${maestro.platform}-shortfall
 
-# The calendar shows the same days. It opens on this month, and the bill is next month.
+# The week and month views show the same days. The month opens on this month, and the bill is next month.
 - waitForAnimationToEnd
 # The switch sits under the heading, which can stop just below the screen.
 - scrollUntilVisible:
     element:
       id: view-calendar
     centerElement: true
+# The week view is one step away. The switch stays where it is, above the days.
+- tapOn:
+    id: view-week
+- extendedWaitUntil:
+    visible: Week of [A-Z][a-z]+ [0-9]+
+    timeout: 60000
+- takeScreenshot: ${maestro.platform}-week
+- waitForAnimationToEnd
 - tapOn:
     id: view-calendar
 - scrollUntilVisible:
