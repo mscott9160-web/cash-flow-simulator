@@ -12,6 +12,8 @@ import {
   monthOf,
   monthSummary,
   monthTitle,
+  openingMonth,
+  openingWeek,
   cellAmount,
   rowDate,
   STATUS,
@@ -187,8 +189,9 @@ function MonthCalendar({ days, cushion, today, onOpen }: CalendarProps) {
   const showAmounts = useWindowDimensions().fontScale <= 1.3;
   const months = calendarMonths(days);
   const [chosen, setChosen] = useState<string | null>(null);
-  // Opens on the plan's first month, and goes back there when a new plan no longer has the chosen one.
-  const month = chosen && months.includes(chosen) ? chosen : (months[0] ?? "");
+  // Opens on the plan's first month, or the next when the first has only a few days, as on the website.
+  // Goes back there when a new plan no longer has the chosen one.
+  const month = chosen && months.includes(chosen) ? chosen : openingMonth(days);
   if (!month) return null;
   const covered = days.some((day) => day.date === today);
   return (
@@ -241,8 +244,9 @@ function WeekCalendar({ days, cushion, today, onOpen }: CalendarProps) {
   const calendarStyles = useCalendarStyles();
   const weeks = calendarWeeks(days);
   const [chosen, setChosen] = useState<string | null>(null);
-  // Opens on the plan's first week, and goes back there when a new plan no longer has the chosen one.
-  const week = chosen && weeks.includes(chosen) ? chosen : (weeks[0] ?? "");
+  // Opens on the plan's first week, or the next when the first has only a few days, as on the website.
+  // Goes back there when a new plan no longer has the chosen one.
+  const week = chosen && weeks.includes(chosen) ? chosen : openingWeek(days);
   if (!week) return null;
   const covered = days.some((day) => day.date === today);
   return (

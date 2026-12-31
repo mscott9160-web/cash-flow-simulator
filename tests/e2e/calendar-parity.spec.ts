@@ -188,3 +188,20 @@ test("a week without projected days has no summary on either", async () => {
   expect(phone.weekSummary("2027-09-05", wavy, 0)).toBe("");
   expect(web.weekSummary(wavy, "2027-09-05", 0)).toBe("");
 });
+
+test("both open on the same month and week, from every start in a month", async () => {
+  // Starts from December 1 to 31, 2026, as 90 days and as short plans, so every weekday and month end is met.
+  for (let date = 1; date <= 31; date++)
+    for (const length of [1, 3, 6, 7, 90]) {
+      const days = run(`2026-12-${String(date).padStart(2, "0")}`, Array(length).fill(100));
+      const name = `${days[0].date}, ${length} days`;
+      expect(phone.openingMonth(days), name).toBe(web.openingMonth(days));
+      expect(phone.openingWeek(days), name).toBe(web.openingWeek(days));
+    }
+  for (const [name, days] of Object.entries(projections)) {
+    expect(phone.openingMonth(days), name).toBe(web.openingMonth(days));
+    expect(phone.openingWeek(days), name).toBe(web.openingWeek(days));
+  }
+  expect(phone.openingMonth([])).toBe(web.openingMonth([]));
+  expect(phone.openingWeek([])).toBe(web.openingWeek([]));
+});

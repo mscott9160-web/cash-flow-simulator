@@ -10,6 +10,8 @@ import {
   monthGrid,
   monthSummary,
   monthTitle,
+  openingMonth,
+  openingWeek,
   STATUS,
   calendarWeeks,
   eventAmount,
@@ -150,26 +152,28 @@ test.describe("the month summary on the phone", () => {
     [
       [-1, -2, -3, -4, 10, 20, 30, 500],
       100,
-      "Below zero Mar 1–4 · lowest −$4 on Mar 4 · 3 under your cushion",
+      "This month: below zero Mar 1–4 · lowest −$4 on Mar 4 · 3 under your cushion",
     ],
-    [[-1, 500], 100, "Below zero Mar 1 · lowest −$1 on Mar 1"],
-    [[50, 500], 100, "No days below zero · lowest $50 on Mar 1 · 1 under your cushion"],
-    [[0, 50, 500], 0, "No days below zero · lowest $0 on Mar 1"],
-    [[100, 500], 100, "No days below zero · lowest $100 on Mar 1"],
+    [[-1, 500], 100, "This month: below zero Mar 1 · lowest −$1 on Mar 1"],
+    [[50, 500], 100, "This month: no days below zero · lowest $50 on Mar 1 · 1 under your cushion"],
+    [[0, 50, 500], 0, "This month: no days below zero · lowest $0 on Mar 1"],
+    [[100, 500], 100, "This month: no days below zero · lowest $100 on Mar 1"],
     // More than one run below zero: the days are counted.
-    [[-10, 5, -600, -610, -20, 5], 0, "Below zero on 4 days · lowest −$610 on Mar 4"],
-    [[-5, 5, -5], 0, "Below zero on 2 days · lowest −$5 on Mar 1"], // The first of equal lows.
-    [[90, -1234.6], 0, "Below zero Mar 2 · lowest −$1,234.60 on Mar 2"],
-    [[-0.4, 5], 0, "Below zero Mar 1 · lowest −$0.40 on Mar 1"],
+    [[-10, 5, -600, -610, -20, 5], 0, "This month: below zero on 4 days · lowest −$610 on Mar 4"],
+    [[-5, 5, -5], 0, "This month: below zero on 2 days · lowest −$5 on Mar 1"], // The first of equal lows.
+    [[90, -1234.6], 0, "This month: below zero Mar 2 · lowest −$1,234.60 on Mar 2"],
+    [[-0.4, 5], 0, "This month: below zero Mar 1 · lowest −$0.40 on Mar 1"],
   ] as const)
     test(`${closings.join(", ")} with a ${cushion} cushion: ${summary}`, async () => {
       expect(monthSummary("2027-03", run("2027-03-01", [...closings]), cushion)).toBe(summary);
     });
   test("only counts the month shown", async () => {
     const days = [...run("2027-02-27", [-1, -1]), ...run("2027-03-01", [-1, 50])];
-    expect(monthSummary("2027-02", days, 0)).toBe("Below zero Feb 27–28 · lowest −$1 on Feb 27");
+    expect(monthSummary("2027-02", days, 0)).toBe(
+      "This month: below zero Feb 27–28 · lowest −$1 on Feb 27",
+    );
     expect(monthSummary("2027-03", days, 100)).toBe(
-      "Below zero Mar 1 · lowest −$1 on Mar 1 · 1 under your cushion",
+      "This month: below zero Mar 1 · lowest −$1 on Mar 1 · 1 under your cushion",
     );
   });
   test("a month without projected days has no summary", async () => {
@@ -330,21 +334,26 @@ test.describe("the week on the phone", () => {
       "2027-03-07",
       [50, 500],
       100,
-      "No days below zero · lowest $50 on Mar 7 · 1 under your cushion · no scheduled items",
+      "This week: no days below zero · lowest $50 on Mar 7 · 1 under your cushion · no scheduled items",
     ],
-    ["2027-03-07", [-1, -2, 5], 0, "Below zero Mar 7–8 · lowest −$2 on Mar 8 · no scheduled items"],
+    [
+      "2027-03-07",
+      [-1, -2, 5],
+      0,
+      "This week: below zero Mar 7–8 · lowest −$2 on Mar 8 · no scheduled items",
+    ],
     // One run below zero into the next month names both months.
     [
       "2027-03-28",
       [5, 5, -5, -6, -7, -8, 9],
       0,
-      "Below zero Mar 30–Apr 2 · lowest −$8 on Apr 2 · no scheduled items",
+      "This week: below zero Mar 30–Apr 2 · lowest −$8 on Apr 2 · no scheduled items",
     ],
     [
       "2027-03-07",
       [-5, 5, -5],
       0,
-      "Below zero on 2 days · lowest −$5 on Mar 7 · no scheduled items",
+      "This week: below zero on 2 days · lowest −$5 on Mar 7 · no scheduled items",
     ],
   ] as const)
     test(`week summary: ${summary}`, async () => {
@@ -357,7 +366,7 @@ test.describe("the week on the phone", () => {
       day("2027-03-14", -10, ["bill"]), // The next week.
     ];
     expect(weekSummary("2027-03-07", days, 0)).toBe(
-      "No days below zero · lowest $40 on Mar 10 · 1 income, 2 bills",
+      "This week: no days below zero · lowest $40 on Mar 10 · 1 income, 2 bills",
     );
     expect(weekSummary("2027-02-28", days, 0)).toBe("");
   });
@@ -385,6 +394,37 @@ test.describe("the week on the phone", () => {
     const [row] = weekGrid("2027-03-07", [shown]).filter((cell) => cell.projected);
     expect(weekRowLabel(row, short)).toBe(
       "Wednesday, March 10: $90, OK, 2 bills. bill 0 −$10, Paid early (due Mar 18), bill 1 −$10, Paid",
+    );
+  });
+});
+
+test.describe("where the phone's calendar opens", () => {
+  // December 31, 2026 is a Thursday: one day in December and three in its week.
+  for (const [start, length, month, week] of [
+    ["2026-12-31", 90, "2027-01", "2027-01-03"],
+    ["2026-12-25", 90, "2026-12", "2026-12-27"],
+    ["2026-12-26", 90, "2027-01", "2026-12-27"],
+    ["2026-12-16", 90, "2026-12", "2026-12-13"],
+    ["2026-11-01", 90, "2026-11", "2026-11-01"],
+    ["2026-12-31", 1, "2026-12", "2026-12-27"],
+    ["2026-12-31", 3, "2027-01", "2026-12-27"],
+  ] as const)
+    test(`${length} days from ${start} open on ${month} and the week of ${week}`, async () => {
+      const days = run(start, Array(length).fill(100));
+      expect(openingMonth(days)).toBe(month);
+      expect(openingWeek(days)).toBe(week);
+    });
+  test("no days open nowhere", async () => {
+    expect(openingMonth([])).toBe("");
+    expect(openingWeek([])).toBe("");
+  });
+  test("a summary names the week or month it covers", async () => {
+    const days = run("2026-12-31", [1015, 1015, 1015, 1015, -335, -335]);
+    expect(weekSummary("2026-12-27", days)).toBe(
+      "This week: no days below zero · lowest $1,015 on Dec 31 · no scheduled items",
+    );
+    expect(monthSummary("2027-01", days)).toBe(
+      "This month: below zero Jan 4–5 · lowest −$335 on Jan 4",
     );
   });
 });

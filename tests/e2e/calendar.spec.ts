@@ -65,7 +65,7 @@ test("the calendar opens on the plan's first month and stops at its last", async
   await expect(month(page)).toHaveText("December 2026");
   await expect(previous).toBeDisabled();
   await expect(panel(page).locator(".calendar-summary")).toHaveText(
-    "Below zero Dec 28–31 · lowest −$610 on Dec 28 · 8 under your cushion",
+    "This month: below zero Dec 28–31 · lowest −$610 on Dec 28 · 8 under your cushion",
   );
   await expect(panel(page).locator("th")).toHaveText(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]);
 
@@ -80,9 +80,9 @@ test("the calendar opens on the plan's first month and stops at its last", async
   await expect(grid.locator(".calendar-day.tight")).toHaveCount(8);
 
   for (const [name, summary] of [
-    ["January 2027", "Below zero Jan 1–3 · lowest −$610 on Jan 1"],
-    ["February 2027", "No days below zero · lowest $290 on Feb 1"],
-    ["March 2027", "No days below zero · lowest $290 on Mar 1"],
+    ["January 2027", "This month: below zero Jan 1–3 · lowest −$610 on Jan 1"],
+    ["February 2027", "This month: no days below zero · lowest $290 on Feb 1"],
+    ["March 2027", "This month: no days below zero · lowest $290 on Mar 1"],
   ]) {
     await next.click();
     await expect(month(page)).toHaveText(name);
@@ -303,4 +303,47 @@ test("no day is marked as today when the plan does not cover today", async ({ pa
     await expect(panel(page).getByRole("button", { name: /^Today, / })).toHaveCount(0);
     if (name !== "November 2026") await next.click();
   }
+});
+
+/** December 31, 2026 is a Thursday. Fine to January 3, then below zero from Monday, January 4. */
+async function openLateStart(page: Page) {
+  await mockPlan(page, plan("2026-12-31", 1015, [["2027-01-04", -1350]]));
+  await page.clock.setFixedTime(new Date(2026, 11, 31, 12));
+  await page.reload();
+  await expect(panel(page).locator(".panel-heading p")).toContainText("First shortfall: Jan 4");
+}
+
+test("a plan that starts near a month's end opens on the next month", async ({ page }) => {
+  await openLateStart(page);
+  await view(page, "Month").click();
+  const summary = panel(page).locator(".calendar-summary");
+  await expect(month(page)).toHaveText("January 2027");
+  await expect(summary).toHaveText("This month: below zero Jan 4–31 · lowest −$335 on Jan 4");
+  // December, with only today in the plan, is one step back, and Today goes there too.
+  await panel(page).getByRole("button", { name: "Previous month" }).click();
+  await expect(month(page)).toHaveText("December 2026");
+  // Says it is only about December, so it never seems to argue with the first shortfall above.
+  await expect(summary).toHaveText("This month: no days below zero · lowest $1,015 on Dec 31");
+  await panel(page).getByRole("button", { name: "Next month" }).click();
+  await panel(page).getByRole("button", { name: "Today", exact: true }).click();
+  await expect(month(page)).toHaveText("December 2026");
+  await expect(panel(page).locator(".calendar-day.today")).toHaveCount(1);
+});
+
+test("every date outside the plan has the same muted color", async ({ page }) => {
+  // A review screenshot showed some of these numbers blue or orange. That was the screen's text smoothing.
+  await openLateStart(page);
+  await view(page, "Month").click();
+  await panel(page).getByRole("button", { name: "Previous month" }).click();
+  const numbers = panel(page).locator(".calendar-day.outside .calendar-number");
+  await expect(numbers).toHaveCount(30);
+  const [colors, muted] = await numbers.first().evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("span"));
+    probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--muted");
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    const all = [...document.querySelectorAll(".calendar-day.outside .calendar-number")];
+    return [[...new Set(all.map((number) => getComputedStyle(number).color))], color];
+  });
+  expect(colors).toEqual([muted]);
 });
