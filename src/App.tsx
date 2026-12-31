@@ -1316,6 +1316,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [overrides, setOverrides] = useState<Override[]>([]);
   const [accountId, setAccountId] = useState(() => getSession().accountId);
   const [cushion, setSavedCushion] = useState("0");
+  const [balanceDayComplete, setBalanceDayComplete] = useState(false); // Whether the balance includes its whole day.
   const latestLoad = useRef(0);
   // Without a plan, setup comes first. "Continue" on the card opens the steps that are missing.
   const [settingUp, setSettingUp] = useState(() => !getSession().accountId);
@@ -1401,6 +1402,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         ]);
       if (load !== latestLoad.current) return null;
       setSavedCushion(account.cushion);
+      setBalanceDayComplete(account.day_complete ?? false);
       setDays(projection);
       setItems([...incomes, ...bills]);
       setOptimization(savedOptimization);
@@ -1613,14 +1615,14 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   }
 
   /** Marks one payment paid early. A refusal is thrown, so the form can show it. */
-  async function handleMarkPaid(event: Event, paidDate: string) {
+  async function handleMarkPaid(event: Event, paidDate: string, inBalance: boolean) {
     const bill = billOf(event, items);
     if (!accountId || !bill) throw new ServerError(`${event.name} is no longer in your plan.`, 404);
-    await markPaidEarly(accountId, bill.item_id, event.source_date, paidDate);
+    await markPaidEarly(accountId, bill.item_id, event.source_date, paidDate, inBalance);
     setError("");
     try {
       await refreshAccount(accountId);
-      setNotice(paidNotice(event.name, event.source_date, paidDate, shortDate));
+      setNotice(paidNotice(event.name, event.source_date, paidDate, shortDate, inBalance));
     } catch {
       setError("It was marked paid early, but the new projection could not be loaded.");
     }
@@ -2628,6 +2630,15 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             <DayEvents
               events={shownDay.events}
               amountOf={(event) => money(amount(event.amount))}
+              balance={
+                days[0]
+                  ? {
+                      date: days[0].date,
+                      amount: money(amount(days[0].opening_balance)),
+                      complete: balanceDayComplete,
+                    }
+                  : null
+              }
               disabled={loading}
               onSave={handleMarkPaid}
               onSaving={setMarkingPaid}

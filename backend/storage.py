@@ -116,7 +116,7 @@ class ScenarioStore:
                 id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
                 item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, occurrence_date TEXT NOT NULL,
                 new_date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                paid_early INTEGER NOT NULL DEFAULT 0, UNIQUE(account_id, item_id, occurrence_date))"""))
+                paid_early INTEGER NOT NULL DEFAULT 0, in_balance INTEGER NOT NULL DEFAULT 0, UNIQUE(account_id, item_id, occurrence_date))"""))
             if engine.dialect.name == "sqlite":
                 columns = {column["name"] for column in inspect(connection).get_columns("items")}
                 if "enabled" not in columns:
@@ -143,8 +143,11 @@ class ScenarioStore:
                     connection.execute(text("ALTER TABLE accounts ADD COLUMN cushion TEXT NOT NULL DEFAULT '0'"))
                 if "day_complete" not in account_columns:
                     connection.execute(text("ALTER TABLE accounts ADD COLUMN day_complete INTEGER NOT NULL DEFAULT 0"))
-                if "paid_early" not in {column["name"] for column in inspect(connection).get_columns("overrides")}:
+                override_columns = {column["name"] for column in inspect(connection).get_columns("overrides")}
+                if "paid_early" not in override_columns:
                     connection.execute(text("ALTER TABLE overrides ADD COLUMN paid_early INTEGER NOT NULL DEFAULT 0"))
+                if "in_balance" not in override_columns:
+                    connection.execute(text("ALTER TABLE overrides ADD COLUMN in_balance INTEGER NOT NULL DEFAULT 0"))
 
     def check_ready(self) -> None:
         self._initialize()
@@ -257,13 +260,33 @@ class ScenarioStore:
         return int(result.scalar_one())
 
     def update_account(self, account_id: int, user_id: int, account: Account) -> bool:
-        """Change the balance, its date, and whether that day is complete. The cushion stays, because older apps do not send one."""
+        """Change the balance, its date, and whether that day is complete. The cushion stays, because older apps do not send one.
+
+        A payment marked as already in the balance was about the balance this replaces. A new amount or date clears that answer,
+        so it is counted again like any other. Saving the same amount and date again, or only whether the day is complete, keeps it.
+        """
         with self._connect() as connection:
-            result = connection.execute(
+            old = connection.execute(
+                text(f"SELECT starting_balance, as_of FROM accounts WHERE id = :account_id AND user_id = :user_id{self._lock(connection)}"),
+                {"account_id": account_id, "user_id": user_id},
+            ).mappings().first()
+            if old is None:
+                return False
+            connection.execute(
                 text("UPDATE accounts SET starting_balance = :starting_balance, as_of = :as_of, day_complete = :day_complete WHERE id = :account_id AND user_id = :user_id"),
                 {"starting_balance": str(account.starting_balance), "as_of": account.as_of.isoformat(), "day_complete": int(account.day_complete), "account_id": account_id, "user_id": user_id},
             )
-            return result.rowcount == 1
+            if Decimal(old["starting_balance"]) != account.starting_balance or old["as_of"] != account.as_of.isoformat():
+                connection.execute(text("UPDATE overrides SET in_balance = 0 WHERE account_id = :account_id AND in_balance = 1"), {"account_id": account_id})
+            return True
+
+    @staticmethod
+    def _lock(connection: Connection) -> str:
+        """Holds a plan's row until the change is saved, so a new balance and a payment marked in it are saved one after the other.
+
+        SQLite needs none: it saves one change at a time, and the statement that saves a mark reads the balance date itself.
+        """
+        return " FOR UPDATE" if connection.dialect.name == "postgresql" else ""
 
     def set_cushion(self, account_id: int, user_id: int, cushion: Decimal) -> bool:
         with self._connect() as connection:
@@ -364,25 +387,30 @@ class ScenarioStore:
             result = connection.execute(text("DELETE FROM items WHERE id = :item_id AND account_id = :account_id AND kind = :kind"), {"item_id": item_id, "account_id": account_id, "kind": kind})
             return result.rowcount == 1
 
-    def create_override(self, account_id: int, item_id: int, occurrence_date: date, new_date: date, paid_early: bool = False) -> int | None:
-        """Moves one payment of a bill, or with paid_early, records that the person paid it on new_date."""
+    def create_override(self, account_id: int, item_id: int, occurrence_date: date, new_date: date, paid_early: bool = False, in_balance: bool = False) -> int | None:
+        """Moves one payment of a bill, or with paid_early, records that the person paid it on new_date.
+
+        in_balance: paid on the balance date, and the balance already includes it. It is saved only for a mark whose new_date is
+        the balance date when it is saved, read in the same statement, so a new balance saved meanwhile cannot be missed.
+        """
         with self._connect() as connection:
+            connection.execute(text(f"SELECT id FROM accounts WHERE id = :account_id{self._lock(connection)}"), {"account_id": account_id})
             item = connection.execute(text("SELECT id FROM items WHERE id = :item_id AND account_id = :account_id AND kind = 'bill'"), {"item_id": item_id, "account_id": account_id}).first()
             if item is None:
                 return None
             # Moving the same payment again makes it the latest change, so Undo takes back that one first.
             connection.execute(text("DELETE FROM overrides WHERE account_id = :account_id AND item_id = :item_id AND occurrence_date = :occurrence_date"), {"account_id": account_id, "item_id": item_id, "occurrence_date": occurrence_date.isoformat()})
-            result = connection.execute(text("INSERT INTO overrides (account_id, item_id, occurrence_date, new_date, paid_early) VALUES (:account_id, :item_id, :occurrence_date, :new_date, :paid_early) ON CONFLICT (account_id, item_id, occurrence_date) DO UPDATE SET new_date = excluded.new_date, paid_early = excluded.paid_early RETURNING id"), {"account_id": account_id, "item_id": item_id, "occurrence_date": occurrence_date.isoformat(), "new_date": new_date.isoformat(), "paid_early": int(paid_early)})
+            result = connection.execute(text("INSERT INTO overrides (account_id, item_id, occurrence_date, new_date, paid_early, in_balance) VALUES (:account_id, :item_id, :occurrence_date, :new_date, :paid_early, CASE WHEN :in_balance = 1 AND (SELECT as_of FROM accounts WHERE id = :account_id) = :new_date THEN 1 ELSE 0 END) ON CONFLICT (account_id, item_id, occurrence_date) DO UPDATE SET new_date = excluded.new_date, paid_early = excluded.paid_early, in_balance = excluded.in_balance RETURNING id"), {"account_id": account_id, "item_id": item_id, "occurrence_date": occurrence_date.isoformat(), "new_date": new_date.isoformat(), "paid_early": int(paid_early), "in_balance": int(paid_early and in_balance)})
             return int(result.scalar_one())
 
     def list_overrides(self, account_id: int) -> list[dict]:
         with self._connect() as connection:
-            rows = connection.execute(text("""SELECT overrides.id, overrides.item_id, items.name, overrides.occurrence_date, overrides.new_date, overrides.created_at, overrides.paid_early
+            rows = connection.execute(text("""SELECT overrides.id, overrides.item_id, items.name, overrides.occurrence_date, overrides.new_date, overrides.created_at, overrides.paid_early, overrides.in_balance
                 FROM overrides JOIN items ON items.id = overrides.item_id WHERE overrides.account_id = :account_id ORDER BY overrides.id"""), {"account_id": account_id}).mappings().all()
-        return [{"id": int(row["id"]), "item_id": int(row["item_id"]), "bill_name": row["name"], "occurrence_date": date.fromisoformat(row["occurrence_date"]), "new_date": date.fromisoformat(row["new_date"]), "created_at": row["created_at"], "paid_early": bool(row["paid_early"])} for row in rows]
+        return [{"id": int(row["id"]), "item_id": int(row["item_id"]), "bill_name": row["name"], "occurrence_date": date.fromisoformat(row["occurrence_date"]), "new_date": date.fromisoformat(row["new_date"]), "created_at": row["created_at"], "paid_early": bool(row["paid_early"]), "in_balance": bool(row["in_balance"])} for row in rows]
 
     def get_core_overrides(self, account_id: int) -> tuple[BillOccurrenceOverride, ...]:
-        return tuple(BillOccurrenceOverride(item["bill_name"], item["occurrence_date"], item["new_date"], item["item_id"], item["paid_early"]) for item in self.list_overrides(account_id))
+        return tuple(BillOccurrenceOverride(item["bill_name"], item["occurrence_date"], item["new_date"], item["item_id"], item["paid_early"], item["in_balance"]) for item in self.list_overrides(account_id))
 
     def delete_override(self, account_id: int, override_id: int) -> bool:
         with self._connect() as connection:

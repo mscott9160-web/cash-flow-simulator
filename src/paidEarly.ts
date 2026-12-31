@@ -6,7 +6,7 @@ export const MOST_DAYS_EARLY = 31;
 
 type Shown = { kind: "income" | "bill"; paid_early?: boolean };
 type Posted = { source_date: string; posted_date: string; paid_early?: boolean };
-type Mark = { occurrence_date: string; paid_early?: boolean };
+type Mark = { occurrence_date: string; paid_early?: boolean; in_balance?: boolean };
 type ShortDate = (date: string) => string;
 
 /** A YYYY-MM-DD day moved by whole days, in the person's own time zone. */
@@ -43,8 +43,53 @@ export const paidQuestion = (bill: string) => `When did you pay ${bill}?`;
 export const paidHelp = (due: string, short: ShortDate, latest = due) =>
   `Due ${short(due)}${latest > due ? `, counted on ${short(latest)}` : ""}. You can pick up to ${MOST_DAYS_EARLY} days early.`;
 
-export const paidNotice = (bill: string, due: string, paid: string, short: ShortDate) =>
-  `${bill}, due ${short(due)}, marked paid on ${short(paid)}.`;
+export const paidNotice = (
+  bill: string,
+  due: string,
+  paid: string,
+  short: ShortDate,
+  inBalance = false,
+) =>
+  `${bill}, due ${short(due)}, marked paid on ${short(paid)}.${inBalance ? " It is already in your balance, so it is not taken off again." : ""}`;
+
+/** The plan's starting balance: its date, the amount as shown, and whether everything paid that day is already in it. */
+export type Balance = { date: string; amount: string; complete: boolean };
+
+/**
+ * Whether to ask if the payment is already in the balance. Only a payment on the balance's own date can be,
+ * and only when that day is not marked complete: a complete day already includes it.
+ */
+export const asksInBalance = (paid: string, balance?: Balance | null) =>
+  Boolean(balance && !balance.complete && paid === balance.date);
+
+export const inBalanceQuestion = (amount: string) =>
+  `Is this payment already in your balance of ${amount}?`;
+
+/** Said under the question once it is answered. */
+export const inBalanceNote = (inBalance: boolean, paid: string, short: ShortDate) =>
+  inBalance
+    ? "It will not be taken off your balance again."
+    : `It will be taken off your balance on ${short(paid)}.`;
+
+export const IN_BALANCE_UNANSWERED = "Choose yes or no.";
+
+/**
+ * What the form sends for "already in your balance": false when the question is not asked, the answer when it is,
+ * or null while it still needs one, so the form asks first.
+ */
+export const inBalanceToSend = (paid: string, balance: Balance | null, answer: boolean | null) =>
+  asksInBalance(paid, balance) ? answer : false;
+
+/** An answer is about one day, so a new date asks again. */
+export const answerAfterDateChange = (before: string, after: string, answer: boolean | null) =>
+  before === after ? answer : null;
+
+/** What POST .../paid-early is sent. Older servers know only the dates, so in_balance is there only when true. */
+export const paidEarlyBody = (due: string, paid: string, inBalance = false) => ({
+  due_date: due,
+  paid_date: paid,
+  ...(inBalance ? { in_balance: true as const } : {}),
+});
 
 /** The tag beside a payment in the projection, or "" for one that is not marked. */
 export function paidTag(event: Posted, short: ShortDate) {
@@ -76,7 +121,9 @@ export const paymentKey = (event: { name: string; item_id?: number | null; sourc
 
 /** How a saved mark is described beside its Undo button, or "" for a move from a suggestion. */
 export const markWords = (mark: Mark, short: ShortDate) =>
-  mark.paid_early ? `Paid early, was due ${short(mark.occurrence_date)}` : "";
+  mark.paid_early
+    ? `Paid early, was due ${short(mark.occurrence_date)}${mark.in_balance ? ", already in your balance" : ""}`
+    : "";
 
 /**
  * The saved bill that a payment in the projection belongs to, by its id. A server from before events had ids
