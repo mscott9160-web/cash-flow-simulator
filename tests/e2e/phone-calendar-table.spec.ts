@@ -152,17 +152,25 @@ test.describe("the month summary on the phone", () => {
     [
       [-1, -2, -3, -4, 10, 20, 30, 500],
       100,
-      "This month: below zero Mar 1–4 · lowest −$4 on Mar 4 · 3 under your cushion",
+      "In the month shown: below zero Mar 1–4 · lowest −$4 on Mar 4 · 3 under your cushion",
     ],
-    [[-1, 500], 100, "This month: below zero Mar 1 · lowest −$1 on Mar 1"],
-    [[50, 500], 100, "This month: no days below zero · lowest $50 on Mar 1 · 1 under your cushion"],
-    [[0, 50, 500], 0, "This month: no days below zero · lowest $0 on Mar 1"],
-    [[100, 500], 100, "This month: no days below zero · lowest $100 on Mar 1"],
+    [[-1, 500], 100, "In the month shown: below zero Mar 1 · lowest −$1 on Mar 1"],
+    [
+      [50, 500],
+      100,
+      "In the month shown: no days below zero · lowest $50 on Mar 1 · 1 under your cushion",
+    ],
+    [[0, 50, 500], 0, "In the month shown: no days below zero · lowest $0 on Mar 1"],
+    [[100, 500], 100, "In the month shown: no days below zero · lowest $100 on Mar 1"],
     // More than one run below zero: the days are counted.
-    [[-10, 5, -600, -610, -20, 5], 0, "This month: below zero on 4 days · lowest −$610 on Mar 4"],
-    [[-5, 5, -5], 0, "This month: below zero on 2 days · lowest −$5 on Mar 1"], // The first of equal lows.
-    [[90, -1234.6], 0, "This month: below zero Mar 2 · lowest −$1,234.60 on Mar 2"],
-    [[-0.4, 5], 0, "This month: below zero Mar 1 · lowest −$0.40 on Mar 1"],
+    [
+      [-10, 5, -600, -610, -20, 5],
+      0,
+      "In the month shown: below zero on 4 days · lowest −$610 on Mar 4",
+    ],
+    [[-5, 5, -5], 0, "In the month shown: below zero on 2 days · lowest −$5 on Mar 1"], // The first of equal lows.
+    [[90, -1234.6], 0, "In the month shown: below zero Mar 2 · lowest −$1,234.60 on Mar 2"],
+    [[-0.4, 5], 0, "In the month shown: below zero Mar 1 · lowest −$0.40 on Mar 1"],
   ] as const)
     test(`${closings.join(", ")} with a ${cushion} cushion: ${summary}`, async () => {
       expect(monthSummary("2027-03", run("2027-03-01", [...closings]), cushion)).toBe(summary);
@@ -170,10 +178,10 @@ test.describe("the month summary on the phone", () => {
   test("only counts the month shown", async () => {
     const days = [...run("2027-02-27", [-1, -1]), ...run("2027-03-01", [-1, 50])];
     expect(monthSummary("2027-02", days, 0)).toBe(
-      "This month: below zero Feb 27–28 · lowest −$1 on Feb 27",
+      "In the month shown: below zero Feb 27–28 · lowest −$1 on Feb 27",
     );
     expect(monthSummary("2027-03", days, 100)).toBe(
-      "This month: below zero Mar 1 · lowest −$1 on Mar 1 · 1 under your cushion",
+      "In the month shown: below zero Mar 1 · lowest −$1 on Mar 1 · 1 under your cushion",
     );
   });
   test("a month without projected days has no summary", async () => {
@@ -334,26 +342,26 @@ test.describe("the week on the phone", () => {
       "2027-03-07",
       [50, 500],
       100,
-      "This week: no days below zero · lowest $50 on Mar 7 · 1 under your cushion · no scheduled items",
+      "In the week shown: no days below zero · lowest $50 on Mar 7 · 1 under your cushion · no scheduled items",
     ],
     [
       "2027-03-07",
       [-1, -2, 5],
       0,
-      "This week: below zero Mar 7–8 · lowest −$2 on Mar 8 · no scheduled items",
+      "In the week shown: below zero Mar 7–8 · lowest −$2 on Mar 8 · no scheduled items",
     ],
     // One run below zero into the next month names both months.
     [
       "2027-03-28",
       [5, 5, -5, -6, -7, -8, 9],
       0,
-      "This week: below zero Mar 30–Apr 2 · lowest −$8 on Apr 2 · no scheduled items",
+      "In the week shown: below zero Mar 30–Apr 2 · lowest −$8 on Apr 2 · no scheduled items",
     ],
     [
       "2027-03-07",
       [-5, 5, -5],
       0,
-      "This week: below zero on 2 days · lowest −$5 on Mar 7 · no scheduled items",
+      "In the week shown: below zero on 2 days · lowest −$5 on Mar 7 · no scheduled items",
     ],
   ] as const)
     test(`week summary: ${summary}`, async () => {
@@ -366,7 +374,7 @@ test.describe("the week on the phone", () => {
       day("2027-03-14", -10, ["bill"]), // The next week.
     ];
     expect(weekSummary("2027-03-07", days, 0)).toBe(
-      "This week: no days below zero · lowest $40 on Mar 10 · 1 income, 2 bills",
+      "In the week shown: no days below zero · lowest $40 on Mar 10 · 1 income, 2 bills",
     );
     expect(weekSummary("2027-02-28", days, 0)).toBe("");
   });
@@ -414,6 +422,42 @@ test.describe("where the phone's calendar opens", () => {
       expect(openingMonth(days)).toBe(month);
       expect(openingWeek(days)).toBe(week);
     });
+  // A period with a day below zero, or under the cushion, is never skipped.
+  for (const [name, start, closings, cushion, month, week] of [
+    [
+      "below zero on Dec 28",
+      "2026-12-26",
+      [1000, 1000, -200, -200, -200, -200, 1000, 1000],
+      0,
+      "2026-12",
+      "2026-12-27",
+    ],
+    [
+      "below zero on the first day",
+      "2026-12-31",
+      [-200, ...Array(9).fill(1000)],
+      0,
+      "2026-12",
+      "2026-12-27",
+    ],
+    [
+      "below zero on Jan 1",
+      "2026-12-31",
+      [1000, -200, ...Array(8).fill(1000)],
+      0,
+      "2027-01",
+      "2026-12-27",
+    ],
+    ["under the cushion", "2026-12-31", Array(10).fill(1000), 1500, "2026-12", "2026-12-27"],
+    ["fine without a cushion", "2026-12-31", Array(10).fill(1000), 0, "2027-01", "2027-01-03"],
+    ["fewer days next month", "2026-12-30", [1000, 1000, 1000], 0, "2026-12", "2026-12-27"],
+    ["as few days next week", "2027-01-02", [1000, 1000], 0, "2027-01", "2026-12-27"],
+  ] as const)
+    test(`${name} opens on ${month} and the week of ${week}`, async () => {
+      const days = run(start, [...closings]);
+      expect(openingMonth(days, cushion)).toBe(month);
+      expect(openingWeek(days, cushion)).toBe(week);
+    });
   test("no days open nowhere", async () => {
     expect(openingMonth([])).toBe("");
     expect(openingWeek([])).toBe("");
@@ -421,10 +465,10 @@ test.describe("where the phone's calendar opens", () => {
   test("a summary names the week or month it covers", async () => {
     const days = run("2026-12-31", [1015, 1015, 1015, 1015, -335, -335]);
     expect(weekSummary("2026-12-27", days)).toBe(
-      "This week: no days below zero · lowest $1,015 on Dec 31 · no scheduled items",
+      "In the week shown: no days below zero · lowest $1,015 on Dec 31 · no scheduled items",
     );
     expect(monthSummary("2027-01", days)).toBe(
-      "This month: below zero Jan 4–5 · lowest −$335 on Jan 4",
+      "In the month shown: below zero Jan 4–5 · lowest −$335 on Jan 4",
     );
   });
 });

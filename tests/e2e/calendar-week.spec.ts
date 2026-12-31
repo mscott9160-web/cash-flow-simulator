@@ -78,7 +78,7 @@ test("a week is seven rows from Sunday, with balances and every bill and pay by 
   await expect(heading(page)).toHaveText("Week of Dec 13");
   await expect(heading(page)).toHaveAttribute("aria-live", "polite");
   await expect(summary(page)).toHaveText(
-    "This week: no days below zero · lowest $240 on Dec 18 · 1 bill",
+    "In the week shown: no days below zero · lowest $240 on Dec 18 · 1 bill",
   );
   await expect(rows(page)).toHaveCount(7);
   await expect(rows(page).locator(".week-date")).toHaveText([
@@ -111,7 +111,7 @@ test("a week is seven rows from Sunday, with balances and every bill and pay by 
   await button(page, "Next week").click();
   await expect(heading(page)).toHaveText("Week of Dec 20");
   await expect(summary(page)).toHaveText(
-    "This week: no days below zero · lowest $90 on Dec 20 · 7 under your cushion · 1 bill",
+    "In the week shown: no days below zero · lowest $90 on Dec 20 · 7 under your cushion · 1 bill",
   );
   const sunday = button(
     page,
@@ -129,7 +129,7 @@ test("days below zero say so in words and marks, not only in red", async ({ page
   // One run below zero that goes into January.
   await expect(heading(page)).toHaveText("Week of Dec 27");
   await expect(summary(page)).toHaveText(
-    "This week: below zero Dec 28–Jan 2 · lowest −$610 on Dec 28 · 1 under your cushion · 1 bill",
+    "In the week shown: below zero Dec 28–Jan 2 · lowest −$610 on Dec 28 · 1 under your cushion · 1 bill",
   );
   const rent = button(page, "Monday, December 28: -$610, below zero, 1 bill. Rent −$700");
   await expect(rent).toHaveClass(/\bshort\b/);
@@ -151,7 +151,7 @@ test("days below zero say so in words and marks, not only in red", async ({ page
 
   await button(page, "Next week").click();
   await expect(summary(page)).toHaveText(
-    "This week: below zero Jan 3 · lowest −$610 on Jan 3 · 1 income",
+    "In the week shown: below zero Jan 3 · lowest −$610 on Jan 3 · 1 income",
   );
   await expect(button(page, "Monday, January 4: $290, OK, 1 income. Pay $900")).toBeVisible();
 });
@@ -291,7 +291,7 @@ test("a plan that starts late in a week opens on the next week, and Today goes b
   await view(page, "Week").click();
   await expect(heading(page)).toHaveText("Week of Jan 3");
   await expect(summary(page)).toHaveText(
-    "This week: below zero Jan 4–9 · lowest −$335 on Jan 4 · no scheduled items",
+    "In the week shown: below zero Jan 4–9 · lowest −$335 on Jan 4 · no scheduled items",
   );
   await expect(panel(page).locator(".week-row.outside")).toHaveCount(0);
 
@@ -299,9 +299,27 @@ test("a plan that starts late in a week opens on the next week, and Today goes b
   await expect(heading(page)).toHaveText("Week of Dec 27");
   // Only about this week, so it never seems to argue with the first shortfall above.
   await expect(summary(page)).toHaveText(
-    "This week: no days below zero · lowest $1,015 on Dec 31 · no scheduled items",
+    "In the week shown: no days below zero · lowest $1,015 on Dec 31 · no scheduled items",
   );
   await expect(panel(page).locator(".week-row.today")).toHaveCount(1);
   await expect(panel(page).locator(".week-row.outside")).toHaveCount(4);
   await expect(button(page, "Previous week")).toBeDisabled();
+});
+
+test("a week with a shortfall is never skipped", async ({ page }) => {
+  // December 31, 2026 is a Thursday. Below zero from Friday, January 1, in the same week.
+  await mockPlan(page, plan("2026-12-31", 1015, [["2027-01-01", -1350]]));
+  await view(page, "Week").click();
+  await expect(heading(page)).toHaveText("Week of Dec 27");
+  await expect(summary(page)).toHaveText(
+    "In the week shown: below zero Jan 1–2 · lowest −$335 on Jan 1 · no scheduled items",
+  );
+});
+
+test("a week with days under the cushion is never skipped", async ({ page }) => {
+  // Fine, but under a $1,100 cushion from the first day, Thursday, December 31.
+  await mockPlan(page, plan("2026-12-31", 1015, []), { cushion: "1100" });
+  await view(page, "Week").click();
+  await expect(heading(page)).toHaveText("Week of Dec 27");
+  await expect(panel(page).locator(".week-row.tight")).toHaveCount(3);
 });

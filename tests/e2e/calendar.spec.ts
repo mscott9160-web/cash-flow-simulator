@@ -65,7 +65,7 @@ test("the calendar opens on the plan's first month and stops at its last", async
   await expect(month(page)).toHaveText("December 2026");
   await expect(previous).toBeDisabled();
   await expect(panel(page).locator(".calendar-summary")).toHaveText(
-    "This month: below zero Dec 28–31 · lowest −$610 on Dec 28 · 8 under your cushion",
+    "In the month shown: below zero Dec 28–31 · lowest −$610 on Dec 28 · 8 under your cushion",
   );
   await expect(panel(page).locator("th")).toHaveText(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]);
 
@@ -80,9 +80,9 @@ test("the calendar opens on the plan's first month and stops at its last", async
   await expect(grid.locator(".calendar-day.tight")).toHaveCount(8);
 
   for (const [name, summary] of [
-    ["January 2027", "This month: below zero Jan 1–3 · lowest −$610 on Jan 1"],
-    ["February 2027", "This month: no days below zero · lowest $290 on Feb 1"],
-    ["March 2027", "This month: no days below zero · lowest $290 on Mar 1"],
+    ["January 2027", "In the month shown: below zero Jan 1–3 · lowest −$610 on Jan 1"],
+    ["February 2027", "In the month shown: no days below zero · lowest $290 on Feb 1"],
+    ["March 2027", "In the month shown: no days below zero · lowest $290 on Mar 1"],
   ]) {
     await next.click();
     await expect(month(page)).toHaveText(name);
@@ -318,12 +318,16 @@ test("a plan that starts near a month's end opens on the next month", async ({ p
   await view(page, "Month").click();
   const summary = panel(page).locator(".calendar-summary");
   await expect(month(page)).toHaveText("January 2027");
-  await expect(summary).toHaveText("This month: below zero Jan 4–31 · lowest −$335 on Jan 4");
+  await expect(summary).toHaveText(
+    "In the month shown: below zero Jan 4–31 · lowest −$335 on Jan 4",
+  );
   // December, with only today in the plan, is one step back, and Today goes there too.
   await panel(page).getByRole("button", { name: "Previous month" }).click();
   await expect(month(page)).toHaveText("December 2026");
   // Says it is only about December, so it never seems to argue with the first shortfall above.
-  await expect(summary).toHaveText("This month: no days below zero · lowest $1,015 on Dec 31");
+  await expect(summary).toHaveText(
+    "In the month shown: no days below zero · lowest $1,015 on Dec 31",
+  );
   await panel(page).getByRole("button", { name: "Next month" }).click();
   await panel(page).getByRole("button", { name: "Today", exact: true }).click();
   await expect(month(page)).toHaveText("December 2026");
@@ -346,4 +350,32 @@ test("every date outside the plan has the same muted color", async ({ page }) =>
     return [[...new Set(all.map((number) => getComputedStyle(number).color))], color];
   });
   expect(colors).toEqual([muted]);
+});
+
+test("a month with a shortfall is never skipped, however few of its days are in the plan", async ({
+  page,
+}) => {
+  // December 26 is a Saturday. Rent on the 28th leaves the plan below zero until pay on January 4.
+  await mockPlan(
+    page,
+    plan("2026-12-26", 1000, [
+      ["2026-12-28", -1200],
+      ["2027-01-04", 1500],
+    ]),
+  );
+  await view(page, "Month").click();
+  await expect(month(page)).toHaveText("December 2026");
+  await expect(panel(page).locator(".calendar-summary")).toHaveText(
+    "In the month shown: below zero Dec 28–31 · lowest −$200 on Dec 28",
+  );
+  await expect(panel(page).locator(".calendar-day.short")).toHaveCount(4);
+});
+
+test("a month with days under the cushion is never skipped either", async ({ page }) => {
+  await mockPlan(page, plan("2026-12-31", 1015, []), { cushion: "1100" });
+  await page.clock.setFixedTime(new Date(2026, 11, 31, 12));
+  await page.reload();
+  await view(page, "Month").click();
+  await expect(month(page)).toHaveText("December 2026");
+  await expect(panel(page).locator(".calendar-day.tight")).toHaveCount(1);
 });

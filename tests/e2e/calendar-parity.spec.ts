@@ -197,11 +197,27 @@ test("both open on the same month and week, from every start in a month", async 
       const name = `${days[0].date}, ${length} days`;
       expect(phone.openingMonth(days), name).toBe(web.openingMonth(days));
       expect(phone.openingWeek(days), name).toBe(web.openingWeek(days));
+      // One day below zero, or under the cushion, at each place in the first ten days.
+      for (let low = 0; low < Math.min(length, 10); low++) {
+        const dipped = days.map((day, index) =>
+          index === low ? { ...day, closing_balance: "-5.00" } : day,
+        );
+        for (const cushion of cushions) {
+          const label = `${name}, below zero on day ${low + 1}, cushion ${cushion}`;
+          expect(phone.openingMonth(dipped, cushion), label).toBe(
+            web.openingMonth(dipped, cushion),
+          );
+          expect(phone.openingWeek(dipped, cushion), label).toBe(web.openingWeek(dipped, cushion));
+          expect(phone.openingMonth(days, cushion), label).toBe(web.openingMonth(days, cushion));
+          expect(phone.openingWeek(days, cushion), label).toBe(web.openingWeek(days, cushion));
+        }
+      }
     }
-  for (const [name, days] of Object.entries(projections)) {
-    expect(phone.openingMonth(days), name).toBe(web.openingMonth(days));
-    expect(phone.openingWeek(days), name).toBe(web.openingWeek(days));
-  }
+  for (const [name, days] of Object.entries(projections))
+    for (const cushion of cushions) {
+      expect(phone.openingMonth(days, cushion), name).toBe(web.openingMonth(days, cushion));
+      expect(phone.openingWeek(days, cushion), name).toBe(web.openingWeek(days, cushion));
+    }
   expect(phone.openingMonth([])).toBe(web.openingMonth([]));
   expect(phone.openingWeek([])).toBe(web.openingWeek([]));
 });

@@ -191,7 +191,7 @@ function MonthCalendar({ days, cushion, today, onOpen }: CalendarProps) {
   const [chosen, setChosen] = useState<string | null>(null);
   // Opens on the plan's first month, or the next when the first has only a few days, as on the website.
   // Goes back there when a new plan no longer has the chosen one.
-  const month = chosen && months.includes(chosen) ? chosen : openingMonth(days);
+  const month = chosen && months.includes(chosen) ? chosen : openingMonth(days, cushion);
   if (!month) return null;
   const covered = days.some((day) => day.date === today);
   return (
@@ -246,7 +246,7 @@ function WeekCalendar({ days, cushion, today, onOpen }: CalendarProps) {
   const [chosen, setChosen] = useState<string | null>(null);
   // Opens on the plan's first week, or the next when the first has only a few days, as on the website.
   // Goes back there when a new plan no longer has the chosen one.
-  const week = chosen && weeks.includes(chosen) ? chosen : openingWeek(days);
+  const week = chosen && weeks.includes(chosen) ? chosen : openingWeek(days, cushion);
   if (!week) return null;
   const covered = days.some((day) => day.date === today);
   return (
