@@ -246,7 +246,7 @@ Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 20
 | 7 | Guided setup | Done (PR #49, PR #51) |
 | 8 | Clearer first screen | Done (PR #49) |
 | 9 | Projection calendar, beside the list | Done (#72) |
-| 10 | Mark a bill paid early | In progress |
+| 10 | Mark a bill paid early | Done (#87) |
 | 11 | Week view and remembered choice for the projection calendar | Done (#86) |
 
 ## Explicitly Deferred Product Work
@@ -258,7 +258,7 @@ Do not add these during this release-readiness phase:
 - Budgeting, categorization, or transaction analysis.
 - Net worth, debt payoff, or investment forecasting.
 - Payment execution or biller integrations.
-- Notifications, other than account emails.
+- Notifications, other than account emails. Update 2026-12-30: the owner approved planning phone reminders and an "Add to calendar" file as an exception; see [REMINDERS-PLAN.md](REMINDERS-PLAN.md). Live sync into the phone calendar or Apple Reminders stays deferred.
 - Household collaboration.
 - Multi-step optimization or scenario history.
 
