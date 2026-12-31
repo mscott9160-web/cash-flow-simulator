@@ -9,6 +9,9 @@ type Day = {
   closing_balance: string | number;
   events?: { kind: "income" | "bill" }[];
 };
+type NamedDay = Omit<Day, "events"> & {
+  events?: { kind: "income" | "bill"; name: string; amount: string | number }[];
+};
 
 /** One square of the month. `null` squares belong to the month before or after. */
 export type CalendarCell<D extends Day = Day> = {
@@ -106,6 +109,33 @@ export function shortDay(date: string) {
 /** A balance with a real minus sign: −$610. */
 const signed = (value: string | number) => money(Number(value)).replace("-", "−");
 
+/** "lowest −$610 on Dec 29", the below-zero part before it and the cushion part after, for any run of days. */
+function periodSummary(inPeriod: Day[], cushion: string | number) {
+  if (!inPeriod.length) return [];
+  const statuses = inPeriod.map((day) => dayStatus(day.closing_balance, cushion));
+  const short = inPeriod.filter((_, index) => statuses[index] === "short");
+  const tight = statuses.filter((status) => status === "tight").length;
+  const lowest = inPeriod.reduce((low, day) =>
+    cents(day.closing_balance) < cents(low.closing_balance) ? day : low,
+  );
+  // One run when the short days are next to each other in the projection.
+  const first = inPeriod.indexOf(short[0]);
+  const oneRun = short.every((day, index) => inPeriod[first + index] === day);
+  let below = "No days below zero";
+  if (short.length && oneRun) {
+    const [start, last] = [short[0].date, short.at(-1)!.date];
+    // A week can run into the next month: "Dec 29–Jan 2".
+    const end = monthOf(start) === monthOf(last) ? Number(last.slice(8)) : shortDay(last);
+    below =
+      start === last ? `Below zero ${shortDay(start)}` : `Below zero ${shortDay(start)}–${end}`;
+  } else if (short.length) below = `Below zero on ${count(short.length, "day")}`;
+  return [
+    below,
+    `lowest ${signed(lowest.closing_balance)} on ${shortDay(lowest.date)}`,
+    tight ? `${tight} under your cushion` : "",
+  ].filter(Boolean);
+}
+
 /**
  * The line above the grid, so a month full of red explains itself:
  * "Below zero Dec 22–31 · lowest −$610 on Dec 29 · 8 under your cushion".
@@ -115,32 +145,75 @@ const signed = (value: string | number) => money(Number(value)).replace("-", "�
  * The cushion part is left out when no day is under the cushion.
  */
 export function monthSummary(days: Day[], month: string, cushion: string | number) {
-  const inMonth = days.filter((day) => monthOf(day.date) === month);
-  if (!inMonth.length) return "";
-  const statuses = inMonth.map((day) => dayStatus(day.closing_balance, cushion));
-  const short = inMonth.filter((_, index) => statuses[index] === "short");
-  const tight = statuses.filter((status) => status === "tight").length;
-  const lowest = inMonth.reduce((low, day) =>
-    cents(day.closing_balance) < cents(low.closing_balance) ? day : low,
+  return periodSummary(
+    days.filter((day) => monthOf(day.date) === month),
+    cushion,
+  ).join(" · ");
+}
+
+/** A date some days later or earlier, in UTC so summer time never moves it. */
+function addDays(date: string, by: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + by)).toISOString().slice(0, 10);
+}
+
+/** The Sunday that starts the week of a date, as YYYY-MM-DD. */
+export function weekOf(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  return addDays(date, -new Date(Date.UTC(year, month - 1, day)).getUTCDay());
+}
+
+/** The Sunday of every week that has at least one projected day, in order. */
+export function calendarWeeks(days: Day[]) {
+  return [...new Set(days.map((day) => weekOf(day.date)))].sort();
+}
+
+/** Sunday to Saturday from a week's Sunday. Days the plan does not cover are "outside", without data. */
+export function weekGrid<D extends Day>(
+  days: D[],
+  week: string,
+  cushion: string | number,
+): CalendarCell<D>[] {
+  const byDate = new Map(days.map((day) => [day.date, day]));
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(week, index);
+    const projected = byDate.get(date) ?? null;
+    return {
+      date,
+      day: Number(date.slice(8)),
+      status: projected ? dayStatus(projected.closing_balance, cushion) : "outside",
+      projected,
+    };
+  });
+}
+
+/** "Week of Mar 7", named by its Sunday. */
+export function weekTitle(week: string) {
+  return `Week of ${shortDay(week)}`;
+}
+
+/**
+ * The line above the week, in the month's words, with what is due:
+ * "Below zero Dec 28–31 · lowest −$610 on Dec 28 · 2 under your cushion · 1 bill".
+ * Only the days the projection covers count.
+ */
+export function weekSummary<D extends Day>(days: D[], week: string, cushion: string | number) {
+  const inWeek = weekGrid(days, week, cushion).flatMap((cell) =>
+    cell.projected ? [cell.projected] : [],
   );
-  // One run when the short days are next to each other in the projection.
-  const first = inMonth.indexOf(short[0]);
-  const oneRun = short.every((day, index) => inMonth[first + index] === day);
-  let below = "No days below zero";
-  if (short.length && oneRun) {
-    const [start, last] = [short[0].date, short.at(-1)!.date];
-    below =
-      start === last
-        ? `Below zero ${shortDay(start)}`
-        : `Below zero ${shortDay(start)}–${Number(last.slice(8))}`;
-  } else if (short.length) below = `Below zero on ${count(short.length, "day")}`;
-  return [
-    below,
-    `lowest ${signed(lowest.closing_balance)} on ${shortDay(lowest.date)}`,
-    tight ? `${tight} under your cushion` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  if (!inWeek.length) return "";
+  const events = inWeek.flatMap((day) => day.events ?? []);
+  return [...periodSummary(inWeek, cushion), itemsText(events)].join(" · ");
+}
+
+/** "Sun, Dec 20", the start of a week row. */
+export function rowDate(date: string) {
+  return `${longDate(date).slice(0, 3)}, ${shortDay(date)}`;
+}
+
+/** A bill or pay as a week row shows it, with a real minus sign: "−$60", "$900". */
+export function eventAmount(amount: string | number) {
+  return signed(amount);
 }
 
 /** A balance short enough for a cell: $212, -$340, $1.2k. */
@@ -180,4 +253,13 @@ export function dayLabel(day: Day, cushion: string | number, today = "") {
   const status = statusWords[dayStatus(day.closing_balance, cushion)];
   const words = status === "OK" ? status : status.toLowerCase();
   return `${date}: ${money(Number(day.closing_balance))}, ${words}, ${itemsText(day.events)}`;
+}
+
+/**
+ * A week row also names what is due, after the day's own label:
+ * "Friday, December 18: $240, OK, 1 bill. Phone −$60".
+ */
+export function weekRowLabel(day: NamedDay, cushion: string | number, today = "") {
+  const named = (day.events ?? []).map((event) => `${event.name} ${eventAmount(event.amount)}`);
+  return [dayLabel(day, cushion, today), ...(named.length ? [named.join(", ")] : [])].join(". ");
 }

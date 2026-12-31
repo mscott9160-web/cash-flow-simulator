@@ -43,7 +43,8 @@ import { AmountInput, DayFields, RecurrenceOptions } from "./fields";
 import { chartBalance, money, plainAmount } from "./money";
 import { safeToSpend } from "./safeToSpend";
 import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
-import { ProjectionCalendar } from "./ProjectionCalendar";
+import { DaysViewSwitch, ProjectionCalendar } from "./ProjectionCalendar";
+import { useDaysView } from "./daysView";
 import {
   billOf,
   marksOn,
@@ -1339,7 +1340,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [error, setError] = useState("");
   const [selectedDay, setSelectedDay] = useState<ProjectedDay | null>(null);
   const [markingPaid, setMarkingPaid] = useState(false);
-  const [dayView, setDayView] = useState<"list" | "calendar">("list");
+  const [dayView, setDayView] = useDaysView();
   const [deletingItem, setDeletingItem] = useState<SavedItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -2469,19 +2470,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       </p>
                     </div>
                     <div className="day-view-actions">
-                      <div className="segmented day-view" role="group" aria-label="Show days as">
-                        {(["list", "calendar"] as const).map((view) => (
-                          <button
-                            type="button"
-                            key={view}
-                            className={dayView === view ? "selected" : undefined}
-                            aria-pressed={dayView === view}
-                            onClick={() => setDayView(view)}
-                          >
-                            {view === "list" ? "List" : "Calendar"}
-                          </button>
-                        ))}
-                      </div>
+                      <DaysViewSwitch view={dayView} onChange={setDayView} />
                       {dayView === "list" && (
                         <button
                           className="text-button"
@@ -2492,8 +2481,13 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       )}
                     </div>
                   </div>
-                  {dayView === "calendar" ? (
-                    <ProjectionCalendar days={days} cushion={cushion} onOpen={setSelectedDay} />
+                  {dayView !== "list" ? (
+                    <ProjectionCalendar
+                      view={dayView}
+                      days={days}
+                      cushion={cushion}
+                      onOpen={setSelectedDay}
+                    />
                   ) : (
                     <div className="day-list">
                       {visibleDays.map((day, index) => (

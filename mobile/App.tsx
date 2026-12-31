@@ -58,7 +58,8 @@ import { ShareError, shareFile } from "./shareFile";
 import { saveBalance, undoNote } from "./planChanges";
 import { couldNotSave, useSaveItem } from "./saveItem";
 import { dayStatus, itemCount, longDate, STATUS } from "./calendar";
-import { ProjectionCalendar, ViewSwitch, type DaysView } from "./ProjectionCalendar";
+import { ProjectionCalendar, ViewSwitch } from "./ProjectionCalendar";
+import { useDaysView } from "./daysView";
 import { DayEvents } from "./DayEvents";
 import { billOf, marksOn, marksWarning, markWords, paidTag, unmarkedNote } from "./paidEarly";
 import { Setup } from "./Setup";
@@ -1048,6 +1049,7 @@ function TabbedDashboard({
   const [activeTab, setActiveTab] = useState<MobileTab>("projection");
   const [modalItem, setModalItem] = useState<SavedItem | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [addKind, setAddKind] = useState<"income" | "bill">("bill");
   const [showSettings, setShowSettings] = useState(false);
   const screen = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
@@ -1073,7 +1075,9 @@ function TabbedDashboard({
     { key: "bills", label: "Bills", icon: "receipt-outline" },
     { key: "assumptions", label: "Assumptions", icon: "information-circle-outline" },
   ];
-  const openAdd = () => {
+  // Like the website: the Income tab adds income, everywhere else adds a bill.
+  const openAdd = (kind: "income" | "bill") => {
+    setAddKind(kind);
     setModalItem(null);
     setShowAdd(true);
   };
@@ -1140,7 +1144,7 @@ function TabbedDashboard({
           upToDate={!loading && !error}
           onBalanceSaved={onBalanceSaved}
           onRefresh={onRefresh}
-          onAdd={openAdd}
+          onAdd={() => openAdd("bill")}
           onEdit={setModalItem}
           onFinishSetup={onFinishSetup}
           onReview={(tab) => {
@@ -1158,7 +1162,7 @@ function TabbedDashboard({
           onEdit={setModalItem}
           onRefresh={onRefresh}
           onDeleted={onDeleted}
-          onAdd={openAdd}
+          onAdd={() => openAdd(activeTab === "income" ? "income" : "bill")}
         />
       )}
       {activeTab === "assumptions" && <AssumptionsTab />}
@@ -1166,6 +1170,7 @@ function TabbedDashboard({
         key={modalItem ? `${modalItem.kind}-${modalItem.item_id}` : "new"}
         visible={showAdd || Boolean(modalItem)}
         editingItem={modalItem}
+        newKind={addKind}
         knownIds={[...incomes, ...bills].map((item) => item.item_id)}
         token={token}
         accountId={accountId}
@@ -1394,7 +1399,7 @@ function ProjectionTab({
   // The open day, as the plan shows it now.
   const shownDay =
     selectedDay && (upcoming.find((day) => day.date === selectedDay.date) ?? selectedDay);
-  const [daysView, setDaysView] = useState<DaysView>("list");
+  const [daysView, setDaysView] = useDaysView();
   const [showBalance, setShowBalance] = useState(false);
   const [changed, setChanged] = useState<Changed | null>(null);
   // Stays after the plan has loaded again, until the next change here.
@@ -1590,8 +1595,9 @@ function ProjectionTab({
         </Text>
       </View>
       {upcoming.length ? <ViewSwitch view={daysView} onChange={setDaysView} /> : null}
-      {daysView === "calendar" ? (
+      {daysView !== "list" ? (
         <ProjectionCalendar
+          view={daysView}
           days={upcoming}
           cushion={cushion}
           today={date}
@@ -2070,6 +2076,7 @@ function AppliedOverride({
 function AddModal({
   visible,
   editingItem,
+  newKind,
   knownIds,
   token,
   accountId,
@@ -2079,6 +2086,8 @@ function AddModal({
 }: {
   visible: boolean;
   editingItem: SavedItem | null;
+  /** What a new item starts as, set by where it was added from. */
+  newKind: "income" | "bill";
   knownIds: number[];
   token: string;
   accountId: number;
@@ -2089,7 +2098,13 @@ function AddModal({
 }) {
   const { color } = useTheme();
   const styles = useStyles();
-  const [kind, setKind] = useState<"income" | "bill">(() => editingItem?.kind ?? "income");
+  const [kind, setKind] = useState<"income" | "bill">(() => editingItem?.kind ?? newKind);
+  // The add form stays mounted between uses, so each opening starts on the kind it was opened for.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible && !editingItem) setKind(newKind);
+  }
   const [name, setName] = useState(() => editingItem?.name ?? "");
   const [amount, setAmount] = useState(() => editingItem?.amount ?? "");
   const [anchor, setAnchor] = useState(() => editingItem?.recurrence.anchor ?? today());
