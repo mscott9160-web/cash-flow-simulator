@@ -131,7 +131,7 @@ npx expo-doctor
 npm run export
 ```
 
-Screenshot baselines are compared on Linux in CI only, and are skipped elsewhere. To update them after an intended visual change, see [Screenshot baselines](docs/PROGRESS.md#screenshot-baselines).
+Screenshot baselines are compared on Linux in CI only, and are skipped elsewhere. The check is strict, so any visible change to color, size, shape or text on those screens fails it. To update them after an intended visual change, see [Screenshot baselines](docs/PROGRESS.md#screenshot-baselines).
 
 CI runs these checks on every pull request, except the hosted staging check, which is scheduled daily. [docs/PROGRESS.md](docs/PROGRESS.md) has the latest results.
 

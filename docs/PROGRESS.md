@@ -151,7 +151,7 @@ The staging run skips the tests that call `localOnly()` from `tests/e2e/start.ts
 
 ## Screenshot Baselines
 
-Fonts draw differently on Windows, macOS and Linux, so the screenshots in `tests/e2e/visual.spec.ts-snapshots/` are made and compared only on Linux in CI. On other computers those tests are skipped, so a local `npm run e2e` never fails because of them. CI never writes a missing baseline, and allows a 0.2% pixel difference for anti-aliasing.
+Fonts draw differently on Windows, macOS and Linux, so the screenshots in `tests/e2e/visual.spec.ts-snapshots/` are made and compared only on Linux in CI. On other computers those tests are skipped, so a local `npm run e2e` never fails because of them. CI never writes a missing baseline. The comparison is strict: a pixel counts as changed when its color moves by 2% or more, and at most 25 changed pixels pass. That catches one changed digit in an amount (about 70 pixels), a new accent color, darker muted text, a new border color, rounder buttons and a bolder heading. It does not catch a change that touches fewer than 25 pixels.
 
 When a change is meant to look different:
 

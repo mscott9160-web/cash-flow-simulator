@@ -31,9 +31,12 @@ export default defineConfig({
     toHaveScreenshot: {
       animations: "disabled",
       caret: "hide",
-      // Room for small anti-aliasing changes, not for a moved or recolored part.
-      maxDiffPixelRatio: 0.002,
-      threshold: 0.2,
+      // Strict on purpose. A pixel counts as changed when its color moves by 2% or more, and at
+      // most 25 changed pixels pass. One changed digit in a $ amount is about 70 pixels, so it
+      // fails, as do a new accent color, darker muted text, a border color, rounder buttons and a
+      // bolder heading. Runs on the same CI image give identical pictures, so this does not flake.
+      threshold: 0.02,
+      maxDiffPixels: 25,
     },
   },
   use: {

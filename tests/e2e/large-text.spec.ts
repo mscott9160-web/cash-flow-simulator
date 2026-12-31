@@ -58,7 +58,7 @@ test("at a 32px text size and 320px wide, no tab name is cut off", async ({ page
 test("all visible text is at least 12px", async ({ page }) => {
   // Fails today: some labels are 10-11px. The polish item "text that grows with the person's text
   // size, with nothing under 12px" (DECISIONS.md) raises them and removes this line.
-  test.fail(true, "Some labels are 11px; the text-size polish item fixes them");
+  test.fail(true, "Some labels are 10px or 11px; the text-size polish item fixes them");
   await page.setViewportSize({ width: 390, height: 900 });
   await openUiPlan(page, "light");
   const small: string[] = [];
