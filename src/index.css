@@ -66,22 +66,18 @@ html {
   background: var(--page);
 }
 
-:root {
-  :root {
-    font-family: Georgia, "Times New Roman", serif;
-    font-synthesis: none;
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-  }
-  * {
-    box-sizing: border-box;
-  }
-  body {
-    margin: 0;
-    min-width: 320px;
-  }
-  button {
-    font: inherit;
-  }
-  --sans: system-ui, "Segoe UI", Roboto, sans-serif;
+/*
+ * Base rules. The ":root" in front keeps the weight these rules have always had, so the page looks
+ * the same: a button takes its parent's font even where App.css gives its class a font.
+ * --sans is set once, in App.css.
+ */
+:root * {
+  box-sizing: border-box;
+}
+:root body {
+  margin: 0;
+  min-width: 320px;
+}
+:root button {
+  font: inherit;
 }

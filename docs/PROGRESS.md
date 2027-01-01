@@ -37,6 +37,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 **UI safety net (2026-12-31):** Tests added before the approved UI polish, with no app change. Screenshot baselines (`tests/e2e/visual.spec.ts`) cover Projection, Bills and Settings at 1440, 390 and 320px wide, and Projection in the dark theme and in high contrast. axe checks every main tab in the light and dark themes against WCAG 2.2 AA (`tests/e2e/accessibility.spec.ts`). `tests/e2e/large-text.spec.ts` checks a 32px text size at 320px wide. The Android phone test also opens the plan with the phone's text at twice its size and keeps the pictures. Known issues are listed in each test with the polish item that fixes them. See [Screenshot baselines](#screenshot-baselines).
 
+**Polish step 1, base styles and logo (2027-01-01):** The website's base style rules are no longer nested and `--sans` is set once, with no change to how the page looks. The website header and sign-in page now use the "$" mark, like the phone, and the website has a "$" favicon. Screen readers hear the app name, not the symbol.
+
 **Sign-in safety (2026-12-25):** Each account now has a random sign-in key, so signing in again is required after a database restore (#76). Settings on the website and phone has a "Sign out everywhere" button that ends every sign-in to the account (#79). Release phone builds need a secure server address (#74). The website's security headers are set in `render.yaml` (#75).
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
