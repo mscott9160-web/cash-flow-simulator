@@ -63,23 +63,29 @@
 }
 /*
  * Every font, text size, space and corner in the app. mobile/theme.ts has the same names and
- * values (fontSizes, spacing, radii, fonts), and a test compares them. Sizes are in px for now.
- * A size that is not on these scales is still written out where it is used, on purpose: moving it
- * onto the scale would change how the page looks, so the polish step that redoes that part does it.
+ * values (fontSizes, spacing, radii, fonts), and a test compares them.
+ *
+ * Text sizes are in rem (16px = 1rem), so text grows with the person's browser or system text size.
+ * The phone's sizes are in points, which grow with the phone's text size in the same way. The
+ * smallest is 12px (0.75rem), and nothing in the app is smaller. A size that is not on the scale
+ * is still written out in rem where it is used, for the polish step that redoes that part.
+ *
+ * Spaces and corners stay in px on purpose. At a large text size the words need the room, so the
+ * padding around them does not grow too; in rem, a 320px screen at twice the text size would lose
+ * a fifth of its width to padding. Parts whose size comes from their text, such as a round icon or
+ * a narrow column of dates, are sized in rem where they are set, in src/App.css.
  */
 :root {
   --sans: "Trebuchet MS", "Segoe UI", sans-serif;
   --serif: Georgia, serif;
 
-  --text-xxs: 10px;
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-md: 13px;
-  --text-base: 14px;
-  --text-lg: 16px;
-  --text-xl: 18px;
-  --text-xxl: 24px;
-  --text-display: 30px;
+  --text-sm: 0.75rem;
+  --text-md: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.125rem;
+  --text-xxl: 1.5rem;
+  --text-display: 1.875rem;
 
   --space-xxs: 2px;
   --space-xs: 4px;
@@ -111,13 +117,4 @@ html {
 :root body {
   margin: 0;
   min-width: 320px;
-}
-/*
- * Button font. This rule makes every button take its parent's font, so the font that App.css
- * gives a button class does not apply; those lines are marked "Button font, off". The owner chose
- * the sans font for buttons (docs/DECISIONS.md, "Button font"); the text size step makes that
- * switch by deleting this one rule, which turns all those lines on at once.
- */
-:root button {
-  font: inherit;
 }

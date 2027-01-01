@@ -69,13 +69,13 @@ export type ThemeName = keyof typeof palettes;
 
 /*
  * Every text size, space and corner, in points. The web app has the same names and values in
- * src/index.css (--text-sm, --space-md, --radius-lg and so on), and a test compares them.
- * A size that is not on these scales is still written out where it is used, on purpose: moving it
- * onto the scale would change how the app looks, so the polish step that redoes that part does it.
+ * src/index.css (--text-sm, --space-md, --radius-lg and so on), and a test compares them; the web
+ * writes its text sizes in rem, 16px to 1rem. Text grows with the phone's text size, because no
+ * Text turns off allowFontScaling or caps it with maxFontSizeMultiplier; keep it that way. The
+ * smallest size is 12. A size that is not on these scales is still written out where it is used,
+ * for the polish step that redoes that part.
  */
 export const fontSizes = {
-  xxs: 10,
-  xs: 11,
   sm: 12,
   md: 13,
   base: 14,

@@ -120,6 +120,7 @@ import {
   shortMoney,
   today,
   useStyles,
+  useWindowDimensions,
 } from "./ui";
 
 const useRecommendationStyles = themed((color) =>
@@ -184,7 +185,7 @@ const useItemStyles = themed((color) =>
       gap: spacing.sm,
     },
     name: { color: color.ink, fontSize: fontSizes.lg, fontWeight: "700", flex: 1 },
-    state: { color: color.accent, fontSize: fontSizes.xs, fontWeight: "800" },
+    state: { color: color.accent, fontSize: fontSizes.sm, fontWeight: "800" },
     pausedText: { color: color.muted },
     details: { color: color.muted, fontSize: fontSizes.sm, lineHeight: 19, marginTop: spacing.xs },
     daysMissing: { color: color.ink, fontWeight: "700" },
@@ -2415,7 +2416,7 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
             </Text>
           </View>
           {event.paid_early ? (
-            <Text style={[styles.muted, { fontSize: fontSizes.xs, marginLeft: 15 }]}>
+            <Text style={[styles.muted, { fontSize: fontSizes.sm, marginLeft: 15 }]}>
               {paidTag(event, dateLabel)}
             </Text>
           ) : null}
@@ -2595,7 +2596,7 @@ const useNavigationStyles = themed((color) =>
     navigationTabSelected: { backgroundColor: color.accent },
     navigationTabText: {
       color: color.muted,
-      fontSize: fontSizes.xxs,
+      fontSize: fontSizes.sm,
       fontWeight: "800",
       marginTop: 5,
       textAlign: "center",
@@ -2615,6 +2616,13 @@ function NavigationTabs({
 }) {
   const { color } = useTheme();
   const navigationStyles = useNavigationStyles();
+  // At a large text size a long name shrinks to fit its tab, but never below 12 points.
+  const { fontScale } = useWindowDimensions();
+  const fit = {
+    numberOfLines: 1,
+    adjustsFontSizeToFit: true,
+    minimumFontScale: Math.min(1, 1 / fontScale),
+  } as const;
   return (
     <View accessibilityRole="tablist" style={navigationStyles.navigationTabs}>
       {tabs.map((tab) => {
@@ -2633,7 +2641,7 @@ function NavigationTabs({
           >
             <Ionicons name={tab.icon} size={20} color={selected ? color.onAccent : color.muted} />
             <Text
-              numberOfLines={1}
+              {...fit}
               style={[
                 navigationStyles.navigationTabText,
                 selected && navigationStyles.navigationTabTextSelected,

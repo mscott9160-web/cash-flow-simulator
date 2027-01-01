@@ -18,6 +18,7 @@ export const {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } = ReactNative as unknown as typeof import("react-native");
 
 import { Ionicons } from "@expo/vector-icons";
@@ -593,7 +594,7 @@ export const useStyles = themed((color) =>
     },
     kicker: {
       color: color.accent,
-      fontSize: fontSizes.xxs,
+      fontSize: fontSizes.sm,
       fontWeight: "800",
       letterSpacing: 1.5,
       marginBottom: 10,
@@ -624,7 +625,7 @@ export const useStyles = themed((color) =>
       paddingVertical: spacing.md,
       marginVertical: spacing.sm,
     },
-    secondButtonText: { color: color.accent, fontSize: fontSizes.md, fontWeight: "800" },
+    secondButtonText: { color: color.accent, fontSize: fontSizes.base, fontWeight: "800" },
     deleteAccount: { minHeight: 44, justifyContent: "center", marginTop: spacing.lg },
     deleteAccountText: { color: color.danger, fontSize: fontSizes.sm, fontWeight: "800" },
     answerText: { color: color.ink, fontSize: 17, lineHeight: 25, marginTop: spacing.xs },
@@ -650,7 +651,7 @@ export const useStyles = themed((color) =>
     field: { marginBottom: spacing.lg },
     label: {
       color: color.muted,
-      fontSize: fontSizes.xxs,
+      fontSize: fontSizes.sm,
       fontWeight: "800",
       letterSpacing: 0.7,
       marginBottom: spacing.sm,
@@ -674,7 +675,7 @@ export const useStyles = themed((color) =>
       alignItems: "center",
       marginTop: 5,
     },
-    actionText: { color: color.onAccent, fontSize: fontSizes.md, fontWeight: "800" },
+    actionText: { color: color.onAccent, fontSize: fontSizes.base, fontWeight: "800" },
     showAll: { minHeight: 44, justifyContent: "center" },
     disabled: { opacity: 0.55 },
     error: {
@@ -704,12 +705,12 @@ export const useStyles = themed((color) =>
     },
     cardLabel: {
       color: color.muted,
-      fontSize: fontSizes.xxs,
+      fontSize: fontSizes.sm,
       fontWeight: "800",
       letterSpacing: 0.5,
     },
     balance: { color: color.onCard, fontFamily: fonts.serif, fontSize: 38, marginTop: 14 },
-    cardHint: { color: color.onCard, fontSize: fontSizes.xs, marginTop: 6 },
+    cardHint: { color: color.onCard, fontSize: fontSizes.sm, marginTop: 6 },
     balanceButton: {
       maxWidth: "100%",
       alignSelf: "flex-start",
@@ -791,7 +792,7 @@ export const useStyles = themed((color) =>
       paddingVertical: 15,
       marginTop: spacing.xxl,
     },
-    addButtonText: { color: color.onAccent, fontSize: fontSizes.md, fontWeight: "800" },
+    addButtonText: { color: color.onAccent, fontSize: fontSizes.base, fontWeight: "800" },
     modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: color.scrim },
     sheet: {
       maxHeight: "90%", // Taller panels scroll.
@@ -889,7 +890,7 @@ export const useStyles = themed((color) =>
     themeChoices: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: 10 },
     themeChoice: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
     choiceSelected: { backgroundColor: color.accent, borderColor: color.accent },
-    choiceText: { color: color.muted, fontSize: fontSizes.xs, fontWeight: "700" },
+    choiceText: { color: color.muted, fontSize: fontSizes.sm, fontWeight: "700" },
     choiceTextSelected: { color: color.onAccent },
   }),
 );

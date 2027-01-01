@@ -46,7 +46,8 @@ function contrast(first: string, second: string) {
 test("the web and the phone have the same text sizes, spaces and corners", async ({ page }) => {
   await page.goto("/");
   const expected = Object.fromEntries([
-    ...Object.entries(fontSizes).map(([name, size]) => [`--text-${name}`, `${size}px`]),
+    // The web writes text sizes in rem (16px to 1rem), so they follow the browser's text size.
+    ...Object.entries(fontSizes).map(([name, size]) => [`--text-${name}`, `${size / 16}rem`]),
     ...Object.entries(spacing).map(([name, size]) => [`--space-${name}`, `${size}px`]),
     ...Object.entries(radii).map(([name, size]) => [`--radius-${name}`, `${size}px`]),
   ]);
