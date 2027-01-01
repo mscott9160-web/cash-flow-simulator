@@ -624,7 +624,7 @@ export const useStyles = themed((color) =>
       paddingVertical: spacing.md,
       marginVertical: spacing.sm,
     },
-    secondButtonText: { color: color.accent, fontSize: fontSizes.md, fontWeight: "800" },
+    secondButtonText: { color: color.accent, fontSize: fontSizes.base, fontWeight: "800" },
     deleteAccount: { minHeight: 44, justifyContent: "center", marginTop: spacing.lg },
     deleteAccountText: { color: color.danger, fontSize: fontSizes.sm, fontWeight: "800" },
     answerText: { color: color.ink, fontSize: 17, lineHeight: 25, marginTop: spacing.xs },
@@ -674,7 +674,7 @@ export const useStyles = themed((color) =>
       alignItems: "center",
       marginTop: 5,
     },
-    actionText: { color: color.onAccent, fontSize: fontSizes.md, fontWeight: "800" },
+    actionText: { color: color.onAccent, fontSize: fontSizes.base, fontWeight: "800" },
     showAll: { minHeight: 44, justifyContent: "center" },
     disabled: { opacity: 0.55 },
     error: {
@@ -791,7 +791,7 @@ export const useStyles = themed((color) =>
       paddingVertical: 15,
       marginTop: spacing.xxl,
     },
-    addButtonText: { color: color.onAccent, fontSize: fontSizes.md, fontWeight: "800" },
+    addButtonText: { color: color.onAccent, fontSize: fontSizes.base, fontWeight: "800" },
     modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: color.scrim },
     sheet: {
       maxHeight: "90%", // Taller panels scroll.

@@ -43,9 +43,10 @@ nav {
   color: var(--muted);
   cursor: pointer;
 }
+/* The main navigation and main actions are 14px, a step above the 12px labels. */
 .nav-item {
   position: relative;
-  font: 600 var(--text-sm) var(--sans);
+  font: 600 var(--text-base) var(--sans);
 }
 .nav-item.active {
   color: var(--ink);
@@ -61,7 +62,7 @@ nav {
 }
 .profile {
   margin-left: auto;
-  font: 600 var(--text-sm) var(--sans);
+  font: 600 var(--text-base) var(--sans);
   color: var(--ink);
 }
 .content {
@@ -120,7 +121,7 @@ h2 {
 .primary-button,
 .outline-button {
   cursor: pointer;
-  font: 700 var(--text-sm) var(--sans);
+  font: 700 var(--text-base) var(--sans);
   transition:
     transform 0.2s,
     box-shadow 0.2s;
@@ -178,7 +179,7 @@ h2 {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--on-card);
-  font: 700 var(--text-sm) var(--sans);
+  font: 700 var(--text-base) var(--sans);
   cursor: pointer;
 }
 .form-error {
@@ -522,7 +523,7 @@ h2 {
 }
 .text-button {
   color: var(--accent);
-  font: 700 var(--text-sm) var(--sans);
+  font: 700 var(--text-base) var(--sans);
 }
 .day-list {
   margin-top: var(--space-xl);
@@ -1155,6 +1156,10 @@ dialog.modal-backdrop::backdrop {
 }
 .demo-restart {
   text-decoration: underline;
+}
+/* Inside a 12px note, so the same size as the note. */
+.text-button.demo-restart {
+  font-size: var(--text-sm);
 }
 .demo-note {
   margin-top: 9px;
