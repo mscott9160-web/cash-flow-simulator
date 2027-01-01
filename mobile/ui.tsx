@@ -105,7 +105,8 @@ export function Header({
   const styles = useStyles();
   return (
     <View style={styles.header}>
-      <View style={styles.brand}>
+      {/* One element named "Cashflow", so a screen reader does not read the mark as "dollar". */}
+      <View style={styles.brand} accessible accessibilityLabel="Cashflow">
         <View style={styles.brandMark}>
           <Text style={styles.markText}>$</Text>
         </View>

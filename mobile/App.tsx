@@ -440,7 +440,12 @@ function AuthScreen({
   }
   return (
     <Screen hasFields>
-      <View style={styles.authMark}>
+      {/* The name is written just below, so the mark is hidden from screen readers. */}
+      <View
+        style={styles.authMark}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <Text style={styles.markText}>$</Text>
       </View>
       <Text style={styles.kicker}>CASHFLOW SIMULATOR</Text>

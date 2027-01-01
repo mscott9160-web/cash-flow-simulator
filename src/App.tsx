@@ -292,7 +292,7 @@ function AuthScreen({
     <main className="auth-shell">
       <section className="auth-intro">
         <div className="brand">
-          <span className="brand-mark">cf</span>
+          <span className="brand-mark" aria-hidden="true" />
           <span>cashflow</span>
         </div>
         <div className="auth-story">
@@ -2032,7 +2032,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     <main className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">cf</span>
+          <span className="brand-mark" aria-hidden="true" />
           <span>cashflow</span>
         </div>
         <nav aria-label="Main navigation">
