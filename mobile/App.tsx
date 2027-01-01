@@ -120,6 +120,7 @@ import {
   shortMoney,
   today,
   useStyles,
+  useWindowDimensions,
 } from "./ui";
 
 const useRecommendationStyles = themed((color) =>
@@ -2615,6 +2616,13 @@ function NavigationTabs({
 }) {
   const { color } = useTheme();
   const navigationStyles = useNavigationStyles();
+  // At a large text size a long name shrinks to fit its tab, but never below 12 points.
+  const { fontScale } = useWindowDimensions();
+  const fit = {
+    numberOfLines: 1,
+    adjustsFontSizeToFit: true,
+    minimumFontScale: Math.min(1, 1 / fontScale),
+  } as const;
   return (
     <View accessibilityRole="tablist" style={navigationStyles.navigationTabs}>
       {tabs.map((tab) => {
@@ -2633,7 +2641,7 @@ function NavigationTabs({
           >
             <Ionicons name={tab.icon} size={20} color={selected ? color.onAccent : color.muted} />
             <Text
-              numberOfLines={1}
+              {...fit}
               style={[
                 navigationStyles.navigationTabText,
                 selected && navigationStyles.navigationTabTextSelected,

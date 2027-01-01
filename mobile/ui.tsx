@@ -18,6 +18,7 @@ export const {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } = ReactNative as unknown as typeof import("react-native");
 
 import { Ionicons } from "@expo/vector-icons";

@@ -21,6 +21,27 @@ for (const tab of TABS)
     expect(await sideways(page)).toBe(0);
   });
 
+/*
+ * A large text size on a middle-width screen, such as a tablet or a narrow browser window. The
+ * buttons beside the heading and the top bar's tabs must wrap instead of running off the screen.
+ */
+for (const [width, root] of [
+  [700, 24],
+  [760, 32],
+  [1024, 32],
+] as const)
+  test(`at a ${root}px text size and ${width}px wide, no tab scrolls sideways`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openUiPlan(page, "light");
+    await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}px`), root);
+    for (const tab of TABS) {
+      await openTab(page, tab);
+      expect.soft(await sideways(page), `${tab} at ${width}px`).toBe(0);
+    }
+  });
+
 test("at a 32px text size and 320px wide, no tab name is cut off", async ({ page }) => {
   await openLarge(page);
   const nav = page.getByRole("navigation", { name: "Main navigation" });

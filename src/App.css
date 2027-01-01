@@ -6,9 +6,10 @@
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   padding: 0 6.5vw;
   /* These gaps narrow just above the phone layout, so the 14px tabs still fit on one line. */
-  gap: min(70px, 5vw);
+  gap: 0 min(70px, 5vw);
   background: var(--panel);
 }
 .brand {
@@ -31,14 +32,21 @@
 .brand-mark::before {
   content: "$";
 }
+/* At a large text size the tabs wrap onto more lines rather than run off the screen. */
 nav {
   display: flex;
+  flex-wrap: wrap;
   align-self: stretch;
-  gap: min(27px, 2vw);
+  gap: 0 min(27px, 2vw);
+}
+.nav-item {
+  min-height: 3rem;
 }
 .nav-item,
 .profile,
 .text-button {
+  /* At least the 24px target size that WCAG 2.2 AA asks for. */
+  min-height: 24px;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -70,12 +78,22 @@ nav {
   max-width: 1180px;
   margin: 0 auto;
   padding: 60px 36px 72px;
+  container: content / inline-size;
 }
 .heading-row,
 .panel-heading {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+}
+/* The buttons move under the heading when a large text size leaves no room beside it. */
+.heading-row {
+  flex-wrap: wrap;
+  column-gap: var(--space-xl);
+}
+.heading-row > div:first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 .eyebrow {
   text-transform: uppercase;
@@ -111,13 +129,14 @@ h2 {
 }
 .heading-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 10px;
 }
+/* The words of a button wrap only when the button alone is wider than the screen. */
 .heading-actions .outline-button,
 .heading-actions .primary-button {
   margin-top: 19px;
-  white-space: nowrap;
 }
 .primary-button,
 .outline-button {
@@ -700,6 +719,21 @@ footer {
   font: var(--text-sm) var(--sans);
   letter-spacing: 0.5px;
 }
+/* The same as the phone layout below, on a wider screen when the text is large. */
+@container content (max-width: 46rem) {
+  .summary-grid {
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, max(8rem, calc((100% - 13px) / 2))), 1fr)
+    );
+  }
+  .balance-card {
+    grid-column: 1 / -1;
+  }
+  .main-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 800px) {
   .topbar {
     height: auto;
@@ -745,17 +779,13 @@ footer {
 @media (max-width: 520px) {
   .heading-row {
     gap: var(--space-xl);
-    flex-wrap: wrap;
   }
   .heading-actions {
     width: 100%;
-    flex-wrap: wrap;
   }
-  /* A button's words wrap when a large text size makes it wider than the screen. */
   .heading-actions .outline-button,
   .heading-actions .primary-button {
     margin-top: 0;
-    white-space: normal;
   }
   .heading-row h1 {
     font-size: min(2.4375rem, 12.5vw);
