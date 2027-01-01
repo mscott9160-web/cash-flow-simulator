@@ -31,6 +31,10 @@
     17px Georgia,
     serif;
 }
+/* Drawn by CSS, so the page text has no "$" that is not an amount. The name is written beside it. */
+.brand-mark::before {
+  content: "$";
+}
 nav {
   display: flex;
   align-self: stretch;
