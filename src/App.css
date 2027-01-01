@@ -749,15 +749,14 @@ footer {
     width: 100%;
     flex-wrap: wrap;
   }
+  /* A button's words wrap when a large text size makes it wider than the screen. */
   .heading-actions .outline-button,
   .heading-actions .primary-button {
     margin-top: 0;
+    white-space: normal;
   }
   .heading-row h1 {
     font-size: min(2.4375rem, 12.5vw);
-  }
-  .primary-button {
-    white-space: nowrap;
   }
   .metric-card {
     padding: 17px 14px;
@@ -767,6 +766,7 @@ footer {
     font-size: 1.5625rem;
   }
   .panel-heading {
+    flex-wrap: wrap;
     gap: var(--space-md);
   }
   .legend {
