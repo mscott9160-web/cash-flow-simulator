@@ -172,7 +172,7 @@ test("all text is readable in every theme", async ({ page }) => {
   for (const name of names.slice(1)) {
     await openSettings(page);
     await choice(page, name).check();
-    for (const tab of ["Settings", "Spending", "Income", "Bills", "Projection"]) {
+    for (const tab of ["Settings", "How it works", "Income", "Bills", "Projection"]) {
       await page.getByRole("button", { name: tab, exact: true }).click();
       expect.soft(await faintText(page), `${name}, ${tab}`).toEqual([]);
     }

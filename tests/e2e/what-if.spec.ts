@@ -248,7 +248,7 @@ test("the button needs an amount, and trying sends nothing", async ({ page }) =>
   await expect(opener(page)).toBeFocused();
   expect(requests).toBe(0);
   expect(await page.locator("main").innerText()).toBe(before);
-  await page.getByRole("button", { name: "Spending", exact: true }).click();
+  await page.getByRole("button", { name: "How it works", exact: true }).click();
   await expect(
     page.getByText(
       "What if I buy this? counts a purchase on the day you pick, even on a weekend, and never changes your plan.",

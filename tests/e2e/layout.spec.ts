@@ -8,7 +8,7 @@ test("no tab scrolls sideways at any width", async ({ page }) => {
   const tabs = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button");
   for (const width of [320, 390, 600, 768, 801, 880, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const tab of ["Projection", "Income", "Bills", "Spending", "Settings"]) {
+    for (const tab of ["Projection", "Income", "Bills", "How it works", "Settings"]) {
       await page.getByRole("button", { name: tab, exact: true }).click();
       await expect(page.getByRole("heading", { name: tab, exact: true })).toBeVisible();
       const [scrollWidth, clientWidth] = await page.evaluate(() => [

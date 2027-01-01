@@ -89,18 +89,18 @@ import { daysProblem, daysToSave, needsDays, repeats } from "./twiceAMonth";
 import { purchaseProblem, whatIf } from "./whatIf";
 import "./App.css";
 
-// Each name is also the page's tab and title. "Spending" shows the rules the plan follows (owner decision, 2026-12-31).
-type View = "Projection" | "Income" | "Bills" | "Spending" | "Settings";
-const VIEWS: View[] = ["Projection", "Income", "Bills", "Spending", "Settings"];
+// Each name is also the page's tab and title. "How it works" was "Assumptions" (owner decision, 2027-01-01).
+type View = "Projection" | "Income" | "Bills" | "How it works" | "Settings";
+const VIEWS: View[] = ["Projection", "Income", "Bills", "How it works", "Settings"];
 
 /** The small label above each page's title, and the line under it. */
 const PAGE_WORDS: Record<View, { eyebrow: string; subheading?: string }> = {
   Projection: { eyebrow: "Your next 90 days" },
   Income: { eyebrow: "Your plan", subheading: "Pay and other money coming in." },
   Bills: { eyebrow: "Your plan", subheading: "Bills and other payments going out." },
-  Spending: {
-    eyebrow: "How it works",
-    subheading: "How your plan counts bills, pay, and spending.",
+  "How it works": {
+    eyebrow: "The rules",
+    subheading: "How your plan counts dates, pay, and bills.",
   },
   Settings: { eyebrow: "Your account" },
 };
@@ -449,8 +449,8 @@ function AssumptionsPanel() {
         </article>
         <article>
           <span className="assumption-index">03</span>
-          <h3>When pay arrives</h3>
-          <p>Pay due on a day that is not a business day comes on the business day before.</p>
+          <h3>When money comes in</h3>
+          <p>Money due on a day that is not a business day comes on the business day before.</p>
         </article>
         <article>
           <span className="assumption-index">04</span>
@@ -2081,7 +2081,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </h1>
             {subheading && <p className="subheading">{subheading}</p>}
           </div>
-          {activeView !== "Spending" && !inSetup && (optimization || !settingUp) && (
+          {activeView !== "How it works" && !inSetup && (optimization || !settingUp) && (
             <div className="heading-actions">
               {scheduleButtons}
               {showAddItem && (
@@ -2174,7 +2174,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             onLogout={() => endSession()}
             loading={loading}
           />
-        ) : activeView === "Spending" ? (
+        ) : activeView === "How it works" ? (
           <AssumptionsPanel />
         ) : inSetup ? null : !optimization || !suggestion ? (
           !error && (
@@ -2320,8 +2320,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                     <h2>Your {activeView.toLowerCase()}</h2>
                     <p>
                       {activeView === "Income"
-                        ? "Your plan counts each one on the days it comes in."
-                        : "Your plan counts each one on the days it is due."}
+                        ? "Your plan counts each one on the day it comes in."
+                        : "Your plan counts each one on the day it is paid."}
                     </p>
                   </div>
                   <button

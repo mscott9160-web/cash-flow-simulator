@@ -16,9 +16,9 @@ const PAGES = {
     subheading: "Bills and other payments going out.",
     addItem: false,
   },
-  Spending: {
-    eyebrow: "How it works",
-    subheading: "How your plan counts bills, pay, and spending.",
+  "How it works": {
+    eyebrow: "The rules",
+    subheading: "How your plan counts dates, pay, and bills.",
     addItem: false,
   },
   Settings: { eyebrow: "Your account", subheading: "", addItem: false },
@@ -46,13 +46,15 @@ test("each page names itself, with its own small label and line under the title"
   }
   await openTab(page, "Bills");
   await expect(page.getByRole("heading", { name: "Your bills" })).toBeVisible();
+  // A fixed bill due on a weekend is paid the next business day, so not "the day it is due".
+  await expect(page.getByText("Your plan counts each one on the day it is paid.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Add bill/ })).toHaveCount(1);
   await openTab(page, "Income");
   await expect(page.getByRole("heading", { name: "Your income" })).toBeVisible();
-  await openTab(page, "Spending");
+  await openTab(page, "How it works");
   await expect(page.getByRole("heading", { name: "The rules your plan follows" })).toBeVisible();
   expect(await page.locator("body").innerText()).not.toMatch(
-    /Assumptions|projection engine|Locked v1|Product boundaries|deterministic/,
+    /Assumptions|Spending|projection engine|Locked v1|Product boundaries|deterministic/,
   );
 });
 

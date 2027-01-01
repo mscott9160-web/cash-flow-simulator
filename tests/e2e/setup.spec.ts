@@ -49,7 +49,7 @@ test("a new account shows setup on every tab, and no number the person did not e
     expect(await page.locator("body").innerText()).not.toMatch(/\$|[Ss]ample|negative day/);
     expect((await page.locator(".content").innerText()).match(/\d+/g)).toEqual(["1", "4"]);
   }
-  await press(page, "Spending");
+  await press(page, "How it works");
   await expect(page.getByRole("heading", { name: "Business days" })).toBeVisible();
   await expect(heading(page, 1)).toBeHidden();
   await press(page, "Settings");

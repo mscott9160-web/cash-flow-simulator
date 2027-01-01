@@ -1043,7 +1043,7 @@ const KICKERS: Record<MobileTab, string> = {
   projection: "YOUR NEXT 90 DAYS",
   income: "YOUR PLAN",
   bills: "YOUR PLAN",
-  assumptions: "HOW IT WORKS",
+  assumptions: "THE RULES",
 };
 
 function TabbedDashboard({
@@ -1122,8 +1122,8 @@ function TabbedDashboard({
     { key: "projection", label: "Projection", icon: "analytics-outline" },
     { key: "income", label: "Income", icon: "arrow-down-circle-outline" },
     { key: "bills", label: "Bills", icon: "receipt-outline" },
-    // Named "Spending" for people (owner decision, 2026-12-31). The key stays the same.
-    { key: "assumptions", label: "Spending", icon: "information-circle-outline" },
+    // Named "How it works" for people (owner decision, 2027-01-01). The key stays the same.
+    { key: "assumptions", label: "How it works", icon: "information-circle-outline" },
   ];
   // Like the website: the Income tab adds income, everywhere else adds a bill.
   const openAdd = (kind: "income" | "bill") => {
@@ -1768,10 +1768,11 @@ function AssumptionsTab() {
       </Text>
       <Text style={[styles.intro, { marginTop: spacing.xxl }]}>When pay and bills are counted</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
-        Pay due on a day that is not a business day comes on the business day before. A fixed bill
-        due on a day that is not a business day is paid on the next business day. A bill that can
-        move is counted on its due date, and a suggestion may move it to another business day it
-        allows. A bill whose amount changes is counted at its highest expected amount, to be safe.
+        Money due to come in on a day that is not a business day comes on the business day before. A
+        fixed bill due on a day that is not a business day is paid on the next business day. A bill
+        that can move is counted on its due date, and a suggestion may move it to another business
+        day it allows. A bill whose amount changes is counted at its highest expected amount, to be
+        safe.
       </Text>
       <Text style={[styles.intro, { marginTop: spacing.xxl }]}>Not financial advice</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
