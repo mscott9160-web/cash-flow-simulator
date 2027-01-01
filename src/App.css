@@ -7,7 +7,8 @@
   display: flex;
   align-items: center;
   padding: 0 6.5vw;
-  gap: 70px;
+  /* These gaps narrow just above the phone layout, so the 14px tabs still fit on one line. */
+  gap: min(70px, 5vw);
   background: var(--panel);
 }
 .brand {
@@ -33,7 +34,7 @@
 nav {
   display: flex;
   align-self: stretch;
-  gap: 27px;
+  gap: min(27px, 2vw);
 }
 .nav-item,
 .profile,
