@@ -131,6 +131,8 @@ npx expo-doctor
 npm run export
 ```
 
+Screenshot baselines are compared on Linux in CI only, and are skipped elsewhere. The check is strict, so any visible change to color, size, shape or text on those screens fails it. To update them after an intended visual change, see [Screenshot baselines](docs/PROGRESS.md#screenshot-baselines).
+
 CI runs these checks on every pull request, except the hosted staging check, which is scheduled daily. [docs/PROGRESS.md](docs/PROGRESS.md) has the latest results.
 
 Staging E2E requires `STAGING_WEB_URL` and optionally accepts `STAGING_API_URL` for a public `/health` check. Each run registers and logs in with a unique synthetic `example.com` account, then uses fictional bill and income values. Never enter real credentials or financial data. The current Render staging URLs are `https://cash-flow-simulator-staging-web.onrender.com` (web) and `https://cash-flow-simulator-staging-api.onrender.com` (API).

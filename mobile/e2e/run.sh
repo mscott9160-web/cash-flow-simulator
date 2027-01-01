@@ -13,7 +13,9 @@ data="$(mktemp -d)"
 DATABASE_PATH="$data/e2e.sqlite" AUTH_RATE_LIMIT_MAX_ATTEMPTS=100 \
   python -m uvicorn backend.api:app --port 8000 --no-access-log --ws none >"$data/api.log" 2>&1 &
 api=$!
-trap 'kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
+# The large-font test sets the Android text size to twice normal. Always set it back, also after a failure.
+reset_font() { if [ "$(uname)" != Darwin ]; then adb shell settings put system font_scale 1.0 || true; fi; }
+trap 'reset_font; kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
 curl --silent --fail --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/health
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
 output="${OUTPUT:-mobile/e2e/output}"
@@ -73,3 +75,12 @@ appearance dark
 check look-dark.yaml
 appearance light
 check look-light.yaml
+if [ "$(uname)" != Darwin ]; then
+  # The phone's text at twice its size. Its pictures are kept with the others.
+  adb shell am force-stop com.developerfromspace.cashflow
+  sleep 5
+  check large-font-sign-up.yaml
+  adb shell settings put system font_scale 2.0
+  check large-font.yaml
+  adb shell settings put system font_scale 1.0
+fi

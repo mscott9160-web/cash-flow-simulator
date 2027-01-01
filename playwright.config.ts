@@ -24,6 +24,21 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
+  // Screenshot baselines (visual.spec.ts). CI never writes a missing one, so a retry cannot
+  // compare a picture with itself. New baselines come from the CI workflow's update-baselines run.
+  updateSnapshots: process.env.CI ? "none" : "missing",
+  expect: {
+    toHaveScreenshot: {
+      animations: "disabled",
+      caret: "hide",
+      // Strict on purpose. A pixel counts as changed when its color moves by 2% or more, and at
+      // most 25 changed pixels pass. One changed digit in a $ amount is about 70 pixels, so it
+      // fails, as do a new accent color, darker muted text, a border color, rounder buttons and a
+      // bolder heading. Runs on the same CI image give identical pictures, so this does not flake.
+      threshold: 0.02,
+      maxDiffPixels: 25,
+    },
+  },
   use: {
     baseURL: `http://127.0.0.1:${frontendPort}`,
     // Local runs have no retries, so keep the recording of a failure.

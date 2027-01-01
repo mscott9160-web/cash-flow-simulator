@@ -35,6 +35,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 **UI and UX polish (2026-12-31):** Owner-approved after a whole-team review. A safety net of screenshot and accessibility checks comes first, then one polish change per pull request; see [DECISIONS.md](DECISIONS.md). A small 90-day chart on the phone app was approved as an exception.
 
+**UI safety net (2026-12-31):** Tests added before the approved UI polish, with no app change. Screenshot baselines (`tests/e2e/visual.spec.ts`) cover Projection, Bills and Settings at 1440, 390 and 320px wide, and Projection in the dark theme and in high contrast. axe checks every main tab in the light and dark themes against WCAG 2.2 AA (`tests/e2e/accessibility.spec.ts`). `tests/e2e/large-text.spec.ts` checks a 32px text size at 320px wide. The Android phone test also opens the plan with the phone's text at twice its size and keeps the pictures. Known issues are listed in each test with the polish item that fixes them. See [Screenshot baselines](#screenshot-baselines).
+
 **Sign-in safety (2026-12-25):** Each account now has a random sign-in key, so signing in again is required after a database restore (#76). Settings on the website and phone has a "Sign out everywhere" button that ends every sign-in to the account (#79). Release phone builds need a secure server address (#74). The website's security headers are set in `render.yaml` (#75).
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
@@ -150,6 +152,20 @@ npm run e2e:staging
 The staging run skips the tests that call `localOnly()` from `tests/e2e/start.ts`, which sign up only to check a feature, so it creates 6 accounts instead of 12; local and CI runs still run them (2026-12-31).
 
 `STAGING_WEB_URL` is required. `STAGING_API_URL` is optional; when supplied, the staging config checks its public `/health` endpoint before running the browser workflow. Current Render URLs are the web origin `https://cash-flow-simulator-staging-web.onrender.com` and API origin `https://cash-flow-simulator-staging-api.onrender.com`.
+
+## Screenshot Baselines
+
+Fonts draw differently on Windows, macOS and Linux, so the screenshots in `tests/e2e/visual.spec.ts-snapshots/` are made and compared only on Linux in CI. On other computers those tests are skipped, so a local `npm run e2e` never fails because of them. CI never writes a missing baseline. The comparison is strict: a pixel counts as changed when its color moves by 2% or more, and at most 25 changed pixels pass. That catches one changed digit in an amount (about 70 pixels), a new accent color, darker muted text, a new border color, rounder buttons and a bolder heading. It does not catch a change that touches fewer than 25 pixels.
+
+When a change is meant to look different:
+
+1. Push the change. The CI run fails on the screens that changed, and its **screenshot-differences** artifact has the expected, actual and diff pictures. Check that only the intended screens changed.
+2. In GitHub, open **Actions**, choose **CI**, then **Run workflow** on the branch with **update-baselines** ticked. Or run `gh workflow run ci.yml --ref <branch> -f update-baselines=true`.
+3. Download the run's **screenshot-baselines** artifact, put its files in `tests/e2e/visual.spec.ts-snapshots/`, and commit them with the change, so the review shows the before and after.
+
+On a Linux computer, `VISUAL_BASELINES=1 npx playwright test tests/e2e/visual.spec.ts` runs them locally; add `--update-snapshots` to make new ones, but commit only baselines made by CI.
+
+The tests use made-up answers from `tests/e2e/uiPlan.ts` and a clock fixed on December 16, 2026, in UTC and US English, so the pictures do not change from day to day.
 
 ## Production Readiness Gaps
 
