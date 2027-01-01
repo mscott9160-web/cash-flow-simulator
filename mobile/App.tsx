@@ -90,6 +90,7 @@ import {
 import { daysProblem, daysToSave, needsDays, repeats } from "./twiceAMonth";
 import { purchaseProblem, whatIf } from "./whatIf";
 import { themed, themeChoices, ThemeProvider, useTheme } from "./useTheme";
+import { fontSizes, fonts, radii, spacing } from "./theme";
 import {
   AccessibilityInfo,
   Action,
@@ -128,12 +129,22 @@ const useRecommendationStyles = themed((color) =>
       borderWidth: 1,
       borderColor: color.line,
       padding: 18,
-      marginTop: 24,
+      marginTop: spacing.xxl,
     },
-    recommendationTitle: { color: color.ink, fontFamily: "Georgia", fontSize: 22, marginBottom: 7 },
-    recommendationText: { color: color.ink, fontSize: 14, lineHeight: 21 },
-    checks: { borderTopWidth: 1, borderTopColor: color.line, paddingTop: 14, marginTop: 16 },
-    check: { color: color.ink, fontSize: 14, lineHeight: 21, marginTop: 6 },
+    recommendationTitle: {
+      color: color.ink,
+      fontFamily: fonts.serif,
+      fontSize: 22,
+      marginBottom: 7,
+    },
+    recommendationText: { color: color.ink, fontSize: fontSizes.base, lineHeight: 21 },
+    checks: {
+      borderTopWidth: 1,
+      borderTopColor: color.line,
+      paddingTop: 14,
+      marginTop: spacing.lg,
+    },
+    check: { color: color.ink, fontSize: fontSizes.base, lineHeight: 21, marginTop: 6 },
     applied: {
       flexDirection: "row",
       alignItems: "center",
@@ -141,12 +152,12 @@ const useRecommendationStyles = themed((color) =>
       backgroundColor: color.panel,
       borderWidth: 1,
       borderColor: color.line,
-      padding: 16,
+      padding: spacing.lg,
       marginTop: 14,
     },
-    appliedCopy: { flex: 1, paddingRight: 12 },
+    appliedCopy: { flex: 1, paddingRight: spacing.md },
     undo: { borderWidth: 1, borderColor: color.accent, paddingHorizontal: 14, paddingVertical: 10 },
-    undoText: { color: color.accent, fontSize: 13, fontWeight: "700" },
+    undoText: { color: color.accent, fontSize: fontSizes.md, fontWeight: "700" },
   }),
 );
 const useItemStyles = themed((color) =>
@@ -156,13 +167,13 @@ const useItemStyles = themed((color) =>
       alignItems: "baseline",
       justifyContent: "space-between",
       marginTop: 34,
-      marginBottom: 12,
+      marginBottom: spacing.md,
     },
     row: {
       backgroundColor: color.panel,
       borderWidth: 1,
       borderColor: color.line,
-      padding: 16,
+      padding: spacing.lg,
       marginBottom: 10,
     },
     copy: { marginBottom: 14 },
@@ -170,16 +181,16 @@ const useItemStyles = themed((color) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 8,
+      gap: spacing.sm,
     },
-    name: { color: color.ink, fontSize: 16, fontWeight: "700", flex: 1 },
-    state: { color: color.accent, fontSize: 11, fontWeight: "800" },
+    name: { color: color.ink, fontSize: fontSizes.lg, fontWeight: "700", flex: 1 },
+    state: { color: color.accent, fontSize: fontSizes.xs, fontWeight: "800" },
     pausedText: { color: color.muted },
-    details: { color: color.muted, fontSize: 12, lineHeight: 19, marginTop: 4 },
+    details: { color: color.muted, fontSize: fontSizes.sm, lineHeight: 19, marginTop: spacing.xs },
     daysMissing: { color: color.ink, fontWeight: "700" },
     actions: { flexDirection: "row", justifyContent: "flex-end", gap: 18 },
-    actionText: { color: color.accent, fontSize: 12, fontWeight: "800" },
-    deleteText: { color: color.danger, fontSize: 12, fontWeight: "800" },
+    actionText: { color: color.accent, fontSize: fontSizes.sm, fontWeight: "800" },
+    deleteText: { color: color.danger, fontSize: fontSizes.sm, fontWeight: "800" },
   }),
 );
 /** Today's date, kept right when the app is opened again on a later day. */
@@ -608,11 +619,14 @@ function BalanceModal({
             />
           </View>
           {dayComplete === false ? (
-            <Text accessibilityLiveRegion="polite" style={[styles.safeText, { marginBottom: 4 }]}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[styles.safeText, { marginBottom: spacing.xs }]}
+            >
               Enter your balance from before any of them. We will count them for you.
             </Text>
           ) : null}
-          <Text style={[styles.muted, { marginTop: 8, marginBottom: 14 }]}>
+          <Text style={[styles.muted, { marginTop: spacing.sm, marginBottom: 14 }]}>
             Your income, bills, and moved dates stay as they are.
           </Text>
           {error ? (
@@ -621,7 +635,7 @@ function BalanceModal({
               onLayout={({ nativeEvent }) =>
                 sheet.current?.scrollTo({ y: nativeEvent.layout.y - 200, animated: true })
               }
-              style={[styles.error, { marginTop: 0, marginBottom: 12 }]}
+              style={[styles.error, { marginTop: 0, marginBottom: spacing.md }]}
             >
               {error}
             </Text>
@@ -687,7 +701,7 @@ function CushionModal({
             keyboardType="decimal-pad"
             placeholder="0.00"
           />
-          <Text style={[styles.muted, { marginBottom: 12 }]}>
+          <Text style={[styles.muted, { marginBottom: spacing.md }]}>
             The least you want left in your account on any day. It applies on the web and your
             phone.
           </Text>
@@ -842,7 +856,7 @@ function PurchaseModal({
                 earliest={date}
                 latest={projection.at(-1)?.date} // The plan cannot show a later day.
               />
-              <Text style={[styles.muted, { marginBottom: 12 }]}>
+              <Text style={[styles.muted, { marginBottom: spacing.md }]}>
                 Use the full price, with tax and delivery. This counts all of it on one day.
               </Text>
               <Action title="Show the effect" onPress={submit} />
@@ -1120,7 +1134,7 @@ function TabbedDashboard({
     // Pausing, deleting, and moving a bill happen outside a form, so they are explained here.
     <Screen
       scrollRef={screen}
-      footer={<SlowSaveNotice style={{ marginHorizontal: 24, marginTop: 12 }} />}
+      footer={<SlowSaveNotice style={{ marginHorizontal: spacing.xxl, marginTop: spacing.md }} />}
     >
       <Header onLogout={onLogout} onSettings={() => setShowSettings(true)} />
       <NavigationTabs tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
@@ -1337,7 +1351,9 @@ function MobileSettings({
               </Pressable>
             );
           })}
-          {fileError ? <Text style={[styles.error, { marginTop: 12 }]}>{fileError}</Text> : null}
+          {fileError ? (
+            <Text style={[styles.error, { marginTop: spacing.md }]}>{fileError}</Text>
+          ) : null}
           <View style={accountActionStyles.everywhereZone}>
             <Text style={accountActionStyles.settingsTitle}>Sign out everywhere</Text>
             <Text style={[styles.muted, { marginTop: 6 }]}>
@@ -1476,7 +1492,10 @@ function ProjectionTab({
           </Text>
           <Text style={styles.safeText}>Still to add:</Text>
           {missing.map((part) => (
-            <Text key={part} style={[styles.safeText, { marginTop: 4, fontWeight: "700" }]}>
+            <Text
+              key={part}
+              style={[styles.safeText, { marginTop: spacing.xs, fontWeight: "700" }]}
+            >
               {part}
             </Text>
           ))}
@@ -1735,23 +1754,23 @@ function AssumptionsTab() {
   return (
     <View style={styles.panel}>
       <Text style={styles.sectionTitle}>Planning assumptions</Text>
-      <Text style={[styles.intro, { marginTop: 12 }]}>USD and 90-day horizon</Text>
-      <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
+      <Text style={[styles.intro, { marginTop: spacing.md }]}>USD and 90-day horizon</Text>
+      <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
         Projections use US dollars and cents, and cover 90 days from your balance date. Bills and
         income dated that day are counted, unless you say they have already gone through. US federal
         holidays and weekends are non-business days. Safe to spend looks from today to the end of
         the projection, and counts today's bills and income. What if I buy this? counts a purchase
         on the day you pick, even on a weekend, and never changes your plan.
       </Text>
-      <Text style={[styles.intro, { marginTop: 24 }]}>Posting and scheduling rules</Text>
-      <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
+      <Text style={[styles.intro, { marginTop: spacing.xxl }]}>Posting and scheduling rules</Text>
+      <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
         Income shifts to the prior business day. Fixed bills shift to the next business day when
         needed. Window and flexible bills use their scheduled date in the baseline, with eligible
         business-day dates available for recommendations. Variable bills use the high end of their
         variance as a stress amount.
       </Text>
-      <Text style={[styles.intro, { marginTop: 24 }]}>Advisory only</Text>
-      <Text style={[styles.muted, { lineHeight: 21, marginTop: 8 }]}>
+      <Text style={[styles.intro, { marginTop: spacing.xxl }]}>Advisory only</Text>
+      <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
         Projections are estimates, not financial advice. Suggested changes only change your plan
         here. They never move a payment.
       </Text>
@@ -2181,7 +2200,7 @@ function AddModal({
         onLayout={({ nativeEvent }) =>
           sheet.current?.scrollTo({ y: nativeEvent.layout.y - 260, animated: true })
         }
-        style={[styles.error, { marginTop: 0, marginBottom: 16 }]}
+        style={[styles.error, { marginTop: 0, marginBottom: spacing.lg }]}
       >
         {problem.text}
       </Text>
@@ -2396,7 +2415,7 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
             </Text>
           </View>
           {event.paid_early ? (
-            <Text style={[styles.muted, { fontSize: 11, marginLeft: 15 }]}>
+            <Text style={[styles.muted, { fontSize: fontSizes.xs, marginLeft: 15 }]}>
               {paidTag(event, dateLabel)}
             </Text>
           ) : null}
@@ -2556,9 +2575,9 @@ const useNavigationStyles = themed((color) =>
       borderWidth: 1,
       borderColor: color.line,
       borderRadius: 14,
-      padding: 4,
+      padding: spacing.xs,
       marginTop: -28,
-      marginBottom: 24,
+      marginBottom: spacing.xxl,
       shadowColor: color.scrim,
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.25,
@@ -2570,13 +2589,13 @@ const useNavigationStyles = themed((color) =>
       minHeight: 60,
       alignItems: "center",
       justifyContent: "center",
-      paddingHorizontal: 2,
-      borderRadius: 10,
+      paddingHorizontal: spacing.xxs,
+      borderRadius: radii.md,
     },
     navigationTabSelected: { backgroundColor: color.accent },
     navigationTabText: {
       color: color.muted,
-      fontSize: 10,
+      fontSize: fontSizes.xxs,
       fontWeight: "800",
       marginTop: 5,
       textAlign: "center",
@@ -2642,7 +2661,7 @@ function Sheet({
     <View style={styles.sheet}>
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={{ padding: 24, paddingBottom: 24 + bottom }}
+        contentContainerStyle={{ padding: spacing.xxl, paddingBottom: spacing.xxl + bottom }}
         keyboardShouldPersistTaps="handled"
       >
         {children}
@@ -2658,7 +2677,7 @@ const useAccountActionStyles = themed((color) =>
       borderWidth: 1,
       borderColor: color.danger,
       padding: 14,
-      marginTop: 16,
+      marginTop: spacing.lg,
     },
     retryButton: {
       minHeight: 44,
@@ -2666,11 +2685,11 @@ const useAccountActionStyles = themed((color) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 8,
+      gap: spacing.sm,
       paddingHorizontal: 14,
       marginTop: 10,
     },
-    retryText: { color: color.onAccent, fontSize: 13, fontWeight: "800" },
+    retryText: { color: color.onAccent, fontSize: fontSizes.md, fontWeight: "800" },
     settingsAction: {
       minHeight: 64,
       flexDirection: "row",
@@ -2679,11 +2698,11 @@ const useAccountActionStyles = themed((color) =>
       borderWidth: 1,
       borderColor: color.line,
       padding: 14,
-      marginTop: 20,
+      marginTop: spacing.xl,
     },
     settingsCopy: { flex: 1 },
-    settingsTitle: { color: color.ink, fontSize: 16, fontWeight: "700" },
-    everywhereZone: { borderWidth: 1, borderColor: color.line, padding: 16, marginTop: 18 },
+    settingsTitle: { color: color.ink, fontSize: fontSizes.lg, fontWeight: "700" },
+    everywhereZone: { borderWidth: 1, borderColor: color.line, padding: spacing.lg, marginTop: 18 },
     everywhereAction: {
       minHeight: 44,
       alignItems: "center",
@@ -2697,7 +2716,7 @@ const useAccountActionStyles = themed((color) =>
       borderWidth: 1,
       borderColor: color.danger,
       backgroundColor: color.dangerTint,
-      padding: 16,
+      padding: spacing.lg,
       marginTop: 18,
     },
     deleteAction: {

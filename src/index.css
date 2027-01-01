@@ -61,6 +61,41 @@
   --line: #504068;
   --scrim: #000000aa;
 }
+/*
+ * Every font, text size, space and corner in the app. mobile/theme.ts has the same names and
+ * values (fontSizes, spacing, radii, fonts), and a test compares them. Sizes are in px for now.
+ * A size that is not on these scales is still written out where it is used, on purpose: moving it
+ * onto the scale would change how the page looks, so the polish step that redoes that part does it.
+ */
+:root {
+  --sans: "Trebuchet MS", "Segoe UI", sans-serif;
+  --serif: Georgia, serif;
+
+  --text-xxs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-xxl: 24px;
+  --text-display: 30px;
+
+  --space-xxs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-xxl: 24px;
+  --space-xxxl: 32px;
+
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+}
 html {
   color: var(--ink);
   background: var(--page);
@@ -68,8 +103,7 @@ html {
 
 /*
  * Base rules. The ":root" in front keeps the weight these rules have always had, so the page looks
- * the same: a button takes its parent's font even where App.css gives its class a font.
- * --sans is set once, in App.css.
+ * the same.
  */
 :root * {
   box-sizing: border-box;
@@ -78,6 +112,12 @@ html {
   margin: 0;
   min-width: 320px;
 }
+/*
+ * Button font. This rule makes every button take its parent's font, so the font that App.css
+ * gives a button class does not apply; those lines are marked "Button font, off". The owner chose
+ * the sans font for buttons (docs/DECISIONS.md, "Button font"); the text size step makes that
+ * switch by deleting this one rule, which turns all those lines on at once.
+ */
 :root button {
   font: inherit;
 }

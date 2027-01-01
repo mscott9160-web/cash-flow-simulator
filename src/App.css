@@ -1,6 +1,3 @@
-:root {
-  --sans: "Trebuchet MS", "Segoe UI", sans-serif;
-}
 .app-shell {
   min-height: 100vh;
 }
@@ -17,7 +14,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font: 700 18px var(--sans);
+  font: 700 var(--text-xl) var(--sans);
 }
 .brand-mark {
   display: grid;
@@ -27,9 +24,7 @@
   background: var(--accent);
   color: var(--on-accent);
   border-radius: 50%;
-  font:
-    17px Georgia,
-    serif;
+  font: 17px var(--serif);
 }
 /* Drawn by CSS, so the page text has no "$" that is not an amount. The name is written beside it. */
 .brand-mark::before {
@@ -50,7 +45,8 @@ nav {
 }
 .nav-item {
   position: relative;
-  font: 600 12px var(--sans);
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: 600 var(--text-sm) var(--sans);
 }
 .nav-item.active {
   color: var(--ink);
@@ -66,7 +62,8 @@ nav {
 }
 .profile {
   margin-left: auto;
-  font: 600 12px var(--sans);
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: 600 var(--text-sm) var(--sans);
   color: var(--ink);
 }
 .content {
@@ -84,7 +81,7 @@ nav {
   text-transform: uppercase;
   letter-spacing: 1.6px;
   color: var(--accent);
-  font: 700 10px var(--sans);
+  font: 700 var(--text-xxs) var(--sans);
   margin: 0 0 10px;
 }
 h1,
@@ -98,21 +95,17 @@ strong {
   color: var(--ink);
 }
 h1 {
-  font:
-    400 47px/1 Georgia,
-    serif;
+  font: 400 47px/1 var(--serif);
 }
 h2 {
-  font:
-    400 22px/1.2 Georgia,
-    serif;
+  font: 400 22px/1.2 var(--serif);
 }
 .subheading,
 .panel-heading p,
 .metric-card p,
 .quiet {
   color: var(--muted);
-  font: 13px var(--sans);
+  font: var(--text-md) var(--sans);
   margin-top: 10px;
 }
 .heading-actions {
@@ -128,7 +121,8 @@ h2 {
 .primary-button,
 .outline-button {
   cursor: pointer;
-  font: 700 12px var(--sans);
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: 700 var(--text-sm) var(--sans);
   transition:
     transform 0.2s,
     box-shadow 0.2s;
@@ -141,7 +135,7 @@ h2 {
   margin-top: 19px;
 }
 .primary-button span {
-  font-size: 18px;
+  font-size: var(--text-xl);
   margin-right: 7px;
 }
 .primary-button:hover,
@@ -177,25 +171,26 @@ h2 {
 }
 .balance-card .balance-date {
   color: var(--on-card);
-  font: 12px var(--sans);
-  margin: 8px 0 10px;
+  font: var(--text-sm) var(--sans);
+  margin: var(--space-sm) 0 10px;
 }
 .balance-button {
-  padding: 8px 12px;
+  padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--on-card);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--on-card);
-  font: 700 11px var(--sans);
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: 700 var(--text-xs) var(--sans);
   cursor: pointer;
 }
 .form-error {
   color: var(--danger);
-  font: 12px var(--sans);
+  font: var(--text-sm) var(--sans);
 }
 .card-label {
   color: var(--muted);
-  font: 700 10px var(--sans);
+  font: 700 var(--text-xxs) var(--sans);
   letter-spacing: 0.4px;
   text-transform: uppercase;
 }
@@ -210,14 +205,12 @@ h2 {
 .balance-card strong,
 .metric-card strong {
   display: block;
-  font:
-    400 31px Georgia,
-    serif;
+  font: 400 31px var(--serif);
   margin-top: 15px;
 }
 .positive {
   color: var(--on-card);
-  font: 11px var(--sans);
+  font: var(--text-xs) var(--sans);
   margin-top: 6px;
 }
 .negative {
@@ -225,7 +218,7 @@ h2 {
 }
 .metric-rule {
   height: 3px;
-  margin-top: 20px;
+  margin-top: var(--space-xl);
   background: var(--line);
 }
 .negative-rule {
@@ -245,7 +238,7 @@ h2 {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 16px 30px;
+  gap: var(--space-lg) 30px;
   margin-top: 13px;
   padding: 21px 22px;
   background: var(--panel);
@@ -256,20 +249,18 @@ h2 {
 }
 .safe-card strong {
   display: block;
-  margin-top: 12px;
-  font:
-    400 31px Georgia,
-    serif;
+  margin-top: var(--space-md);
+  font: 400 31px var(--serif);
 }
 .safe-card p {
   max-width: 640px;
   margin-top: 10px;
   color: var(--ink);
-  font: 13px/1.5 var(--sans);
+  font: var(--text-md)/1.5 var(--sans);
 }
 .safe-card .safe-note {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .safe-card .safe-actions {
   display: flex;
@@ -291,18 +282,16 @@ h2 {
 }
 .purchase-result:not(:empty) {
   display: grid;
-  gap: 12px;
+  gap: var(--space-md);
   padding-top: 18px;
   border-top: 1px solid var(--line);
   color: var(--ink);
-  font: 13px/1.5 var(--sans);
+  font: var(--text-md)/1.5 var(--sans);
   overflow-wrap: anywhere;
 }
 .purchase-result h3 {
   margin: 0;
-  font:
-    400 19px/1.3 Georgia,
-    serif;
+  font: 400 19px/1.3 var(--serif);
 }
 .comparisons,
 .comparisons dd {
@@ -328,7 +317,7 @@ h2 {
   display: flex;
   gap: 17px;
   color: var(--muted);
-  font: 10px var(--sans);
+  font: var(--text-xxs) var(--sans);
 }
 .legend i {
   display: inline-block;
@@ -356,9 +345,9 @@ h2 {
 }
 .chart-y {
   display: grid;
-  padding: 0 12px 21px 0;
+  padding: 0 var(--space-md) 21px 0;
   color: var(--muted);
-  font: 10px/1 var(--sans);
+  font: var(--text-xxs)/1 var(--sans);
 }
 /* All in one cell, each moved down to its place on the chart. */
 .chart-y span {
@@ -394,10 +383,10 @@ h2 {
   bottom: 0;
   display: flex;
   align-items: flex-end;
-  padding: 0 0 4px 6px;
+  padding: 0 0 var(--space-xs) 6px;
   background: repeating-linear-gradient(-45deg, var(--danger-tint) 0 6px, var(--panel) 6px 12px);
   color: var(--danger);
-  font: 10px/1 var(--sans);
+  font: var(--text-xxs)/1 var(--sans);
 }
 .chart svg {
   position: absolute;
@@ -436,7 +425,7 @@ h2 {
   right: 0;
   height: 12px;
   color: var(--muted);
-  font: 10px var(--sans);
+  font: var(--text-xxs) var(--sans);
 }
 .chart-labels span {
   position: absolute;
@@ -458,32 +447,31 @@ h2 {
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
+  /* Not var(--serif): without Georgia this falls back to the browser's default font, not serif. */
   font: 20px Georgia;
   margin-bottom: 28px;
 }
 .recommendation h2 {
-  font-size: 24px;
+  font-size: var(--text-xxl);
 }
 .recommendation h3 {
-  margin: 20px 0 0;
-  font:
-    400 17px/1.3 Georgia,
-    serif;
+  margin: var(--space-xl) 0 0;
+  font: 400 17px/1.3 var(--serif);
 }
 .recommendation .comparisons {
-  margin-top: 16px;
+  margin-top: var(--space-lg);
   border-bottom: 1px solid var(--control);
   color: var(--ink);
-  font: 13px/1.5 var(--sans);
+  font: var(--text-md)/1.5 var(--sans);
 }
 .recommendation .comparisons > div {
   border-color: var(--control);
 }
 .recommendation ul {
-  margin: 8px 0 0;
+  margin: var(--space-sm) 0 0;
   padding-left: 18px;
   color: var(--muted);
-  font: 13px/1.5 var(--sans);
+  font: var(--text-md)/1.5 var(--sans);
 }
 .suggestion-actions button {
   margin-top: 0;
@@ -492,42 +480,43 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: var(--space-lg);
 }
 .recommendation > p:not(.eyebrow):not(.fine-print) {
   color: var(--muted);
-  font: 13px/1.55 var(--sans);
-  margin-top: 16px;
+  font: var(--text-md)/1.55 var(--sans);
+  margin-top: var(--space-lg);
 }
 .outline-button {
   display: flex;
-  gap: 8px;
+  gap: var(--space-sm);
   justify-content: space-between;
   align-items: center;
   background: transparent;
   color: var(--accent);
   border: 1px solid var(--control);
-  padding: 12px 14px;
+  padding: var(--space-md) 14px;
   margin-top: auto;
 }
 .outline-button span,
 .text-button span {
-  font-size: 18px;
+  font-size: var(--text-xl);
 }
 .fine-print {
   color: var(--muted);
-  font: 10px var(--sans);
-  margin-top: 12px;
+  font: var(--text-xxs) var(--sans);
+  margin-top: var(--space-md);
 }
 .activity {
   margin-top: 13px;
 }
 .text-button {
   color: var(--accent);
-  font: 700 11px var(--sans);
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: 700 var(--text-xs) var(--sans);
 }
 .day-list {
-  margin-top: 20px;
+  margin-top: var(--space-xl);
 }
 .day-row {
   width: 100%;
@@ -540,7 +529,7 @@ h2 {
 }
 .day-balance small {
   display: block;
-  font: 11px var(--sans);
+  font: var(--text-xs) var(--sans);
 }
 .day-row.danger {
   width: calc(100% + 50px);
@@ -551,16 +540,14 @@ h2 {
 .date-block {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: var(--space-xs);
 }
 .date-block strong {
-  font:
-    400 21px Georgia,
-    serif;
+  font: 400 21px var(--serif);
 }
 .date-block span {
   color: var(--muted);
-  font: 10px var(--sans);
+  font: var(--text-xxs) var(--sans);
 }
 .events {
   display: flex;
@@ -568,7 +555,7 @@ h2 {
 }
 .event {
   color: var(--ink);
-  font: 12px var(--sans);
+  font: var(--text-sm) var(--sans);
 }
 .event i {
   display: inline-block;
@@ -584,14 +571,12 @@ h2 {
 .event em {
   color: var(--muted);
   font-style: normal;
-  margin-left: 4px;
+  margin-left: var(--space-xs);
 }
 .day-balance {
   text-align: right;
   overflow-wrap: anywhere;
-  font:
-    400 16px Georgia,
-    serif;
+  font: 400 var(--text-lg) var(--serif);
 }
 /* Any day opens its details, as in the calendar. */
 .day-button {
@@ -601,6 +586,7 @@ h2 {
   color: inherit;
   text-align: left;
   cursor: pointer;
+  /* Button font, off: this line does not apply while index.css has ":root button". */
   font-family: inherit;
 }
 .day-button:hover .date-block strong {
@@ -624,7 +610,7 @@ h2 {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 20px;
+  margin-top: var(--space-xl);
 }
 .dialog-actions button {
   margin-top: 0;
@@ -632,7 +618,7 @@ h2 {
 .detail-panel p:not(.eyebrow):not(.fine-print):not(.form-error):not(.auth-notice) {
   margin-top: 13px;
   color: var(--muted);
-  font: 13px/1.45 var(--sans);
+  font: var(--text-md)/1.45 var(--sans);
 }
 .assumptions-panel {
   margin-top: 40px;
@@ -644,12 +630,12 @@ h2 {
   max-width: 560px;
 }
 .assumptions-intro h2 {
-  font-size: 30px;
+  font-size: var(--text-display);
 }
 .assumptions-intro > p:not(.eyebrow) {
-  margin-top: 12px;
+  margin-top: var(--space-md);
   color: var(--muted);
-  font: 14px/1.55 var(--sans);
+  font: var(--text-base)/1.55 var(--sans);
 }
 .assumptions-grid {
   display: grid;
@@ -659,32 +645,30 @@ h2 {
 }
 .assumptions-grid article {
   border-top: 1px solid var(--control);
-  padding: 20px 0 22px;
+  padding: var(--space-xl) 0 22px;
 }
 .assumption-index {
   color: var(--accent);
-  font: 700 10px var(--sans);
+  font: 700 var(--text-xxs) var(--sans);
   letter-spacing: 1px;
 }
 .assumptions-grid h3 {
-  margin: 8px 0 7px;
+  margin: var(--space-sm) 0 7px;
   color: var(--ink);
-  font:
-    400 18px Georgia,
-    serif;
+  font: 400 var(--text-xl) var(--serif);
 }
 .assumptions-grid p {
   max-width: 390px;
   color: var(--muted);
-  font: 12px/1.55 var(--sans);
+  font: var(--text-sm)/1.55 var(--sans);
 }
 footer {
   border-top: 1px solid var(--line);
-  padding: 20px 6.5vw;
+  padding: var(--space-xl) 6.5vw;
   display: flex;
   justify-content: space-between;
   color: var(--muted);
-  font: 10px var(--sans);
+  font: var(--text-xxs) var(--sans);
   letter-spacing: 0.5px;
 }
 @media (max-width: 800px) {
@@ -692,14 +676,14 @@ footer {
     height: auto;
     min-height: 66px;
     flex-wrap: wrap;
-    padding: 13px 20px;
+    padding: 13px var(--space-xl);
     gap: 13px 25px;
   }
   .topbar nav {
     order: 3;
     width: 100%;
     flex-wrap: wrap;
-    gap: 4px 12px;
+    gap: var(--space-xs) var(--space-md);
   }
   .nav-item {
     min-height: 36px;
@@ -717,7 +701,7 @@ footer {
     grid-template-columns: 1fr;
   }
   .panel {
-    padding: 20px 17px;
+    padding: var(--space-xl) 17px;
   }
   .day-row.danger {
     width: calc(100% + 34px);
@@ -727,7 +711,7 @@ footer {
 }
 @media (max-width: 520px) {
   .heading-row {
-    gap: 20px;
+    gap: var(--space-xl);
     flex-wrap: wrap;
   }
   .heading-actions {
@@ -752,14 +736,14 @@ footer {
     font-size: 25px;
   }
   .panel-heading {
-    gap: 12px;
+    gap: var(--space-md);
   }
   .legend {
     display: none;
   }
   .day-row {
     grid-template-columns: 48px 1fr auto;
-    gap: 8px;
+    gap: var(--space-sm);
   }
   .events {
     display: block;
@@ -768,7 +752,7 @@ footer {
     display: block;
   }
   .event + .event {
-    margin-top: 4px;
+    margin-top: var(--space-xs);
   }
   .assumptions-panel {
     margin-top: 25px;
@@ -789,9 +773,9 @@ footer {
   }
 }
 .notice {
-  margin-top: 20px;
+  margin-top: var(--space-xl);
   padding: 11px 14px;
-  font: 12px var(--sans);
+  font: var(--text-sm) var(--sans);
   border: 1px solid var(--line);
   background: var(--tint);
   color: var(--accent);
@@ -830,7 +814,7 @@ footer {
   z-index: 5;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: var(--space-xl);
   background: var(--scrim);
 }
 dialog.modal-backdrop {
@@ -861,7 +845,7 @@ dialog.modal-backdrop::backdrop {
   flex-direction: column;
   gap: 7px;
   color: var(--muted);
-  font: 700 10px var(--sans);
+  font: 700 var(--text-xxs) var(--sans);
   text-transform: uppercase;
   letter-spacing: 0.6px;
 }
@@ -870,10 +854,8 @@ dialog.modal-backdrop::backdrop {
   border: 1px solid var(--control);
   background: var(--panel);
   color: var(--ink);
-  padding: 11px 12px;
-  font:
-    15px Georgia,
-    serif;
+  padding: 11px var(--space-md);
+  font: 15px var(--serif);
 }
 .item-form input:focus {
   outline: 2px solid var(--accent);
@@ -887,6 +869,7 @@ dialog.modal-backdrop::backdrop {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+  /* Button font, off: these lines do not apply while index.css has ":root button". */
   font-size: 25px;
   line-height: 1;
 }
@@ -901,7 +884,7 @@ dialog.modal-backdrop::backdrop {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  font: 700 11px var(--sans);
+  font: 700 var(--text-xs) var(--sans);
 }
 .segmented button.selected {
   background: var(--accent);
@@ -909,10 +892,10 @@ dialog.modal-backdrop::backdrop {
 }
 .form-note {
   color: var(--muted);
-  font: 11px/1.45 var(--sans);
+  font: var(--text-xs)/1.45 var(--sans);
 }
 .form-submit {
-  margin-top: 4px;
+  margin-top: var(--space-xs);
 }
 .primary-button:disabled {
   cursor: wait;
@@ -923,8 +906,8 @@ dialog.modal-backdrop::backdrop {
   border: 1px solid var(--control);
   background: var(--panel);
   color: var(--ink);
-  padding: 11px 12px;
-  font: 14px var(--sans);
+  padding: 11px var(--space-md);
+  font: var(--text-base) var(--sans);
 }
 .item-form select:focus {
   outline: 2px solid var(--accent);
@@ -932,7 +915,7 @@ dialog.modal-backdrop::backdrop {
 }
 .item-form fieldset {
   display: grid;
-  gap: 2px;
+  gap: var(--space-xxs);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -942,7 +925,7 @@ dialog.modal-backdrop::backdrop {
   margin-bottom: 5px;
   padding: 0;
   color: var(--muted);
-  font: 700 10px var(--sans);
+  font: 700 var(--text-xxs) var(--sans);
   text-transform: uppercase;
   letter-spacing: 0.6px;
 }
@@ -952,7 +935,7 @@ dialog.modal-backdrop::backdrop {
   gap: 9px;
   padding: 6px 0;
   color: var(--ink);
-  font: 13px/1.4 var(--sans);
+  font: var(--text-md)/1.4 var(--sans);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -977,13 +960,13 @@ dialog.modal-backdrop::backdrop {
   display: block;
 }
 .setup-form .form-note {
-  font-size: 13px;
+  font-size: var(--text-md);
 }
 .setup-added ul {
   margin: 0 0 6px;
   padding: 0;
   list-style: none;
-  font: 14px/1.6 var(--sans);
+  font: var(--text-base)/1.6 var(--sans);
   overflow-wrap: anywhere;
 }
 .setup-actions {
@@ -998,15 +981,15 @@ dialog.modal-backdrop::backdrop {
   margin: 30px 0 -17px;
 }
 .setup-card ul {
-  margin: 10px 0 16px;
+  margin: 10px 0 var(--space-lg);
   padding-left: 18px;
   color: var(--muted);
-  font: 13px/1.6 var(--sans);
+  font: var(--text-md)/1.6 var(--sans);
 }
 .window-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: var(--space-md);
 }
 @media (max-width: 520px) {
   /* Room for "Last day of the month". */
@@ -1019,13 +1002,13 @@ dialog.modal-backdrop::backdrop {
 }
 .empty-state {
   border-top: 1px solid var(--line);
-  margin-top: 20px;
-  padding-top: 20px;
+  margin-top: var(--space-xl);
+  padding-top: var(--space-xl);
   color: var(--muted);
-  font: 13px var(--sans);
+  font: var(--text-md) var(--sans);
 }
 .saved-items {
-  margin-top: 20px;
+  margin-top: var(--space-xl);
   overflow-wrap: anywhere;
 }
 .saved-item {
@@ -1042,18 +1025,14 @@ dialog.modal-backdrop::backdrop {
   gap: 5px;
 }
 .saved-item > div strong {
-  font:
-    400 17px Georgia,
-    serif;
+  font: 400 17px var(--serif);
 }
 .saved-item > div span {
   color: var(--muted);
-  font: 11px/1.4 var(--sans);
+  font: var(--text-xs)/1.4 var(--sans);
 }
 .saved-item > strong {
-  font:
-    400 16px Georgia,
-    serif;
+  font: 400 var(--text-lg) var(--serif);
 }
 .saved-item.disabled > div strong,
 .saved-item.disabled > strong {
@@ -1074,8 +1053,9 @@ dialog.modal-backdrop::backdrop {
   background: transparent;
   color: var(--accent);
   cursor: pointer;
-  padding: 8px 10px;
-  font: 700 10px var(--sans);
+  padding: var(--space-sm) 10px;
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: 700 var(--text-xxs) var(--sans);
 }
 .toggle-button:hover {
   background: var(--accent);
@@ -1093,7 +1073,8 @@ dialog.modal-backdrop::backdrop {
   background: transparent;
   color: var(--danger);
   cursor: pointer;
-  font-size: 18px;
+  /* Button font, off: these lines do not apply while index.css has ":root button". */
+  font-size: var(--text-xl);
   line-height: 1;
 }
 .delete-button:hover {
@@ -1104,7 +1085,7 @@ dialog.modal-backdrop::backdrop {
   .saved-item {
     grid-template-columns: 1fr auto;
     gap: 10px;
-    padding: 12px 0;
+    padding: var(--space-md) 0;
   }
   .saved-item > strong {
     grid-column: 2;
@@ -1140,11 +1121,12 @@ dialog.modal-backdrop::backdrop {
 .demo-button {
   margin-top: 22px;
   border: 1px solid var(--control);
-  padding: 12px 14px;
+  padding: var(--space-md) 14px;
   background: transparent;
   color: var(--accent);
   cursor: pointer;
-  font: 700 12px var(--sans);
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: 700 var(--text-sm) var(--sans);
 }
 .demo-restart {
   text-decoration: underline;
@@ -1152,7 +1134,7 @@ dialog.modal-backdrop::backdrop {
 .demo-note {
   margin-top: 9px;
   color: var(--muted);
-  font: 10px/1.4 var(--sans);
+  font: var(--text-xxs)/1.4 var(--sans);
 }
 .auth-intro {
   display: flex;
@@ -1177,9 +1159,9 @@ dialog.modal-backdrop::backdrop {
 }
 .auth-story > p:not(.eyebrow) {
   max-width: 470px;
-  margin-top: 24px;
+  margin-top: var(--space-xxl);
   color: var(--muted);
-  font: 16px/1.65 var(--sans);
+  font: var(--text-lg)/1.65 var(--sans);
 }
 .auth-panel {
   align-self: center;
@@ -1196,11 +1178,11 @@ dialog.modal-backdrop::backdrop {
 .auth-panel-heading > p:not(.eyebrow) {
   margin-top: 10px;
   color: var(--muted);
-  font: 13px var(--sans);
+  font: var(--text-md) var(--sans);
 }
 .auth-tabs {
   display: flex;
-  gap: 20px;
+  gap: var(--space-xl);
   margin-top: 34px;
   border-bottom: 1px solid var(--line);
 }
@@ -1208,10 +1190,10 @@ dialog.modal-backdrop::backdrop {
   position: relative;
   border: 0;
   background: transparent;
-  padding: 0 0 12px;
+  padding: 0 0 var(--space-md);
   color: var(--muted);
   cursor: pointer;
-  font: 700 12px var(--sans);
+  font: 700 var(--text-sm) var(--sans);
 }
 .auth-tabs button.selected {
   color: var(--ink);
@@ -1234,9 +1216,9 @@ dialog.modal-backdrop::backdrop {
 .auth-form label {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-sm);
   color: var(--muted);
-  font: 700 10px var(--sans);
+  font: 700 var(--text-xxs) var(--sans);
   text-transform: uppercase;
   letter-spacing: 0.6px;
 }
@@ -1245,23 +1227,22 @@ dialog.modal-backdrop::backdrop {
   border: 1px solid var(--control);
   background: var(--panel);
   color: var(--ink);
-  padding: 13px 12px;
-  font:
-    15px Georgia,
-    serif;
+  padding: 13px var(--space-md);
+  font: 15px var(--serif);
 }
 .auth-form input:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .auth-submit {
-  margin-top: 4px;
+  margin-top: var(--space-xs);
   border: 0;
   padding: 14px 17px;
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
-  font: 700 12px var(--sans);
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: 700 var(--text-sm) var(--sans);
 }
 .auth-submit:hover {
   box-shadow: 0 5px 12px var(--scrim);
@@ -1272,19 +1253,19 @@ dialog.modal-backdrop::backdrop {
 }
 .auth-error {
   margin: -3px 0 -2px;
-  padding: 10px 12px;
+  padding: 10px var(--space-md);
   border: 1px solid var(--danger);
   background: var(--danger-tint);
   color: var(--danger);
-  font: 12px/1.4 var(--sans);
+  font: var(--text-sm)/1.4 var(--sans);
 }
 .auth-notice {
   margin: -3px 0 -2px;
-  padding: 10px 12px;
+  padding: 10px var(--space-md);
   border: 1px solid var(--line);
   background: var(--tint);
   color: var(--accent);
-  font: 12px/1.4 var(--sans);
+  font: var(--text-sm)/1.4 var(--sans);
 }
 /* Takes no room while empty. */
 .slow-save:empty {
@@ -1309,17 +1290,18 @@ dialog.modal-backdrop::backdrop {
 .auth-link {
   align-self: flex-start;
   border: 0;
-  padding: 4px 0;
+  padding: var(--space-xs) 0;
   background: transparent;
   color: var(--accent);
   cursor: pointer;
   text-decoration: underline;
-  font: 12px var(--sans);
+  /* Button font, off: this line does not apply while index.css has ":root button". */
+  font: var(--text-sm) var(--sans);
 }
 .auth-footnote {
   margin-top: 22px;
   color: var(--muted);
-  font: 10px/1.5 var(--sans);
+  font: var(--text-xxs)/1.5 var(--sans);
 }
 @media (max-width: 800px) {
   .auth-shell {
@@ -1327,7 +1309,7 @@ dialog.modal-backdrop::backdrop {
   }
   .auth-intro {
     min-height: auto;
-    padding: 30px 24px 38px;
+    padding: 30px var(--space-xxl) 38px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -1345,27 +1327,27 @@ dialog.modal-backdrop::backdrop {
     padding: 27px 22px;
   }
   .auth-story h1 {
-    font-size: 30px;
+    font-size: var(--text-display);
   }
   .auth-story > p:not(.eyebrow) {
-    font-size: 14px;
+    font-size: var(--text-base);
   }
 }
 
 .policy-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
+  gap: 6px var(--space-lg);
   margin-top: 18px;
 }
 .policy-links a {
   color: var(--accent);
-  font: 11px var(--sans);
+  font: var(--text-xs) var(--sans);
 }
 .settings-policies {
-  margin: 24px 0 32px;
+  margin: var(--space-xxl) 0 var(--space-xxxl);
   color: var(--muted);
-  font: 12px/1.5 var(--sans);
+  font: var(--text-sm)/1.5 var(--sans);
 }
 
 button:focus-visible,
@@ -1385,14 +1367,14 @@ a:focus-visible {
   cursor: pointer;
 }
 .sign-out-everywhere {
-  margin-bottom: 32px;
+  margin-bottom: var(--space-xxxl);
 }
 .sign-out-everywhere .outline-button {
-  margin-top: 16px;
+  margin-top: var(--space-lg);
 }
 .danger-action {
-  margin-top: 16px;
-  padding: 12px 14px;
+  margin-top: var(--space-lg);
+  padding: var(--space-md) 14px;
   border: 1px solid var(--danger);
   background: transparent;
   color: var(--danger);
@@ -1402,7 +1384,7 @@ a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 14px 0 32px;
+  margin: 14px 0 var(--space-xxxl);
   padding: 0;
   border: 0;
 }
@@ -1413,7 +1395,7 @@ a:focus-visible {
   padding: 10px 13px;
   border: 1px solid var(--control);
   color: var(--ink);
-  font: 13px var(--sans);
+  font: var(--text-md) var(--sans);
   cursor: pointer;
 }
 .theme-choices input {
@@ -1433,7 +1415,7 @@ a:focus-visible {
 .settings-panel p:not(.eyebrow):not(.form-error) {
   margin-top: 10px;
   color: var(--muted);
-  font: 13px/1.5 var(--sans);
+  font: var(--text-md)/1.5 var(--sans);
 }
 .export-options {
   display: grid;
@@ -1457,7 +1439,7 @@ a:focus-visible {
 .settings-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-lg);
   margin-top: 18px;
 }
 
@@ -1469,7 +1451,7 @@ a:focus-visible {
 /* The switch moves under the heading when there is no room beside it. */
 .activity .panel-heading {
   flex-wrap: wrap;
-  gap: 12px 18px;
+  gap: var(--space-md) 18px;
 }
 .activity .panel-heading > div:first-child {
   min-width: 0;
@@ -1480,7 +1462,7 @@ a:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px 18px;
+  gap: var(--space-md) 18px;
 }
 /* Three choices fit a 320-pixel screen, and wrap rather than spill out at large text sizes. */
 .segmented.day-view {
@@ -1494,10 +1476,10 @@ a:focus-visible {
 /* A card of its own. Sizes are in rem, so the cells grow with the person's text size. */
 .calendar {
   max-width: 38rem;
-  margin-top: 20px;
-  padding: 16px;
+  margin-top: var(--space-xl);
+  padding: var(--space-lg);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--panel);
 }
 .calendar-heading {
@@ -1505,7 +1487,7 @@ a:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-md);
 }
 .calendar-heading h3 {
   margin: 0;
@@ -1515,7 +1497,7 @@ a:focus-visible {
 .calendar-steps {
   display: flex;
   flex-wrap: wrap; /* Today and both arrows wrap at large text on narrow screens. */
-  gap: 4px;
+  gap: var(--space-xs);
 }
 .calendar-step {
   display: grid;
@@ -1523,7 +1505,7 @@ a:focus-visible {
   min-width: 2.75rem;
   min-height: 2.75rem;
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--radius-xl);
   background: transparent;
   color: var(--accent);
   cursor: pointer;
@@ -1544,10 +1526,10 @@ a:focus-visible {
 .calendar-today {
   min-width: 2.75rem;
   min-height: 2.75rem;
-  margin-right: 4px;
+  margin-right: var(--space-xs);
   padding: 0 0.75rem;
   border: 1px solid var(--control);
-  border-radius: 22px;
+  border-radius: var(--radius-xl);
   background: transparent;
   color: var(--accent);
   cursor: pointer;
@@ -1569,22 +1551,22 @@ a:focus-visible {
   cursor: default;
 }
 .calendar-summary {
-  margin-top: 8px;
+  margin-top: var(--space-sm);
   color: var(--ink);
   text-align: left;
   font: 0.8125rem/1.4 var(--sans);
 }
 .calendar-grid {
   width: calc(100% + 8px);
-  margin: 8px -4px 0;
+  margin: var(--space-sm) -4px 0;
   border-collapse: separate;
   border-spacing: 4px;
   table-layout: fixed;
 }
 .calendar-grid th {
   color: var(--ink);
-  font: 700 12px var(--sans);
-  padding-bottom: 2px;
+  font: 700 var(--text-sm) var(--sans);
+  padding-bottom: var(--space-xxs);
 }
 .calendar-grid td {
   padding: 0;
@@ -1601,7 +1583,7 @@ a:focus-visible {
   min-height: 4.25rem;
   padding: 0.3rem;
   border: 2px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--ink);
   text-align: left;
@@ -1635,7 +1617,7 @@ button.calendar-day:focus-visible {
 .week-rows {
   display: grid;
   gap: 6px;
-  margin: 8px 0 0;
+  margin: var(--space-sm) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -1649,7 +1631,7 @@ button.calendar-day:focus-visible {
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
   border: 2px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--ink);
   text-align: left;
@@ -1685,7 +1667,7 @@ button.week-row:focus-visible {
 }
 .week-today {
   padding: 0 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
   font-size: 0.75rem;
@@ -1740,7 +1722,7 @@ button.week-row:focus-visible {
 }
 /* Today, on this device, when the plan covers it. */
 .calendar-day.today .calendar-number {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -1772,20 +1754,20 @@ button.week-row:focus-visible {
 .calendar-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 8px;
-  margin: 12px 0 0;
+  gap: 6px var(--space-sm);
+  margin: var(--space-md) 0 0;
   padding: 0;
   list-style: none;
   color: var(--ink);
-  font: 12px var(--sans);
+  font: var(--text-sm) var(--sans);
 }
 .calendar-chip {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: var(--space-xs);
+  padding: var(--space-xxs) var(--space-sm);
   border: 2px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 .calendar-chip.ok {
   background: var(--tint);
@@ -1802,7 +1784,7 @@ button.week-row:focus-visible {
   position: static;
 }
 .day-status {
-  margin-top: 12px;
+  margin-top: var(--space-md);
   font: 700 0.8125rem var(--sans);
   color: var(--danger);
 }
@@ -1811,7 +1793,7 @@ button.week-row:focus-visible {
 }
 @media (max-width: 420px) {
   .calendar {
-    padding: 12px 10px;
+    padding: var(--space-md) 10px;
   }
   .calendar-grid {
     width: calc(100% + 4px);
@@ -1884,18 +1866,18 @@ button.week-row:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
+  gap: var(--space-xs) var(--space-md);
 }
 .day-event-line p {
   flex: 1 1 12em;
 }
 .paid-tag {
   display: inline-block;
-  margin-left: 8px;
+  margin-left: var(--space-sm);
   padding: 1px 6px;
   border: 1px solid var(--line);
   color: var(--ink);
-  font: 700 10px var(--sans);
+  font: 700 var(--text-xxs) var(--sans);
   font-style: normal;
 }
 .paid-button,
@@ -1914,16 +1896,14 @@ button.week-row:focus-visible {
 }
 .paid-form h3 {
   color: var(--ink);
-  font:
-    16px Georgia,
-    serif;
+  font: var(--text-lg) var(--serif);
 }
 .paid-form label {
   display: flex;
   flex-direction: column;
   gap: 7px;
   color: var(--muted);
-  font: 700 10px var(--sans);
+  font: 700 var(--text-xxs) var(--sans);
   text-transform: uppercase;
   letter-spacing: 0.6px;
 }
@@ -1932,10 +1912,8 @@ button.week-row:focus-visible {
   border: 1px solid var(--control);
   background: var(--panel);
   color: var(--ink);
-  padding: 9px 12px;
-  font:
-    15px Georgia,
-    serif;
+  padding: 9px var(--space-md);
+  font: 15px var(--serif);
 }
 .paid-form input:focus {
   outline: 2px solid var(--accent);
@@ -1943,17 +1921,17 @@ button.week-row:focus-visible {
 }
 .paid-form fieldset {
   display: grid;
-  gap: 2px;
+  gap: var(--space-xxs);
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .paid-form legend {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-xs);
   padding: 0;
   color: var(--ink);
-  font: 700 14px/1.4 var(--sans);
+  font: 700 var(--text-base)/1.4 var(--sans);
 }
 .paid-form fieldset label {
   flex-direction: row;
@@ -1961,7 +1939,7 @@ button.week-row:focus-visible {
   gap: 9px;
   min-height: 44px;
   color: var(--ink);
-  font: 14px/1.4 var(--sans);
+  font: var(--text-base)/1.4 var(--sans);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -1976,7 +1954,7 @@ button.week-row:focus-visible {
 }
 .paid-form .dialog-actions {
   flex-wrap: wrap;
-  margin-top: 4px;
+  margin-top: var(--space-xs);
 }
 .paid-form .dialog-actions button {
   min-height: 44px;
@@ -1998,11 +1976,11 @@ button.week-row:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
+  gap: var(--space-xs) var(--space-md);
   border-top: 1px solid var(--line);
   margin-top: 13px;
   color: var(--muted);
-  font: 13px/1.45 var(--sans);
+  font: var(--text-md)/1.45 var(--sans);
 }
 .paid-marks li strong {
   color: var(--ink);
