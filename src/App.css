@@ -518,6 +518,10 @@ h2 {
   font: var(--text-md)/1.55 var(--sans);
   margin-top: var(--space-lg);
 }
+/* Last on the card, small and quiet like the note on Safe to spend. */
+.recommendation > p.advice-note:not(.eyebrow):not(.fine-print) {
+  font-size: var(--text-sm);
+}
 .outline-button {
   display: flex;
   gap: var(--space-sm);

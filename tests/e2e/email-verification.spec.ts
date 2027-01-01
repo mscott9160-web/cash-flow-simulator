@@ -53,7 +53,7 @@ test("an invited person starts with an emailed link", async ({ page }, testInfo)
   await expect(page.getByText(`This creates an account for ${email}.`)).toBeVisible();
   await page.getByRole("textbox", { name: "Password" }).fill("correct-horse-battery-staple");
   await page.getByRole("button", { name: /Create my workspace/ }).click();
-  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your plan", exact: true })).toBeVisible();
   expect(page.url()).not.toContain("signup=");
 
   // Using the link again changes nothing.

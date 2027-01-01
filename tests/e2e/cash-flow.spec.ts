@@ -16,7 +16,7 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
-  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your plan", exact: true })).toBeVisible();
   await startPlan(page, "50");
   await page.getByRole("button", { name: /Add item/ }).click();
 
@@ -96,7 +96,7 @@ test("registers, saves a scenario, and exposes saved item controls", async ({ pa
   await page.getByRole("button", { name: "Sign out" }).first().click();
   await signUp(page, `second-${email}`);
   await page.getByRole("button", { name: "Bills", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Bills", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your plan", exact: true })).toBeVisible();
   await expect(page.getByText("Card payment")).toHaveCount(0);
   await expect(page.getByLabel("Balance")).toHaveValue("");
   await page.waitForTimeout(2000);

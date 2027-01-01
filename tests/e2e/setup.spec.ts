@@ -49,7 +49,7 @@ test("a new account shows setup on every tab, and no number the person did not e
     expect(await page.locator("body").innerText()).not.toMatch(/\$|[Ss]ample|negative day/);
     expect((await page.locator(".content").innerText()).match(/\d+/g)).toEqual(["1", "4"]);
   }
-  await press(page, "Assumptions");
+  await press(page, "Spending");
   await expect(page.getByRole("heading", { name: "Business days" })).toBeVisible();
   await expect(heading(page, 1)).toBeHidden();
   await press(page, "Settings");
@@ -391,7 +391,7 @@ test("a lost reply does not add an item twice", async ({ page }) => {
 
   // Closed instead, the plan is loaded again and shows what was saved after all.
   await press(page, "Bills");
-  await page.getByRole("button", { name: /Add item/ }).click();
+  await page.getByRole("button", { name: /^Add bill/ }).click();
   await form.getByLabel("Name").fill("Gym");
   await form.getByLabel("Amount").fill("20");
   state.trouble = "reply lost";
@@ -515,7 +515,7 @@ test("after Continue on the card, Income and Bills show what is saved", async ({
   // What was just added is there too, and what was typed is still in the step.
   await press(page, "Income");
   await expect(page.getByRole("button", { name: "Edit Paycheck" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Add item/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Add income/ })).toBeVisible();
   await press(page, "Projection");
   await expect(page.getByLabel("Name")).toHaveValue("Side job");
   expect(names(state)).toEqual(["Rent", "Paycheck"]);
@@ -545,7 +545,7 @@ test("two items that look the same are both kept", async ({ page }) => {
   const form = page.getByRole("dialog");
   const save = form.getByRole("button", { name: "Save and project" });
   async function typeGym() {
-    await page.getByRole("button", { name: /Add item/ }).click();
+    await page.getByRole("button", { name: /^Add bill/ }).click();
     await form.getByLabel("Name").fill("Gym");
     await form.getByLabel("Amount").fill("20");
   }

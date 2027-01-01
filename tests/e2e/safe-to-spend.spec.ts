@@ -187,7 +187,7 @@ test("safe to spend explains every state", async ({ page }) => {
     expect(shown.map((date) => date.replace(/\s+/g, " ").replace(/^0/, "")).join(", ")).toBe(dates);
   }
 
-  await page.getByRole("button", { name: "Assumptions", exact: true }).click();
+  await page.getByRole("button", { name: "Spending", exact: true }).click();
   await expect(
     page.getByText(
       "Safe to spend looks from today to the end of the projection, and counts today's bills and income.",

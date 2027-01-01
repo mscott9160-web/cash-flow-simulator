@@ -80,7 +80,7 @@ export const UI_PLAN = {
   ],
 };
 
-export const TABS = ["Projection", "Income", "Bills", "Assumptions", "Settings"] as const;
+export const TABS = ["Projection", "Income", "Bills", "Spending", "Settings"] as const;
 export type Tab = (typeof TABS)[number];
 
 /** Opens the made-up plan, in a theme when one is given. */

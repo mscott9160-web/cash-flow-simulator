@@ -2,7 +2,7 @@
 # Opens the plan made by large-font-sign-up.yaml again, so the app starts at the new size.
 # The tab names must still be on the screen. The pictures are for a person to check that no
 # name is cut short, since the test tool reads a tab's full name even when it is shortened.
-# On 2026-12-31 they showed "Projecti..." and "Assump..." cut short. Since the text-size polish step
+# On 2026-12-31 they showed "Projecti..." and "Assump..." (now "Spending") cut short. Since the text-size polish step
 # (2027-01-01) a long tab name shrinks to fit its tab instead, never below 12 points.
 appId: com.developerfromspace.cashflow
 ---
@@ -21,7 +21,7 @@ appId: com.developerfromspace.cashflow
 - assertVisible: Projection tab
 - assertVisible: Income tab
 - assertVisible: Bills tab
-- assertVisible: Assumptions tab
+- assertVisible: Spending tab
 - tapOn: Bills tab
 - extendedWaitUntil:
     visible:

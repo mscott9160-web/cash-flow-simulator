@@ -24,7 +24,7 @@ async function snap(page: Page, name: string) {
 }
 
 for (const width of WIDTHS)
-  for (const tab of ["Projection", "Bills", "Settings"] satisfies Tab[])
+  for (const tab of ["Projection", "Bills", "Spending", "Settings"] satisfies Tab[])
     test(`${tab} at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: HEIGHT });
       await openUiPlan(page, "light");

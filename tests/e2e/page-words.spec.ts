@@ -1,0 +1,110 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mockSetup } from "./mockSetup";
+import { openTab, openUiPlan, TABS } from "./uiPlan";
+
+/*
+ * The words at the top of each page, and the notes that keep the app honest: it is not financial
+ * advice, and balances are typed in, never read from a bank (polish step 4, 2027-01-01).
+ */
+const NOT_ADVICE = "An estimate from your plan, not financial advice.";
+
+const PAGES = {
+  Projection: { eyebrow: "Your next 90 days", addItem: true },
+  Income: { eyebrow: "Your plan", subheading: "Pay and other money coming in.", addItem: false },
+  Bills: {
+    eyebrow: "Your plan",
+    subheading: "Bills and other payments going out.",
+    addItem: false,
+  },
+  Spending: {
+    eyebrow: "How it works",
+    subheading: "How your plan counts bills, pay, and spending.",
+    addItem: false,
+  },
+  Settings: { eyebrow: "Your account", subheading: "", addItem: false },
+};
+
+const heading = (page: Page) => page.locator(".heading-row");
+
+test("each page names itself, with its own small label and line under the title", async ({
+  page,
+}) => {
+  await openUiPlan(page);
+  for (const tab of TABS) {
+    const words = PAGES[tab];
+    await openTab(page, tab);
+    await expect(heading(page).locator(".eyebrow")).toHaveText(words.eyebrow);
+    await expect(heading(page).getByRole("heading", { level: 1 })).toHaveText(tab);
+    if ("subheading" in words) {
+      if (words.subheading) await expect(page.locator(".subheading")).toHaveText(words.subheading);
+      else await expect(page.locator(".subheading")).toHaveCount(0);
+    }
+    // Settings adds nothing to the plan, and the lists have their own add button.
+    await expect(heading(page).getByRole("button", { name: /Add item/ })).toHaveCount(
+      words.addItem ? 1 : 0,
+    );
+  }
+  await openTab(page, "Bills");
+  await expect(page.getByRole("heading", { name: "Your bills" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Add bill/ })).toHaveCount(1);
+  await openTab(page, "Income");
+  await expect(page.getByRole("heading", { name: "Your income" })).toBeVisible();
+  await openTab(page, "Spending");
+  await expect(page.getByRole("heading", { name: "The rules your plan follows" })).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toMatch(
+    /Assumptions|projection engine|Locked v1|Product boundaries|deterministic/,
+  );
+});
+
+test("nothing says the balance came from a bank, and a message stays on its own page", async ({
+  page,
+}) => {
+  await openUiPlan(page);
+  const card = page.locator(".balance-card");
+  await expect(card).toContainText("As of Dec 16");
+  await expect(page.locator("footer")).toHaveText(/cashflow\s*90 days · US dollars/);
+  expect(await page.locator("body").innerText()).not.toMatch(/[Ss]ync/);
+
+  await openTab(page, "Bills");
+  await page.getByRole("button", { name: "Pause Phone" }).click();
+  await expect(page.locator("footer")).toContainText("Phone paused");
+  await openTab(page, "Projection");
+  await expect(page.locator("footer")).not.toContainText("Phone paused");
+  await expect(card).not.toContainText("Phone paused");
+});
+
+test("the suggestion and the what-if result both say they are not financial advice", async ({
+  page,
+}) => {
+  await openUiPlan(page);
+  const note = page.locator(".recommendation .advice-note");
+  await expect(note).toHaveText(NOT_ADVICE);
+  // Small and quiet, like the note on Safe to spend, and never under 12px.
+  const [size, color, muted] = await note.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const probe = document.createElement("span");
+    probe.style.color = "var(--muted)";
+    document.body.append(probe);
+    const mutedColor = getComputedStyle(probe).color;
+    probe.remove();
+    return [parseFloat(style.fontSize), style.color, mutedColor];
+  });
+  expect(size).toBeGreaterThanOrEqual(12);
+  expect(color).toBe(muted);
+
+  await page
+    .getByRole("region", { name: "Safe to spend today" })
+    .getByRole("button", { name: "What if I buy this?" })
+    .click();
+  const form = page.getByRole("dialog", { name: "What if I buy this?" });
+  await form.getByLabel("Price").fill("20");
+  await form.getByRole("button", { name: "Show the effect" }).click();
+  await expect(form.locator(".purchase-result")).toContainText(NOT_ADVICE);
+});
+
+test("setup is called setup", async ({ page }) => {
+  await mockSetup(page);
+  await expect(heading(page).getByRole("heading", { level: 1 })).toHaveText("Set up your plan");
+  await expect(heading(page).locator(".eyebrow")).toHaveText("Getting started");
+  await expect(page.locator(".subheading")).toHaveCount(0);
+});

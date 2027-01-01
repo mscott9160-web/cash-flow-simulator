@@ -75,6 +75,7 @@ import {
   movability,
   movabilityChoices,
   movableReason,
+  NOT_ADVICE,
   ONLY_HERE,
   showsMove,
   suggestionState,
@@ -88,7 +89,21 @@ import { daysProblem, daysToSave, needsDays, repeats } from "./twiceAMonth";
 import { purchaseProblem, whatIf } from "./whatIf";
 import "./App.css";
 
-type View = "Projection" | "Income" | "Bills" | "Assumptions" | "Settings";
+// Each name is also the page's tab and title. "Spending" shows the rules the plan follows (owner decision, 2026-12-31).
+type View = "Projection" | "Income" | "Bills" | "Spending" | "Settings";
+const VIEWS: View[] = ["Projection", "Income", "Bills", "Spending", "Settings"];
+
+/** The small label above each page's title, and the line under it. */
+const PAGE_WORDS: Record<View, { eyebrow: string; subheading?: string }> = {
+  Projection: { eyebrow: "Your next 90 days" },
+  Income: { eyebrow: "Your plan", subheading: "Pay and other money coming in." },
+  Bills: { eyebrow: "Your plan", subheading: "Bills and other payments going out." },
+  Spending: {
+    eyebrow: "How it works",
+    subheading: "How your plan counts bills, pay, and spending.",
+  },
+  Settings: { eyebrow: "Your account" },
+};
 type ItemKind = "income" | "bill";
 
 async function openDemo() {
@@ -412,14 +427,13 @@ function AssumptionsPanel() {
   return (
     <section className="assumptions-panel panel" aria-labelledby="assumptions-title">
       <div className="assumptions-intro">
-        <p className="eyebrow">Locked v1 contract</p>
-        <h2 id="assumptions-title">The rules behind your projection</h2>
-        <p>These are the calendar, money, and advisory boundaries the simulator uses today.</p>
+        <h2 id="assumptions-title">The rules your plan follows</h2>
+        <p>How dates, amounts, and suggestions are worked out.</p>
       </div>
       <div className="assumptions-grid">
         <article>
           <span className="assumption-index">01</span>
-          <h3>Money and horizon</h3>
+          <h3>Money and dates</h3>
           <p>
             Projections use US dollars and cents, and cover 90 days from your balance date. Bills
             and income dated that day are counted, unless you say they have already gone through.
@@ -431,30 +445,30 @@ function AssumptionsPanel() {
         <article>
           <span className="assumption-index">02</span>
           <h3>Business days</h3>
-          <p>US federal holidays and Saturday/Sunday are treated as non-business days.</p>
+          <p>Saturdays, Sundays, and US federal holidays are not business days.</p>
         </article>
         <article>
           <span className="assumption-index">03</span>
-          <h3>Income posting</h3>
-          <p>Income scheduled on a non-business day shifts to the prior business day.</p>
+          <h3>When pay arrives</h3>
+          <p>Pay due on a day that is not a business day comes on the business day before.</p>
         </article>
         <article>
           <span className="assumption-index">04</span>
-          <h3>Bill posting</h3>
+          <h3>When bills are paid</h3>
           <p>
-            Fixed bills post on the next business day when their scheduled date is not a business
-            day. Window and flexible bills use their scheduled date in the baseline; eligible
-            business-day dates are available for recommendations.
+            A fixed bill due on a day that is not a business day is paid on the next business day. A
+            bill that can move is counted on its due date. A suggestion may move it to another
+            business day it allows.
           </p>
         </article>
         <article>
           <span className="assumption-index">05</span>
-          <h3>Variable bills</h3>
-          <p>Variable bills use the high end of their variance as a deterministic stress amount.</p>
+          <h3>Bills that change</h3>
+          <p>A bill whose amount changes is counted at its highest expected amount, to be safe.</p>
         </article>
         <article>
           <span className="assumption-index">06</span>
-          <h3>Advisory only</h3>
+          <h3>Not financial advice</h3>
           <p>
             Projections are estimates, not financial advice. Suggested changes only change your plan
             here. They never move a payment.
@@ -562,7 +576,7 @@ function SettingsPanel({
     <section className="settings-panel panel" aria-labelledby="settings-title">
       <ThemePicker />
       <div className="settings-intro">
-        <p className="eyebrow">Account management</p>
+        <p className="eyebrow">Your data</p>
         <h2 id="settings-title">Keep your account in your hands</h2>
         <p>
           {canExport
@@ -650,7 +664,7 @@ function SettingsPanel({
         </button>
       </div>
       <div className="danger-section">
-        <p className="eyebrow">Destructive action</p>
+        <p className="eyebrow">Cannot be undone</p>
         <h2>Delete account</h2>
         <p>
           This permanently removes your account and all saved cash-flow data. This cannot be undone.
@@ -772,7 +786,7 @@ function BalanceForm({
       <form className="item-form" onSubmit={handleSave}>
         <div className="panel-heading">
           <div>
-            <p className="eyebrow">Keep your projection current</p>
+            <p className="eyebrow">Keep your plan current</p>
             <h2 id="balance-title">Update balance</h2>
           </div>
           <button
@@ -1276,6 +1290,7 @@ function SuggestionPanel({
           </div>
         </>
       )}
+      <p className="advice-note">{NOT_ADVICE}</p>
     </aside>
   );
 }
@@ -1449,7 +1464,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     // The refresh owns loading state and synchronizes the account snapshot.
     refreshAccount(accountId)
       .then((current) => {
-        if (current) setNotice("Synced from your account");
+        // Balances are typed in, never read from a bank, so nothing here says "synced".
+        if (current) setNotice("");
       })
       .catch(() =>
         setError(
@@ -1968,15 +1984,14 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     (activeView === "Projection" ||
       (!optimization && (activeView === "Income" || activeView === "Bills")));
 
-  let subheading = "";
-  if (activeView === "Assumptions")
-    subheading =
-      "A clear reference for how the simulator treats timing, money, and recommendations.";
-  else if (!inSetup && optimization)
-    subheading =
-      activeView === "Projection" || !days.length
-        ? answerText(days, relativeDate(0), { incomes, bills }, shortDate, money)
-        : `Your daily balance, projected through ${shortDate(days[days.length - 1].date)}.`;
+  // Settings adds nothing to the plan, and the Income and Bills lists have their own add button.
+  const showAddItem =
+    activeView === "Projection" ||
+    ((activeView === "Income" || activeView === "Bills") && !(optimization && suggestion));
+
+  let subheading = inSetup ? "" : (PAGE_WORDS[activeView].subheading ?? "");
+  if (activeView === "Projection" && !inSetup && optimization)
+    subheading = answerText(days, relativeDate(0), { incomes, bills }, shortDate, money);
 
   function finishSetup() {
     flushSync(() => {
@@ -2036,12 +2051,16 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
           <span>cashflow</span>
         </div>
         <nav aria-label="Main navigation">
-          {(["Projection", "Income", "Bills", "Assumptions", "Settings"] as View[]).map((item) => (
+          {VIEWS.map((item) => (
             <button
               className={activeView === item ? "nav-item active" : "nav-item"}
               aria-current={activeView === item ? "page" : undefined}
               key={item}
-              onClick={() => setActiveView(item)}
+              onClick={() => {
+                // The last action's message belongs to the page it happened on.
+                if (item !== activeView) setNotice("");
+                setActiveView(item);
+              }}
             >
               {item}
             </button>
@@ -2055,29 +2074,27 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
         <div className="heading-row">
           <div>
             <p className="eyebrow">
-              {activeView === "Projection"
-                ? "Cash health"
-                : activeView === "Assumptions"
-                  ? "Product boundaries"
-                  : "Setup"}
+              {inSetup ? "Getting started" : PAGE_WORDS[activeView].eyebrow}
             </p>
             <h1 ref={title} tabIndex={-1}>
-              {activeView}
+              {inSetup ? "Set up your plan" : activeView}
             </h1>
             {subheading && <p className="subheading">{subheading}</p>}
           </div>
-          {activeView !== "Assumptions" && !inSetup && (optimization || !settingUp) && (
+          {activeView !== "Spending" && !inSetup && (optimization || !settingUp) && (
             <div className="heading-actions">
               {scheduleButtons}
-              <button
-                className="primary-button"
-                onClick={() => {
-                  setEditingItem(null);
-                  setShowForm(true);
-                }}
-              >
-                <span>+</span> Add item
-              </button>
+              {showAddItem && (
+                <button
+                  className="primary-button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setShowForm(true);
+                  }}
+                >
+                  <span>+</span> Add item
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -2157,7 +2174,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             onLogout={() => endSession()}
             loading={loading}
           />
-        ) : activeView === "Assumptions" ? (
+        ) : activeView === "Spending" ? (
           <AssumptionsPanel />
         ) : inSetup ? null : !optimization || !suggestion ? (
           !error && (
@@ -2300,8 +2317,12 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
               <section className="item-library panel">
                 <div className="panel-heading">
                   <div>
-                    <h2>{activeView} sources</h2>
-                    <p>Saved items used by the projection engine</p>
+                    <h2>Your {activeView.toLowerCase()}</h2>
+                    <p>
+                      {activeView === "Income"
+                        ? "Your plan counts each one on the days it comes in."
+                        : "Your plan counts each one on the days it is due."}
+                    </p>
                   </div>
                   <button
                     ref={addButton}
@@ -2316,7 +2337,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                   </button>
                 </div>
                 {!activeItems.length && (
-                  <p className="empty-state">No {activeView.toLowerCase()} sources yet.</p>
+                  <p className="empty-state">No {activeView.toLowerCase()} added yet.</p>
                 )}
                 <div className="saved-items">
                   {activeItems.map((item) => (
@@ -2602,8 +2623,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       <SlowSaveNotice onPage />
       <footer>
         <span>cashflow</span>
-        <span>{loading || (!settingUp && !optimization && !error) ? "Syncing…" : notice}</span>
-        <span>90 day horizon · USD</span>
+        <span>{loading || (!settingUp && !optimization && !error) ? "Loading…" : notice}</span>
+        <span>90 days · US dollars</span>
       </footer>
       {shownDay && (
         <Dialog
@@ -2655,8 +2676,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </p>
             {amount(shownDay.closing_balance) < 0 && (
               <p className="fine-print">
-                Crossing event: the listed bills reduce the opening balance below zero; the closing
-                balance reflects every event posted that day.
+                The bills on this day take the balance below $0. The closing balance counts
+                everything that happens that day.
               </p>
             )}
             <SlowSaveNotice />
