@@ -38,6 +38,7 @@ import {
   useStyles,
   View,
 } from "./ui";
+import { spacing } from "./theme";
 
 const CANNOT_CHECK = "Could not check for a saved plan. Check your connection and try again.";
 
@@ -87,7 +88,9 @@ function Step({
             );
         }}
       >
-        <Text style={[styles.error, { marginTop: 0, marginBottom: 16 }]}>{problem.text}</Text>
+        <Text style={[styles.error, { marginTop: 0, marginBottom: spacing.lg }]}>
+          {problem.text}
+        </Text>
       </View>
     ) : null;
   return (
@@ -104,7 +107,7 @@ function Step({
           <Text style={[styles.title, styles.setupTitle]}>{heading}</Text>
         </View>
         <Text style={styles.intro}>{hint}</Text>
-        <View style={[styles.panel, { marginTop: 20 }]}>{children(problemAt)}</View>
+        <View style={[styles.panel, { marginTop: spacing.xl }]}>{children(problemAt)}</View>
         {after}
       </View>
     </Screen>
@@ -501,7 +504,9 @@ function CannotCheck({ onRetry, onLogout }: { onRetry: () => void; onLogout: () 
   return (
     <Screen>
       <Header onLogout={onLogout} />
-      <Text style={[styles.error, { marginTop: 24, marginBottom: 16 }]}>{CANNOT_CHECK}</Text>
+      <Text style={[styles.error, { marginTop: spacing.xxl, marginBottom: spacing.lg }]}>
+        {CANNOT_CHECK}
+      </Text>
       <Action title="Try again" onPress={onRetry} />
     </Screen>
   );

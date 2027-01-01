@@ -36,6 +36,7 @@ import {
   useStyles,
 } from "./ui";
 import { themed, useTheme } from "./useTheme";
+import { fontSizes, fonts, spacing } from "./theme";
 
 /** For tests: "Car repair" becomes "car-repair". */
 const slugOf = (name: string) => name.toLowerCase().trim().replace(/\W+/g, "-");
@@ -47,11 +48,11 @@ const usePaidStyles = themed((color) =>
       borderWidth: 1,
       borderColor: color.line,
       color: color.ink,
-      fontSize: 11,
+      fontSize: fontSizes.xs,
       fontWeight: "700",
       paddingHorizontal: 6,
-      paddingVertical: 2,
-      marginTop: 4,
+      paddingVertical: spacing.xxs,
+      marginTop: spacing.xs,
     },
     form: {
       backgroundColor: color.tint,
@@ -60,8 +61,13 @@ const usePaidStyles = themed((color) =>
       padding: 14,
       marginTop: 10,
     },
-    question: { color: color.ink, fontFamily: "Georgia", fontSize: 18, marginBottom: 12 },
-    inBalance: { color: color.ink, fontSize: 15, fontWeight: "700", marginTop: 12 },
+    question: {
+      color: color.ink,
+      fontFamily: fonts.serif,
+      fontSize: fontSizes.xl,
+      marginBottom: spacing.md,
+    },
+    inBalance: { color: color.ink, fontSize: 15, fontWeight: "700", marginTop: spacing.md },
     notice: {
       color: color.accent,
       backgroundColor: color.tint,
@@ -146,7 +152,7 @@ export function DayEvents({
                 }}
                 style={[
                   styles.balanceButton,
-                  { borderColor: color.accent, marginTop: 8 },
+                  { borderColor: color.accent, marginTop: spacing.sm },
                   (disabled || open !== null) && styles.disabled,
                 ]}
               >

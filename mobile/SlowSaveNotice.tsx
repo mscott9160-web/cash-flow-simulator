@@ -6,6 +6,7 @@ import { onSavesChange, waitingSaves } from "./api";
 import { isSlow, msUntilSlow } from "./slowSave";
 import { AccessibilityInfo, StyleSheet, Text, View } from "./ui";
 import { themed } from "./useTheme";
+import { fontSizes, spacing } from "./theme";
 
 export const SLOW_SAVE =
   "This is taking longer than usual. Keep the app open and do not press again.";
@@ -46,9 +47,9 @@ const useNoticeStyles = themed((color) =>
       borderLeftWidth: 4,
       borderLeftColor: color.accent,
       padding: 14,
-      marginBottom: 12,
+      marginBottom: spacing.md,
     },
-    text: { color: color.ink, fontSize: 14, lineHeight: 21 },
+    text: { color: color.ink, fontSize: fontSizes.base, lineHeight: 21 },
   }),
 );
 

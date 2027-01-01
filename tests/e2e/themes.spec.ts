@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { palettes as phone } from "../../mobile/theme";
+import { fonts, fontSizes, palettes as phone, radii, spacing } from "../../mobile/theme";
 import { item, mockPlan } from "./mockPlan";
 import { fill, heading, mockSetup, press, RENT } from "./mockSetup";
 import { plan, rent, TODAY } from "./plans";
@@ -42,6 +42,31 @@ function contrast(first: string, second: string) {
     .sort((a, b) => b - a);
   return (light + 0.05) / (dark + 0.05);
 }
+
+test("the web and the phone have the same text sizes, spaces and corners", async ({ page }) => {
+  await page.goto("/");
+  const expected = Object.fromEntries([
+    ...Object.entries(fontSizes).map(([name, size]) => [`--text-${name}`, `${size}px`]),
+    ...Object.entries(spacing).map(([name, size]) => [`--space-${name}`, `${size}px`]),
+    ...Object.entries(radii).map(([name, size]) => [`--radius-${name}`, `${size}px`]),
+  ]);
+  // Every token the web page has, so one that is only on the web is caught too.
+  const onWeb = await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    return Object.fromEntries(
+      [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules])
+        .flatMap((rule) => (rule instanceof CSSStyleRule ? [...rule.style] : []))
+        .filter((name) => /^--(text|space|radius)-/.test(name))
+        .map((name) => [name, style.getPropertyValue(name).trim()]),
+    );
+  });
+  expect(onWeb).toEqual(expected);
+  const serif = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--serif").trim(),
+  );
+  expect(serif.split(",")[0]).toBe(fonts.serif);
+});
 
 for (const [theme, palette] of Object.entries(palettes))
   test(`${theme} colors match the palette and have enough contrast`, async ({ page }) => {

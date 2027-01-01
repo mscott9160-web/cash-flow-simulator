@@ -66,4 +66,35 @@ export const palettes = {
   },
 };
 export type ThemeName = keyof typeof palettes;
+
+/*
+ * Every text size, space and corner, in points. The web app has the same names and values in
+ * src/index.css (--text-sm, --space-md, --radius-lg and so on), and a test compares them.
+ * A size that is not on these scales is still written out where it is used, on purpose: moving it
+ * onto the scale would change how the app looks, so the polish step that redoes that part does it.
+ */
+export const fontSizes = {
+  xxs: 10,
+  xs: 11,
+  sm: 12,
+  md: 13,
+  base: 14,
+  lg: 16,
+  xl: 18,
+  xxl: 24,
+  display: 30,
+} as const;
+export const spacing = {
+  xxs: 2,
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+  xxxl: 32,
+} as const;
+export const radii = { sm: 4, md: 10, lg: 12, xl: 22, pill: 999 } as const;
+/** The web app's --serif. Other text uses the phone's own font, where the web uses --sans. */
+export const fonts = { serif: "Georgia" } as const;
 export type Palette = (typeof palettes)[ThemeName];

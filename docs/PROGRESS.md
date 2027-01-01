@@ -39,6 +39,8 @@ A daily cash-flow simulator that identifies negative-balance days and searches f
 
 **Polish step 1, base styles and logo (2027-01-01):** The website's base style rules are no longer nested and `--sans` is set once, with no change to how the page looks. The website header and sign-in page now use the "$" mark, like the phone, and the website has a "$" favicon. Screen readers hear the app name, not the symbol.
 
+**Polish step 2, shared sizes and spacing (2027-01-01):** Text sizes, spaces, corners and the two fonts now have names, set once for the website in `src/index.css` and for the phone in `mobile/theme.ts`, with the same names and values on both; a test in `tests/e2e/themes.spec.ts` compares them. Nothing looks different: a size that is not on the new scales is still written out, for the step that redoes that part. Button font rules that do not apply today are marked "Button font, off" in `src/App.css`, so the owner's button font choice is one change in `src/index.css`.
+
 **Sign-in safety (2026-12-25):** Each account now has a random sign-in key, so signing in again is required after a database restore (#76). Settings on the website and phone has a "Sign out everywhere" button that ends every sign-in to the account (#79). Release phone builds need a secure server address (#74). The website's security headers are set in `render.yaml` (#75).
 
 **Hosted staging (2026-12-14):** Restored on a paid Render PostgreSQL database after an outage that began on 2026-09-24. `/health`, `/ready`, and the hosted E2E pass. Staging remains synthetic-only until every real-data gate is complete; see [OPERATIONS-DECISION.md](OPERATIONS-DECISION.md).
