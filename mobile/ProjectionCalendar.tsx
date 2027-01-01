@@ -477,7 +477,7 @@ const useCalendarStyles = themed((color) =>
       backgroundColor: color.accent,
     },
     todayNumber: { color: color.onAccent },
-    amount: { color: color.ink, fontSize: fontSizes.xxs, textAlign: "center" },
+    amount: { color: color.ink, fontSize: fontSizes.sm, textAlign: "center" },
     signs: {
       flexDirection: "row",
       flexWrap: "wrap",

@@ -48,7 +48,7 @@ const usePaidStyles = themed((color) =>
       borderWidth: 1,
       borderColor: color.line,
       color: color.ink,
-      fontSize: fontSizes.xs,
+      fontSize: fontSizes.sm,
       fontWeight: "700",
       paddingHorizontal: 6,
       paddingVertical: spacing.xxs,

@@ -16,9 +16,6 @@ const sideways = (page: Page) =>
 
 for (const tab of TABS)
   test(`at a 32px text size and 320px wide, ${tab} does not scroll sideways`, async ({ page }) => {
-    // Known issue: the 90-day chart panel and the suggestion panel are about 34px too wide here.
-    // The polish item "an easier phone-width dashboard" (DECISIONS.md) fixes them and removes this line.
-    test.fail(tab === "Projection", "The chart and suggestion panels are too wide at this size");
     await openLarge(page);
     await openTab(page, tab);
     expect(await sideways(page)).toBe(0);
@@ -56,9 +53,6 @@ test("at a 32px text size and 320px wide, no tab name is cut off", async ({ page
 });
 
 test("all visible text is at least 12px", async ({ page }) => {
-  // Fails today: some labels are 10-11px. The polish item "text that grows with the person's text
-  // size, with nothing under 12px" (DECISIONS.md) raises them and removes this line.
-  test.fail(true, "Some labels are 10px or 11px; the text-size polish item fixes them");
   await page.setViewportSize({ width: 390, height: 900 });
   await openUiPlan(page, "light");
   const small: string[] = [];

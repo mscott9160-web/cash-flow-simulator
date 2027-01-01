@@ -142,7 +142,7 @@ UI and UX polish before launch (owner decision, 2026-12-31). The whole team revi
 - **A small 90-day chart on the phone app** (exception to the freeze).
 - **"An estimate from your plan, not financial advice"** also appears on the what-if result and the suggestion card.
 - **Paid early on the balance date:** when the paid day is the balance date and that day is not complete, the form asks whether the payment is already in the balance, so it is never counted twice.
-- **Button font (owner decision, 2027-01-01):** Maya's recommendation. Website buttons switch to the sans font (`--sans`), like the phone app, in the text size step; headings and money amounts stay in Georgia. Button sizes are set in rem, so they grow with the person's text size and are never under 12px.
+- **Button font (owner decision, 2027-01-01):** Maya's recommendation. Website buttons switch to the sans font (`--sans`), like the phone app, in the text size step; headings and money amounts stay in Georgia. Button text sizes are set in rem, so they grow with the person's text size and are never under 12px (done in the text size step).
 
 ## Open Infrastructure Inputs
 

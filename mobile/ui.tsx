@@ -593,7 +593,7 @@ export const useStyles = themed((color) =>
     },
     kicker: {
       color: color.accent,
-      fontSize: fontSizes.xxs,
+      fontSize: fontSizes.sm,
       fontWeight: "800",
       letterSpacing: 1.5,
       marginBottom: 10,
@@ -650,7 +650,7 @@ export const useStyles = themed((color) =>
     field: { marginBottom: spacing.lg },
     label: {
       color: color.muted,
-      fontSize: fontSizes.xxs,
+      fontSize: fontSizes.sm,
       fontWeight: "800",
       letterSpacing: 0.7,
       marginBottom: spacing.sm,
@@ -704,12 +704,12 @@ export const useStyles = themed((color) =>
     },
     cardLabel: {
       color: color.muted,
-      fontSize: fontSizes.xxs,
+      fontSize: fontSizes.sm,
       fontWeight: "800",
       letterSpacing: 0.5,
     },
     balance: { color: color.onCard, fontFamily: fonts.serif, fontSize: 38, marginTop: 14 },
-    cardHint: { color: color.onCard, fontSize: fontSizes.xs, marginTop: 6 },
+    cardHint: { color: color.onCard, fontSize: fontSizes.sm, marginTop: 6 },
     balanceButton: {
       maxWidth: "100%",
       alignSelf: "flex-start",
@@ -889,7 +889,7 @@ export const useStyles = themed((color) =>
     themeChoices: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: 10 },
     themeChoice: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
     choiceSelected: { backgroundColor: color.accent, borderColor: color.accent },
-    choiceText: { color: color.muted, fontSize: fontSizes.xs, fontWeight: "700" },
+    choiceText: { color: color.muted, fontSize: fontSizes.sm, fontWeight: "700" },
     choiceTextSelected: { color: color.onAccent },
   }),
 );
