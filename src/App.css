@@ -1153,7 +1153,7 @@ dialog.modal-backdrop::backdrop {
   background: transparent;
   color: var(--accent);
   cursor: pointer;
-  font: 700 var(--text-sm) var(--sans);
+  font: 700 var(--text-base) var(--sans);
 }
 .demo-restart {
   text-decoration: underline;
@@ -1272,7 +1272,7 @@ dialog.modal-backdrop::backdrop {
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
-  font: 700 var(--text-sm) var(--sans);
+  font: 700 var(--text-base) var(--sans);
 }
 .auth-submit:hover {
   box-shadow: 0 5px 12px var(--scrim);
@@ -1409,7 +1409,7 @@ a:focus-visible {
   background: transparent;
   color: var(--danger);
   cursor: pointer;
-  font: 700 var(--text-sm) var(--sans);
+  font: 700 var(--text-base) var(--sans);
 }
 .theme-choices {
   display: flex;
