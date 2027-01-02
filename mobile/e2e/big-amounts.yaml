@@ -1,0 +1,55 @@
+# Android only, on a phone 360 points wide (wm density 480 on the 1080-pixel emulator) with the text at
+# 1.15 times its size, both set by run.sh. Uses the made-up account from large-font-sign-up.yaml.
+# A month cell leaves out an amount that would not fit, rather than cut it short with "…" (Sage's review of
+# polish step 7). The picture is for a person to check: $10.5k before the bill, −$1.6k after it.
+appId: com.developerfromspace.cashflow
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Projection tab
+    timeout: 60000
+- runScript: dates.js
+- runFlow:
+    file: update-balance.yaml
+    env:
+      BALANCE: "10500"
+      GONE: "yes"
+- runFlow:
+    file: add-item.yaml
+    env:
+      KIND: Bill
+      NAME: Big bill
+      AMOUNT: "12100"
+      DATE: ${output.billDate}
+      SAVE: Save bill
+- runFlow: go-to-top.yaml
+- scrollUntilVisible:
+    element:
+      id: view-calendar
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: view-calendar
+- scrollUntilVisible:
+    element:
+      id: next-month
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: calendar-today
+- tapOn:
+    id: next-month
+- scrollUntilVisible:
+    element:
+      id: day-${output.billDate}
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+# What a screen reader says: the cell's short amount, then the exact one.
+- assertVisible: ".*: −[$]1[.]6k [(]−[$]1,600[)], below zero, .*"
+- takeScreenshot: ${maestro.platform}-big-amounts-calendar
+# Nothing is cut short. The test tool may read a shortened text in full, so the picture is the real check.
+- assertNotVisible: ".*….*"

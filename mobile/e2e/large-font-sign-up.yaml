@@ -1,5 +1,6 @@
-# Android only. Makes a made-up account at the usual text size. run.sh then sets the phone's
-# text to twice its size (font_scale 2.0) and runs large-font.yaml.
+# Makes a made-up account at the usual text size. On Android, run.sh then sets the phone's text to
+# twice its size (font_scale 2.0) and runs large-font.yaml. On the iPhone it runs large-text-plan.yaml
+# and, at the largest text sizes, largest-text-calendar.yaml.
 appId: com.developerfromspace.cashflow
 env:
   EMAIL: large-${Date.now()}@example.com

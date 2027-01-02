@@ -181,12 +181,28 @@ test("a day's label says the date, balance, status and items", () => {
     "Tuesday, March 2: $212, under your cushion, 2 bills",
   );
   expect(dayLabel({ date: "2027-03-03", closing_balance: "-340.5", events: [] }, 0)).toBe(
-    "Wednesday, March 3: -$340.50, below zero, no payments",
+    "Wednesday, March 3: −$341 (−$340.50), below zero, no payments",
   );
   expect(dayLabel({ date: "2027-03-04", closing_balance: "900", events: [income] }, 0)).toBe(
     "Thursday, March 4: $900, OK, 1 income",
   );
   expect(monthName("2027-03")).toBe("March 2027");
+});
+
+test("a day's label starts its balance with what the cell shows, then the exact amount", () => {
+  // So a voice-control user can say what they see, and a screen reader still hears every cent.
+  const day = (closing_balance: string) => ({ date: "2027-03-04", closing_balance, events: [] });
+  for (const [balance, said] of [
+    ["240", "$240"],
+    ["-160", "-$160"],
+    ["1000", "$1k ($1,000)"],
+    ["1640", "$1.6k ($1,640)"],
+    ["-10500", "−$10.5k (−$10,500)"],
+    ["212.40", "$212 ($212.40)"],
+    ["0.4", "$0 ($0.40)"],
+  ] as const)
+    expect(dayLabel(day(balance), 0), balance).toContain(`Thursday, March 4: ${said}, `);
+  expect(dayLabel(day("240"), 0, "", true)).toBe("Thursday, March 4: $240, Moved, OK, no payments");
 });
 
 test("today's label starts with Today, and no other day's does", () => {

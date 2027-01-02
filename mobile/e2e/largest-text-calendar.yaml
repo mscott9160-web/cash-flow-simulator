@@ -1,0 +1,46 @@
+# iPhone only, with the text at Accessibility Extra Extra Large, set by run.sh. A month's two-digit days
+# shrink to fit their cells, down to 12 points, and are never cut short with "…" (Sage's review of polish
+# step 7). The pictures are for a person to check days 20 to 31.
+appId: com.developerfromspace.cashflow
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Projection tab
+    timeout: 60000
+- runScript: dates.js
+- runFlow: go-to-top.yaml
+- scrollUntilVisible:
+    element:
+      id: view-calendar
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: view-calendar
+- scrollUntilVisible:
+    element:
+      id: next-month
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn:
+    id: calendar-today
+- tapOn:
+    id: next-month
+- scrollUntilVisible:
+    element:
+      id: day-${output.twentiethDate}
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-largest-text-calendar-20
+- scrollUntilVisible:
+    element:
+      id: day-${output.lateDate}
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- takeScreenshot: ${maestro.platform}-largest-text-calendar-28
+# Nothing is cut short. The test tool may read a shortened text in full, so the pictures are the real check.
+- assertNotVisible: ".*….*"

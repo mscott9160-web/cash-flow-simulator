@@ -690,11 +690,13 @@ h2 {
 }
 /* The open or closed mark. Drawn here, so it is not part of the row's words; aria-expanded says it. */
 .quiet-group::after {
+  content: "▾"; /* Safari before 17.4 skips the next line. */
   content: "▾" / "";
   color: var(--accent);
   font-size: var(--text-lg);
 }
 .quiet-group[aria-expanded="true"]::after {
+  content: "▴";
   content: "▴" / "";
 }
 .quiet-group:hover .quiet-dates strong {
@@ -1588,14 +1590,15 @@ a:focus-visible {
   min-width: 4.5rem;
   min-height: 2.75rem;
 }
-/* A card of its own. Sizes are in rem, so the cells grow with the person's text size. */
+/*
+ * Part of the panel, as the list of days is, not a card inside it: the same top line, fonts and sizes.
+ * Sizes are in rem, so the cells grow with the person's text size.
+ */
 .calendar {
-  max-width: 38rem;
+  container: calendar / inline-size;
   margin-top: var(--space-xl);
-  padding: var(--space-lg);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--line);
 }
 .calendar-heading {
   display: flex;
@@ -1607,7 +1610,7 @@ a:focus-visible {
 .calendar-heading h3 {
   margin: 0;
   color: var(--ink);
-  font: 600 var(--text-xl) var(--sans);
+  font: 400 var(--text-xl) var(--serif);
 }
 .calendar-steps {
   display: flex;
@@ -1619,12 +1622,11 @@ a:focus-visible {
   place-items: center;
   min-width: 2.75rem;
   min-height: 2.75rem;
-  border: 0;
-  border-radius: var(--radius-xl);
+  border: 1px solid var(--control);
   background: transparent;
   color: var(--accent);
   cursor: pointer;
-  font: 700 var(--text-xxl)/1 var(--sans);
+  font: 700 var(--text-xl)/1 var(--sans);
 }
 .calendar-step:hover:not(:disabled),
 .calendar-step:active:not(:disabled) {
@@ -1642,13 +1644,12 @@ a:focus-visible {
   min-width: 2.75rem;
   min-height: 2.75rem;
   margin-right: var(--space-xs);
-  padding: 0 0.75rem;
+  padding: 0 14px;
   border: 1px solid var(--control);
-  border-radius: var(--radius-xl);
   background: transparent;
   color: var(--accent);
   cursor: pointer;
-  font: 700 var(--text-md) var(--sans);
+  font: 700 var(--text-base) var(--sans);
 }
 .calendar-today:hover:not(:disabled),
 .calendar-today:active:not(:disabled) {
@@ -1664,7 +1665,7 @@ a:focus-visible {
 }
 .calendar-summary {
   margin-top: var(--space-sm);
-  color: var(--ink);
+  color: var(--muted);
   text-align: left;
   font: var(--text-md)/1.4 var(--sans);
 }
@@ -1773,17 +1774,22 @@ button.week-row:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  font-weight: 700;
+  font: 400 var(--text-lg) var(--serif);
+}
+.week-date .calendar-mark {
+  font-family: var(--sans);
 }
 .week-today {
+  font-family: var(--sans);
   padding: 0 0.5rem;
   border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
   font-size: var(--text-sm);
 }
+/* Money in Georgia, as the list's balances. */
 .week-balance {
-  font-weight: 700;
+  font: 400 var(--text-lg) var(--serif);
 }
 /* The status mark has its own column, so a minus mark never runs into a minus amount. */
 .week-row .calendar-mark {
@@ -1795,7 +1801,7 @@ button.week-row:focus-visible {
   color: var(--danger);
 }
 .week-row.outside .week-balance {
-  font-weight: 400;
+  font: var(--text-base) var(--sans);
 }
 .week-items {
   display: flex;
@@ -1803,15 +1809,22 @@ button.week-row:focus-visible {
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
   padding-left: 1.5rem;
-  font-size: var(--text-md);
+  font: var(--text-sm) var(--sans);
 }
 .week-item {
   min-width: 0;
+  overflow-wrap: break-word; /* Wraps between words at large text, not inside them. */
+}
+.week-item em {
+  color: var(--muted);
+  font-style: normal;
+  white-space: nowrap; /* An amount never splits after its minus sign. */
 }
 /* Grows with the text size and wraps inside the row on a narrow screen. */
-.week-item .paid-tag {
+.week-item .paid-tag,
+.week-item .moved-tag {
   max-width: 100%;
-  margin-left: 0.5rem;
+  margin-left: var(--space-xs); /* After a real space. */
   font-size: var(--text-sm);
 }
 .week-row.outside .week-date {
@@ -1829,6 +1842,7 @@ button.week-row:focus-visible {
   min-width: 1.5rem;
   min-height: 1.5rem;
   font-weight: 700;
+  white-space: nowrap; /* A two-digit day is never split. */
 }
 /* Today, on this device, when the plan covers it. */
 .calendar-day.today .calendar-number {
@@ -1847,7 +1861,13 @@ button.week-row:focus-visible {
 }
 .calendar-amount {
   flex-basis: 100%;
-  font-size: var(--text-sm);
+  font: var(--text-sm) var(--serif);
+}
+/* A payment moved by the weekend and holiday rule. The day's name and details say from when. */
+.calendar-moved {
+  flex-basis: 100%;
+  color: var(--muted);
+  font: var(--text-sm) var(--sans);
 }
 .calendar-day.short .calendar-amount {
   color: var(--danger);
@@ -1917,9 +1937,47 @@ button.week-row:focus-visible {
   .calendar-day.ok {
     padding: calc(0.2rem + 2px);
   }
-  /* No room for the amount. It is still in each day's label and its details. */
-  .calendar-amount {
+  /* No room for the amount or the moved note. Both are still in each day's label and its details. */
+  .calendar-amount,
+  .calendar-moved {
     display: none;
+  }
+}
+/*
+ * Large text in a narrow calendar: a cell is only a little wider than a two-digit day. Less padding and
+ * spacing keep the day whole, with the mark on the line below. After the narrow-screen rules, which it
+ * overrides.
+ */
+@container calendar (max-width: 16rem) {
+  .calendar-grid {
+    width: calc(100% + 2px);
+    margin: var(--space-sm) -1px 0;
+    border-spacing: 1px;
+  }
+  .calendar-grid th,
+  .calendar-number {
+    /* A seventh of the calendar holds two letters or digits. Never under 12px or over the usual size. */
+    font-size: max(12px, min(var(--text-sm), 9cqi));
+  }
+  .calendar-grid th {
+    overflow-wrap: anywhere;
+  }
+  .calendar-day,
+  .calendar-day.ok {
+    justify-content: center;
+    min-height: 0;
+    padding: 2px 0;
+    text-align: center;
+  }
+  .calendar-number {
+    min-width: 0;
+  }
+  .calendar-day.today .calendar-number {
+    padding: 0 2px;
+  }
+  /* In the flow after the mark, so it never covers the day. */
+  .calendar-dot {
+    position: static;
   }
 }
 

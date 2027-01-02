@@ -1,6 +1,6 @@
 // The projection as a month calendar. Only arranges the projected days, never works them out again.
 import type { ProjectedDay } from "./api";
-import { paidTag } from "./paidEarly";
+import { movedTag, paidTag } from "./paidEarly";
 import { cents } from "./safeToSpend";
 
 /** Below zero, under the cushion, fine, or a date the projection does not cover. */
@@ -293,6 +293,38 @@ export function cellAmount(value: string | number) {
   return short;
 }
 
+/*
+ * How wide a cell's short text is, in ems, on the wide side: Georgia on the iPhone, the system font on
+ * Android, which has no Georgia. Digits are 0.62 em, the minus sign 0.7. "Moved" is in the system font.
+ */
+const GLYPH_EMS: Record<string, number> = {
+  "−": 0.7,
+  "-": 0.7,
+  ".": 0.3,
+  ",": 0.3,
+  M: 0.95,
+  B: 0.8,
+};
+const textEms = (text: string) =>
+  text === "Moved" ? 3.2 : [...text].reduce((sum, glyph) => sum + (GLYPH_EMS[glyph] ?? 0.62), 0);
+
+/**
+ * Whether a month cell's amount or "Moved" fits on one line at 12 points times the phone's text size,
+ * in a cell with this much room. A cell leaves out what does not fit, never shrinks it or cuts it short.
+ */
+export function fitsInCell(text: string, room: number, fontScale: number, size = 12) {
+  return room > 0 && textEms(text) * size * fontScale <= room;
+}
+
+/**
+ * How far a month cell's day number may shrink to fit, as a share of its size at the phone's text size:
+ * down to 12 points, never below, at any text size: 0.8 of 15 at the usual size, 12 / 53.6 at iOS's
+ * largest (3.571 times), and less shrinking when the phone's text is smaller than usual.
+ */
+export function numberShrink(fontScale: number, size = 15) {
+  return Math.min(1, 12 / (size * fontScale));
+}
+
 /** "2 bills", "1 income, 1 bill", or "no payments". */
 export function itemCount(day: Pick<ProjectedDay, "events">) {
   const incomes = day.events.filter((event) => event.kind === "income").length;
@@ -305,25 +337,84 @@ export function itemCount(day: Pick<ProjectedDay, "events">) {
 }
 
 /**
- * What a screen reader says for a day, the same as the website:
- * "Tuesday, March 4: $212, under your cushion, 2 bills", with "Today, " first on today.
+ * A balance as a month day says it, the same as the website: the cell's own short amount first, and the
+ * exact amount after it when the cell rounds: "$240", "$1.6k ($1,640)".
  */
-export function dayLabel(cell: CalendarCell) {
-  if (!cell.projected || cell.status === "outside")
-    return `${longDate(cell.date)}: not in this projection`;
-  const words = cell.status === "ok" ? "OK" : STATUS[cell.status].words.toLowerCase();
-  return `${cell.today ? "Today, " : ""}${longDate(cell.date)}: ${money(cell.projected.closing_balance)}, ${words}, ${itemCount(cell.projected)}`;
+export function shownBalance(value: string | number) {
+  const shown = cellAmount(value);
+  const exact = money(value);
+  return shown.replace("−", "-") === exact ? exact : `${shown} (${exact.replace("-", "−")})`;
 }
 
 /**
- * A week row also names what is due, after the day's own label. The same as the website:
- * "Friday, December 18: $240, OK, 1 bill. Phone −$60". A bill marked paid early says so, as in the list:
- * "Phone −$60, Paid early (due Dec 28)".
+ * What a screen reader says for a month day, the same as the website:
+ * "Tuesday, March 4: $212, under your cushion, 2 bills", with "Today, " first on today, and "Moved" after
+ * the amount on a day with a moved payment.
  */
-export function weekRowLabel(cell: CalendarCell, short: (date: string) => string) {
-  const named = (cell.projected?.events ?? []).map((event) => {
-    const tag = paidTag(event, short);
+export function dayLabel(cell: CalendarCell, moved = false) {
+  if (!cell.projected || cell.status === "outside")
+    return `${longDate(cell.date)}: not in this projection`;
+  const words = cell.status === "ok" ? "OK" : STATUS[cell.status].words.toLowerCase();
+  const balance = `${shownBalance(cell.projected.closing_balance)}${moved ? ", Moved" : ""}`;
+  return `${cell.today ? "Today, " : ""}${longDate(cell.date)}: ${balance}, ${words}, ${itemCount(cell.projected)}`;
+}
+
+type Event = ProjectedDay["events"][number];
+/** Whether the weekend and holiday rule moved a payment. The app passes its own, from `movedByRule`. */
+export type IsMoved = (event: Event) => boolean;
+
+/** The tag a payment has in the list: paid early, or moved by the weekend and holiday rule. */
+export const eventTag = (event: Event, short: (date: string) => string, isMoved?: IsMoved) =>
+  paidTag(event, short) || (isMoved?.(event) ? movedTag(event, short) : "");
+
+/**
+ * A month day names its moved payments after its own label, since the cell only says "Moved". The same as
+ * the website: ". Rent, Moved from Dec 26". Nothing when none moved.
+ */
+export function movedSuffix(
+  cell: CalendarCell,
+  short: (date: string) => string,
+  isMoved?: IsMoved,
+) {
+  const moved = (cell.projected?.events ?? []).filter(
+    (event) => !event.paid_early && isMoved?.(event),
+  );
+  return moved.map((event) => `. ${event.name}, ${movedTag(event, short)}`).join("");
+}
+
+/**
+ * A month day's full name, the same as the website: its label, and which payments moved and from when.
+ * "Monday, December 28: $240, Moved, OK, 1 bill. Rent, Moved from Dec 26".
+ */
+export function monthDayLabel(
+  cell: CalendarCell,
+  short: (date: string) => string,
+  isMoved?: IsMoved,
+) {
+  const moved = movedSuffix(cell, short, isMoved);
+  return `${dayLabel(cell, Boolean(moved))}${moved}`;
+}
+
+/**
+ * A week row says what it shows, in the same order, then the rest. The same as the website:
+ * "Fri, Dec 18: $940. Phone −$60. OK, 1 bill". A bill marked paid early or moved by the weekend and
+ * holiday rule says so, as in the list: "Phone −$60, Paid early (due Dec 28)", "Rent −$700, Moved from Dec 26".
+ * Today's row: "Wed, Dec 16, Today: ".
+ */
+export function weekRowLabel(
+  cell: CalendarCell,
+  short: (date: string) => string,
+  isMoved?: IsMoved,
+) {
+  if (!cell.projected || cell.status === "outside") return dayLabel(cell);
+  const named = cell.projected.events.map((event) => {
+    const tag = eventTag(event, short, isMoved);
     return `${event.name} ${eventAmount(event.amount)}${tag ? `, ${tag}` : ""}`;
   });
-  return [dayLabel(cell), ...(named.length ? [named.join(", ")] : [])].join(". ");
+  const date = `${rowDate(cell.date)}${cell.today ? ", Today" : ""}`;
+  return [
+    `${date}: ${eventAmount(cell.projected.closing_balance)}`,
+    ...(named.length ? [named.join(", ")] : []),
+    `${STATUS[cell.status].words}, ${itemCount(cell.projected)}`,
+  ].join(". ");
 }
