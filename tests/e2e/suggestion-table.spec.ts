@@ -124,8 +124,9 @@ for (const [copy, app] of Object.entries({ web, phoneApp })) {
   });
   test(`${copy} suggestion, whether a bill can move`, () => {
     const window = { ...bill("WINDOW"), window_start: 15, window_end: 22, name: "Insurance" };
-    expect(app.movability(bill("FIXED"))).toBe("Date cannot move");
-    expect(app.movability({ enabled: true })).toBe("Date cannot move");
+    // A bill that cannot move says nothing, so only those that can stand out in the list.
+    expect(app.movability(bill("FIXED"))).toBe("");
+    expect(app.movability({ enabled: true })).toBe("");
     expect(app.movability(movable)).toBe("Can move within the month");
     expect(app.movability(window)).toBe("Can move between the 15th and 22nd");
     expect(app.movableReason(window)).toBe(

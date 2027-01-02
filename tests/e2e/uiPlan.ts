@@ -6,10 +6,11 @@ import { plan, TODAY } from "./plans";
  * One made-up plan for the screenshot, accessibility and large-text checks. mockPlan answers every
  * request and fixes the clock on December 16, 2026, so the screens are the same on every run.
  * It dips below zero before payday, so the warning, the suggestion and the chart's zone all show.
+ * Rent is due on Saturday, December 26, so it is paid on the next business day, Monday the 28th.
  */
-const events: [string, number, string, "income" | "bill"][] = [
+const events: [string, number, string, "income" | "bill", due?: string][] = [
   ["2026-12-18", -60, "Phone", "bill"],
-  ["2026-12-28", -700, "Rent", "bill"],
+  ["2026-12-28", -700, "Rent", "bill", "2026-12-26"],
   ["2026-12-30", -400, "Card payment", "bill"],
   ["2027-01-04", 900, "Paycheck", "income"],
   ["2027-01-18", 900, "Paycheck", "income"],
@@ -23,10 +24,10 @@ const days = plan(
   ...day,
   events: events
     .filter(([date]) => date === day.date)
-    .map(([date, amount, name, kind]) => ({
+    .map(([date, amount, name, kind, due]) => ({
       name,
       amount: amount.toFixed(2), // Bills are negative, as the server sends them.
-      source_date: date,
+      source_date: due ?? date,
       posted_date: date,
       kind,
       item_id: kind === "bill" ? events.findIndex((event) => event[2] === name) + 1 : null,
@@ -56,7 +57,7 @@ export const UI_PLAN = {
   ],
   bills: [
     item("bill", 1, "Phone", { amount: "60", recurrence: monthly("2026-12-18") }),
-    item("bill", 2, "Rent", { amount: "700", recurrence: monthly("2026-12-28") }),
+    item("bill", 2, "Rent", { amount: "700", recurrence: monthly("2026-12-26") }),
     item("bill", 3, "Card payment", {
       amount: "400",
       flexibility: "FLEXIBLE",

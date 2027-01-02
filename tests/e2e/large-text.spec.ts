@@ -98,3 +98,13 @@ test("all visible text is at least 12px", async ({ page }) => {
   }
   expect(small).toEqual([]);
 });
+
+test("at a 32px text size and 320px wide, a row's date stays on one line", async ({ page }) => {
+  await openLarge(page);
+  await openTab(page, "Bills");
+  // "Dec 18" wrapped between the month and the day before (Sage, PR #100).
+  const lines = await page
+    .locator(".item-date")
+    .evaluateAll((dates) => dates.map((date) => date.getClientRects().length));
+  expect(lines).toEqual([1, 1, 1]);
+});

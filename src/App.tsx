@@ -50,6 +50,9 @@ import {
   marksOn,
   marksWarning,
   markWords,
+  movedByRule,
+  movedTag,
+  MOVED_RULE,
   paidNotice,
   paidTag,
   unmarkedNote,
@@ -99,7 +102,7 @@ const PAGE_WORDS: Record<View, { eyebrow: string; subheading?: string }> = {
   Income: { eyebrow: "Your plan", subheading: "Pay and other money coming in." },
   Bills: { eyebrow: "Your plan", subheading: "Bills and other payments going out." },
   "How it works": {
-    eyebrow: "The rules",
+    eyebrow: "Good to know",
     subheading: "How your plan counts dates, pay, and bills.",
   },
   Settings: { eyebrow: "Your account" },
@@ -531,7 +534,6 @@ function SettingsPanel({
   onExportSpreadsheet,
   onDelete,
   onSignOutEverywhere,
-  onLogout,
   loading,
   canExport,
 }: {
@@ -541,7 +543,6 @@ function SettingsPanel({
   onExportSpreadsheet: () => Promise<void>;
   onDelete: () => void;
   onSignOutEverywhere: () => void;
-  onLogout: () => void;
   loading: boolean;
   canExport: boolean;
 }) {
@@ -574,82 +575,70 @@ function SettingsPanel({
 
   return (
     <section className="settings-panel panel" aria-labelledby="settings-title">
-      <ThemePicker />
-      <div className="settings-intro">
+      <div className="settings-section">
+        <ThemePicker />
+      </div>
+      <div className="settings-section settings-intro">
         <p className="eyebrow">Your data</p>
         <h2 id="settings-title">Keep your account in your hands</h2>
         <p>
           {canExport
-            ? "Export a copy of your saved cash-flow data, or manage your session and account."
-            : "Manage your session and account."}
+            ? "Download a copy of your income, bills and projection."
+            : "There is nothing to download until you have a plan."}
         </p>
-      </div>
-      {canExport && (
-        <div className="export-options">
-          <div className="export-option">
-            <button
-              ref={spreadsheetButton}
-              className="outline-button"
-              onClick={() => void exportFile()}
-              disabled={loading || makingFile}
-              aria-describedby="spreadsheet-note"
-            >
-              {makingFile ? (
-                "Making the file…"
-              ) : (
-                <>
-                  Export a spreadsheet <span aria-hidden="true">↓</span>
-                </>
-              )}
-            </button>
-            <p id="spreadsheet-note">
-              An Excel file of your income, bills and next 90 days. Opens in Excel, Google Sheets or
-              Numbers.
-            </p>
+        {canExport && (
+          <div className="export-options">
+            <div className="export-option">
+              <button
+                ref={spreadsheetButton}
+                className="outline-button"
+                onClick={() => void exportFile()}
+                disabled={loading || makingFile}
+                aria-describedby="spreadsheet-note"
+              >
+                {makingFile ? (
+                  "Making the file…"
+                ) : (
+                  <>
+                    Export a spreadsheet <span aria-hidden="true">↓</span>
+                  </>
+                )}
+              </button>
+              <p id="spreadsheet-note">
+                An Excel file of your income, bills and next 90 days. Opens in Excel, Google Sheets
+                or Numbers.
+              </p>
+            </div>
+            <div className="export-option">
+              <button
+                className="outline-button"
+                onClick={() => void exportCopy()}
+                disabled={loading || makingFile}
+                aria-describedby="full-copy-note"
+              >
+                {loading ? (
+                  "Preparing export..."
+                ) : (
+                  <>
+                    Export a full copy (JSON) <span aria-hidden="true">↓</span>
+                  </>
+                )}
+              </button>
+              <p id="full-copy-note">Every detail, for moving your plan or keeping a backup.</p>
+            </div>
+            {fileError && (
+              <p className="form-error" role="alert">
+                {fileError}
+              </p>
+            )}
+            {/* Stays in the page while empty, so the message is read out when it appears. */}
+            <div className="export-done" role="status">
+              {downloaded && <p>{downloaded}</p>}
+            </div>
           </div>
-          <div className="export-option">
-            <button
-              className="outline-button"
-              onClick={() => void exportCopy()}
-              disabled={loading || makingFile}
-              aria-describedby="full-copy-note"
-            >
-              {loading ? (
-                "Preparing export..."
-              ) : (
-                <>
-                  Export a full copy (JSON) <span aria-hidden="true">↓</span>
-                </>
-              )}
-            </button>
-            <p id="full-copy-note">Every detail, for moving your plan or keeping a backup.</p>
-          </div>
-          {fileError && (
-            <p className="form-error" role="alert">
-              {fileError}
-            </p>
-          )}
-          {/* Stays in the page while empty, so the message is read out when it appears. */}
-          <div className="export-done" role="status">
-            {downloaded && <p>{downloaded}</p>}
-          </div>
-        </div>
-      )}
-      <div className="settings-actions">
-        <button className="text-button" onClick={onLogout} disabled={loading}>
-          Sign out <span>↗</span>
-        </button>
-      </div>
-      <div className="settings-policies">
-        {!getSession().isDemo && (
-          <p>
-            Accounts are deleted after 12 months without a sign-in. Export anything you want to
-            keep.
-          </p>
         )}
-        <PolicyLinks />
       </div>
-      <div className="sign-out-everywhere">
+      <div className="settings-section sign-out-everywhere">
         <h2 id="sign-out-everywhere-title">Sign out everywhere</h2>
         <p id="sign-out-everywhere-note">
           Ends every sign-in to this account, on every phone and computer, including this one.
@@ -663,7 +652,7 @@ function SettingsPanel({
           Sign out everywhere
         </button>
       </div>
-      <div className="danger-section">
+      <div className="settings-section danger-section">
         <p className="eyebrow">Cannot be undone</p>
         <h2>Delete account</h2>
         <p>
@@ -672,6 +661,15 @@ function SettingsPanel({
         <button className="danger-action" onClick={onDelete} disabled={loading}>
           Delete account
         </button>
+      </div>
+      <div className="settings-policies">
+        {!getSession().isDemo && (
+          <p>
+            Accounts are deleted after 12 months without a sign-in. Export anything you want to
+            keep.
+          </p>
+        )}
+        <PolicyLinks />
       </div>
     </section>
   );
@@ -1311,9 +1309,9 @@ function blankItem() {
 }
 
 /** What a screen reader says for a day in the list, which opens its details. */
-function dayRowLabel(day: ProjectedDay) {
+function dayRowLabel(day: ProjectedDay, isMoved: (event: Event) => boolean) {
   const events = day.events.map((event) => {
-    const tag = paidTag(event, shortDate);
+    const tag = paidTag(event, shortDate) || (isMoved(event) ? movedTag(event, shortDate) : "");
     return `${event.name} ${money(amount(event.amount))}${tag ? `, ${tag}` : ""}`;
   });
   const balance = money(amount(day.closing_balance));
@@ -1493,6 +1491,9 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
       .reduce((total, event) => total + amount(event.amount), 0),
   );
   const visibleDays = showAllDays ? days : days.slice(0, 7);
+  /** Whether the weekend and holiday rule moved a payment off its own date. */
+  const isMoved = (event: Event) => movedByRule(event, items, overrides);
+  const listHasMoved = visibleDays.some((day) => day.events.some(isMoved));
   const chart = createChart(days);
   const activeItems = items.filter((item) =>
     activeView === "Income" ? item.kind === "income" : item.kind === "bill",
@@ -2010,7 +2011,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
     title.current?.focus();
   }
 
-  // At the top of every page, and beside the suggestion that explains them.
+  // At the top of the plan's pages, and beside the suggestion that explains them.
   const scheduleButtons = (
     <>
       {appliedOverride && (
@@ -2066,8 +2067,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </button>
           ))}
         </nav>
-        <button className="profile" onClick={() => endSession()} aria-label="Sign out">
-          Sign out <span>↗</span>
+        <button className="profile" onClick={() => endSession()}>
+          Sign out
         </button>
       </header>
       <section className="content">
@@ -2081,22 +2082,26 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </h1>
             {subheading && <p className="subheading">{subheading}</p>}
           </div>
-          {activeView !== "How it works" && !inSetup && (optimization || !settingUp) && (
-            <div className="heading-actions">
-              {scheduleButtons}
-              {showAddItem && (
-                <button
-                  className="primary-button"
-                  onClick={() => {
-                    setEditingItem(null);
-                    setShowForm(true);
-                  }}
-                >
-                  <span>+</span> Add item
-                </button>
-              )}
-            </div>
-          )}
+          {/* How it works and Settings change nothing in the plan, so they have no plan buttons. */}
+          {activeView !== "How it works" &&
+            activeView !== "Settings" &&
+            !inSetup &&
+            (optimization || !settingUp) && (
+              <div className="heading-actions">
+                {scheduleButtons}
+                {showAddItem && (
+                  <button
+                    className="primary-button"
+                    onClick={() => {
+                      setEditingItem(null);
+                      setShowForm(true);
+                    }}
+                  >
+                    <span>+</span> Add item
+                  </button>
+                )}
+              </div>
+            )}
         </div>
         {error && (
           <div className="notice error-notice">
@@ -2171,7 +2176,6 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             onExportSpreadsheet={handleExportSpreadsheet}
             onDelete={handleDeleteAccount}
             onSignOutEverywhere={handleSignOutEverywhere}
-            onLogout={() => endSession()}
             loading={loading}
           />
         ) : activeView === "How it works" ? (
@@ -2345,46 +2349,51 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       className={item.enabled ? "saved-item" : "saved-item disabled"}
                       key={`${item.kind}-${item.item_id}`}
                     >
-                      <div>
+                      <div className="item-copy">
                         <strong>{item.name}</strong>
                         <span>
-                          {repeats(item.recurrence)} · {shortDate(item.recurrence.anchor)}
-                          {item.kind === "bill" ? ` · ${movability(item)}` : ""}
+                          {repeats(item.recurrence)} ·{" "}
+                          <span className="item-date">{shortDate(item.recurrence.anchor)}</span>
                         </span>
+                        {/* Only a bill that can move says so; most cannot. */}
+                        {item.kind === "bill" && movability(item) && (
+                          <span className="item-moves">{movability(item)}</span>
+                        )}
                         {needsDays(item.recurrence) && (
                           <span>Days not chosen. Using the 1st and 15th.</span>
                         )}
-                        <span
-                          className="item-status"
-                          aria-label={`${item.name} is ${item.enabled ? "active" : "paused"}`}
-                        >
-                          {item.enabled ? "Active" : "Paused"}
-                        </span>
+                        {!item.enabled && (
+                          <span className="item-status" aria-label={`${item.name} is paused`}>
+                            Paused
+                          </span>
+                        )}
                       </div>
-                      <strong>{money(amount(item.amount))}</strong>
-                      <button
-                        className="toggle-button"
-                        onClick={() => openEditForm(item)}
-                        disabled={loading}
-                        aria-label={`Edit ${item.name}`}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="toggle-button"
-                        onClick={() => handleToggleItem(item)}
-                        disabled={loading}
-                        aria-label={`${item.enabled ? "Pause" : "Resume"} ${item.name}`}
-                      >
-                        {item.enabled ? "Pause" : "Resume"}
-                      </button>
-                      <button
-                        className="delete-button"
-                        onClick={() => setDeletingItem(item)}
-                        aria-label={`Delete ${item.name}`}
-                      >
-                        ×
-                      </button>
+                      <strong className="item-amount">{money(amount(item.amount))}</strong>
+                      <div className="item-actions">
+                        <button
+                          className="toggle-button"
+                          onClick={() => openEditForm(item)}
+                          disabled={loading}
+                          aria-label={`Edit ${item.name}`}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="toggle-button"
+                          onClick={() => handleToggleItem(item)}
+                          disabled={loading}
+                          aria-label={`${item.enabled ? "Pause" : "Resume"} ${item.name}`}
+                        >
+                          {item.enabled ? "Pause" : "Resume"}
+                        </button>
+                        <button
+                          className="delete-button"
+                          onClick={() => setDeletingItem(item)}
+                          aria-label={`Delete ${item.name}`}
+                        >
+                          ×
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -2512,68 +2521,76 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       onOpen={setSelectedDay}
                     />
                   ) : (
-                    <div className="day-list">
-                      {visibleDays.map((day, index) => (
-                        <button
-                          className={
-                            amount(day.closing_balance) < 0
-                              ? "day-row danger day-button"
-                              : "day-row day-button"
-                          }
-                          key={`${day.date}-${index}`}
-                          onClick={() => setSelectedDay(day)}
-                          aria-label={dayRowLabel(day)}
-                        >
-                          <div className="date-block">
-                            <strong>
-                              {new Date(`${day.date}T12:00:00`)
-                                .getDate()
-                                .toString()
-                                .padStart(2, "0")}
-                            </strong>
-                            <span>
-                              {new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, {
-                                month: "short",
-                              })}
-                            </span>
-                          </div>
-                          <div className="events">
-                            {day.events.length ? (
-                              day.events.map((event, index) => (
-                                <span
-                                  className={
-                                    event.kind === "income" ? "event income" : "event bill"
-                                  }
-                                  key={`${event.name}-${index}`}
-                                >
-                                  <i></i>
-                                  {event.name}{" "}
-                                  <em>
-                                    {amount(event.amount) > 0 ? "+" : ""}
-                                    {money(amount(event.amount))}
-                                  </em>
-                                  {event.paid_early && (
-                                    <span className="paid-tag">{paidTag(event, shortDate)}</span>
-                                  )}
-                                </span>
-                              ))
-                            ) : (
-                              <span className="quiet">No scheduled events</span>
-                            )}
-                          </div>
-                          <strong
+                    <>
+                      <div className="day-list">
+                        {visibleDays.map((day, index) => (
+                          <button
                             className={
                               amount(day.closing_balance) < 0
-                                ? "day-balance negative"
-                                : "day-balance"
+                                ? "day-row danger day-button"
+                                : "day-row day-button"
                             }
+                            key={`${day.date}-${index}`}
+                            onClick={() => setSelectedDay(day)}
+                            aria-label={dayRowLabel(day, isMoved)}
                           >
-                            {money(amount(day.closing_balance))}
-                            {amount(day.closing_balance) < 0 && <small>Below zero</small>}
-                          </strong>
-                        </button>
-                      ))}
-                    </div>
+                            <div className="date-block">
+                              <strong>
+                                {new Date(`${day.date}T12:00:00`)
+                                  .getDate()
+                                  .toString()
+                                  .padStart(2, "0")}
+                              </strong>
+                              <span>
+                                {new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, {
+                                  month: "short",
+                                })}
+                              </span>
+                            </div>
+                            <div className="events">
+                              {day.events.length ? (
+                                day.events.map((event, index) => (
+                                  <span
+                                    className={
+                                      event.kind === "income" ? "event income" : "event bill"
+                                    }
+                                    key={`${event.name}-${index}`}
+                                  >
+                                    <i></i>
+                                    {event.name}{" "}
+                                    <em>
+                                      {amount(event.amount) > 0 ? "+" : ""}
+                                      {money(amount(event.amount))}
+                                    </em>
+                                    {event.paid_early && (
+                                      <span className="paid-tag">{paidTag(event, shortDate)}</span>
+                                    )}
+                                    {isMoved(event) && (
+                                      <span className="moved-tag">
+                                        {movedTag(event, shortDate)}
+                                      </span>
+                                    )}
+                                  </span>
+                                ))
+                              ) : (
+                                <span className="quiet">No scheduled events</span>
+                              )}
+                            </div>
+                            <strong
+                              className={
+                                amount(day.closing_balance) < 0
+                                  ? "day-balance negative"
+                                  : "day-balance"
+                              }
+                            >
+                              {money(amount(day.closing_balance))}
+                              {amount(day.closing_balance) < 0 && <small>Below zero</small>}
+                            </strong>
+                          </button>
+                        ))}
+                      </div>
+                      {listHasMoved && <p className="moved-rule">{MOVED_RULE}</p>}
+                    </>
                   )}
                 </section>
               </>
@@ -2650,6 +2667,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
             </p>
             <DayEvents
               events={shownDay.events}
+              isMoved={isMoved}
               amountOf={(event) => money(amount(event.amount))}
               balance={
                 days[0]

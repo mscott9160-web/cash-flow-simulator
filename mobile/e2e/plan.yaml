@@ -401,7 +401,7 @@ env:
 - waitForAnimationToEnd
 - tapOn: Save income
 - extendedWaitUntil:
-    visible: .*Twice a month, 1st and 5th
+    visible: 'Twice a month, 1st and 5th · [A-Z][a-z]{2}.\d{1,2}' # Then its date, such as "Jan 1"; the space is a no-break space.
     timeout: 60000
 - tapOn: Settings
 - extendedWaitUntil:
