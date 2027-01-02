@@ -108,11 +108,12 @@ def test_the_number_of_saved_things_is_limited(plan, monkeypatch):
     monkeypatch.setattr(api, "MAX_ITEMS", 2)
     monkeypatch.setattr(api, "MAX_OVERRIDES", 1)
     monkeypatch.setattr(api, "MAX_ACCOUNTS", 1)
-    bill_id = web.post(f"{plan}/bills", json=BILL).json()["id"]
+    movable = {**BILL, "flexibility": "FLEXIBLE"}
+    bill_id = web.post(f"{plan}/bills", json=movable).json()["id"]
     income = {"name": "Pay", "amount": "1", "recurrence": BILL["recurrence"]}
     assert [web.post(f"{plan}/incomes", json=income).status_code for _ in range(2)] == [200, 409]
     assert web.post(f"{plan}/bills", json=BILL).status_code == 409
-    assert web.put(f"{plan}/bills/{bill_id}", json=BILL).status_code == 200  # Editing still works at the limit.
+    assert web.put(f"{plan}/bills/{bill_id}", json=movable).status_code == 200  # Editing still works at the limit.
     moves = [web.post(f"{plan}/overrides", json={"item_id": bill_id, "occurrence_date": f"2025-06-{day}", "new_date": "2025-06-20"}) for day in (16, 17)]
     assert [move.status_code for move in moves] == [200, 409]
     again = {"item_id": bill_id, "occurrence_date": "2025-06-16", "new_date": "2025-06-23"}

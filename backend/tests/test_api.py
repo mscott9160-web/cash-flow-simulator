@@ -407,7 +407,7 @@ def test_account_delete_cascades_owned_data_and_persists(tmp_path, monkeypatch):
     ).json()["id"]
     bill_id = client.post(
         f"/api/v1/accounts/{account_id}/bills",
-        json={"name": "Rent", "amount": "200.00", "recurrence": {"kind": "ONCE", "anchor": "2025-06-03"}, "flexibility": "FIXED"},
+        json={"name": "Rent", "amount": "200.00", "recurrence": {"kind": "ONCE", "anchor": "2025-06-03"}, "flexibility": "FLEXIBLE"},
     ).json()["id"]
     client.post(
         f"/api/v1/accounts/{retained_account_id}/bills",

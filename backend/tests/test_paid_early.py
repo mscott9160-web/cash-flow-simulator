@@ -201,6 +201,7 @@ def test_a_fixed_bill_due_on_a_weekend_can_be_marked_up_to_the_monday(plan):
 
 def test_a_payment_a_suggestion_moved_later_can_be_marked_up_to_its_new_day(plan):
     account, bill_id = plan
+    assert web.put(f"{account}/bills/{bill_id}", json=_rent(flexibility="FLEXIBLE")).status_code == 200
     move = {"item_id": bill_id, "occurrence_date": "2027-01-05", "new_date": "2027-01-08"}
     assert web.post(f"{account}/overrides", json=move).status_code == 200
     assert _mark(account, bill_id, date(2027, 1, 9)).json() == {"detail": LATE}
@@ -211,12 +212,13 @@ def test_a_payment_a_suggestion_moved_later_can_be_marked_up_to_its_new_day(plan
     assert _mark(account, bill_id, date(2027, 1, 8)).json() == {"detail": LATE}
 
 
-def _rent(**recurrence):
-    return {"name": "Rent", "amount": "100", "recurrence": {"kind": "MONTHLY", "anchor": DUE.isoformat(), "day_of_month": 5, **recurrence}, "flexibility": "FIXED"}
+def _rent(flexibility="FIXED", **recurrence):
+    return {"name": "Rent", "amount": "100", "recurrence": {"kind": "MONTHLY", "anchor": DUE.isoformat(), "day_of_month": 5, **recurrence}, "flexibility": flexibility}
 
 
 def test_new_dates_remove_marks_that_no_longer_match_a_payment(plan):
     account, bill_id = plan
+    assert web.put(f"{account}/bills/{bill_id}", json=_rent("FLEXIBLE")).status_code == 200
     assert _mark(account, bill_id, date(2027, 1, 2)).status_code == 200
     assert _mark(account, bill_id, date(2027, 2, 1), NEXT_DUE).status_code == 200
     move = {"item_id": bill_id, "occurrence_date": "2027-03-05", "new_date": "2027-03-08"}
@@ -225,12 +227,12 @@ def test_new_dates_remove_marks_that_no_longer_match_a_payment(plan):
     before = kept()
 
     # A new name or amount keeps them, and so does an earlier first date on the same day of the month.
-    assert web.put(f"{account}/bills/{bill_id}", json={**_rent(), "name": "Flat", "amount": "120"}).status_code == 200
-    assert web.put(f"{account}/bills/{bill_id}", json=_rent(anchor="2026-12-05")).status_code == 200
+    assert web.put(f"{account}/bills/{bill_id}", json={**_rent("FLEXIBLE"), "name": "Flat", "amount": "120"}).status_code == 200
+    assert web.put(f"{account}/bills/{bill_id}", json=_rent("FLEXIBLE", anchor="2026-12-05")).status_code == 200
     assert kept() == before == [("2027-01-05", True), ("2027-02-05", True), ("2027-03-05", False)]
 
     # Due on the 6th now: both marks go. The move stays, as moves always have.
-    assert web.put(f"{account}/bills/{bill_id}", json=_rent(anchor="2027-01-06", day_of_month=6)).status_code == 200
+    assert web.put(f"{account}/bills/{bill_id}", json=_rent("FLEXIBLE", anchor="2027-01-06", day_of_month=6)).status_code == 200
     assert kept() == [("2027-03-05", False)]
     assert all(not event.get("paid_early") for day in _projection(account).values() for event in day["events"])
 
@@ -273,6 +275,7 @@ def test_accepted_when_the_day_is_complete_or_the_balance_includes_it(plan):
 
 def test_a_mark_replaces_a_move_and_a_move_cannot_replace_a_mark(plan):
     account, bill_id = plan
+    assert web.put(f"{account}/bills/{bill_id}", json=_rent("FLEXIBLE")).status_code == 200
     move = {"item_id": bill_id, "occurrence_date": "2027-01-05", "new_date": "2027-01-08"}
     assert web.post(f"{account}/overrides", json=move).status_code == 200
     assert _mark(account, bill_id, date(2027, 1, 4)).status_code == 200

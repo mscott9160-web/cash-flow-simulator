@@ -230,6 +230,29 @@ for (const [copy, paid] of Object.entries(copies))
         ["2026-06-19", -1, "2026-06-18", "Juneteenth"],
         ["2027-01-01", 1, "2027-01-04", "New Year's Day, a Friday, to Monday"],
         ["2028-03-11", 1, "2028-03-13", "a weekend in a leap year"],
+        // New Year's Day on a Saturday is observed on Friday, December 31, the year before.
+        [
+          "2027-12-31",
+          -1,
+          "2027-12-30",
+          "December 31, the next year's New Year's Day, back to Thursday",
+        ],
+        ["2027-12-31", 1, "2028-01-03", "December 31, the next year's New Year's Day, to Monday"],
+        ["2028-01-01", -1, "2027-12-30", "a Saturday New Year's Day back past its observed Friday"],
+        ["2028-01-01", 1, "2028-01-03", "a Saturday New Year's Day to Monday"],
+        ["2027-12-30", 1, "2027-12-30", "the day before it is a business day"],
+        ["2021-12-31", -1, "2021-12-30", "the same in 2021"],
+        ["2022-01-01", -1, "2021-12-30", "the same in 2022"],
+        ["2032-12-31", -1, "2032-12-30", "the same in 2032"],
+        // New Year's Day on a Sunday is observed on Monday, January 2.
+        ["2023-01-02", -1, "2022-12-30", "Monday, January 2, back into the year before"],
+        ["2022-12-31", 1, "2023-01-03", "a Saturday, past the observed Monday"],
+        [
+          "2022-12-26",
+          -1,
+          "2022-12-23",
+          "Christmas Day on a Sunday is observed on Monday the 26th",
+        ],
       ] as const)
         expect(paid.shiftBusinessDay(date, direction), why).toBe(expected);
     });
@@ -275,33 +298,22 @@ for (const [copy, paid] of Object.entries(copies))
         [pay, true, "pay that comes the business day before"],
         [{ ...pay, posted_date: pay.source_date }, false, "pay on its own date"],
       ] as const)
-        expect(paid.movedByRule(event, bills, []), why).toBe(moved);
+        expect(paid.movedByRule(event, bills), why).toBe(moved);
 
-      // A saved move from a suggestion wins on the server, even once the bill is changed to "cannot move".
-      const suggested = (item_id: number, bill_name: string, occurrence_date: string) => [
-        { item_id, bill_name, occurrence_date, paid_early: false },
-      ];
-      const card = { ...rent, item_id: 1, source_date: "2026-12-22", posted_date: "2027-01-05" };
-      expect(paid.movedByRule(card, bills, suggested(1, "Rent", "2026-12-22"))).toBe(false);
-      // A suggested move from a Monday to a Wednesday, and one that lands exactly where the rule would.
+      // The server leaves out a move from a suggestion for a bill that cannot move, so it is on the rule's day.
+      // Any other later day is not claimed for the rule.
       const monday = { ...rent, source_date: "2026-12-21", posted_date: "2026-12-23" };
-      expect(paid.movedByRule(monday, bills, suggested(1, "Rent", "2026-12-21"))).toBe(false);
-      expect(paid.movedByRule(rent, bills, suggested(1, "Rent", "2026-12-26"))).toBe(false);
-      // Only a move for this bill and this due date counts; a paid-early mark is not a move.
-      expect(paid.movedByRule(rent, bills, suggested(2, "Card", "2026-12-26"))).toBe(true);
-      expect(paid.movedByRule(rent, bills, suggested(1, "Rent", "2027-01-26"))).toBe(true);
+      expect(paid.movedByRule(monday, bills)).toBe(false);
+      expect(paid.movedByRule({ ...rent, posted_date: "2026-12-29" }, bills)).toBe(false);
+      expect(paid.movedByRule({ ...pay, posted_date: "2027-01-14" }, bills)).toBe(false);
+      // December 31, 2027 is the observed New Year's Day: a fixed bill due then is paid on Monday, January 3.
+      const newYear = { ...rent, source_date: "2027-12-31", posted_date: "2028-01-03" };
+      expect(paid.movedByRule(newYear, bills)).toBe(true);
+      expect(paid.movedByRule({ ...newYear, posted_date: "2027-12-31" }, bills)).toBe(false);
+      // Pay due that day comes on Thursday, December 30.
       expect(
-        paid.movedByRule(rent, bills, [
-          { ...suggested(1, "Rent", "2026-12-26")[0], paid_early: true },
-        ]),
+        paid.movedByRule({ ...pay, source_date: "2027-12-31", posted_date: "2027-12-30" }, bills),
       ).toBe(true);
-      expect(
-        paid.movedByRule({ ...rent, item_id: null }, bills, suggested(1, "Rent", "2026-12-26")),
-      ).toBe(false); // An older server without ids: by name.
-      // Without a saved move, a day the rule would not give is not claimed for it.
-      expect(paid.movedByRule(monday, bills, [])).toBe(false);
-      expect(paid.movedByRule({ ...rent, posted_date: "2026-12-29" }, bills, [])).toBe(false);
-      expect(paid.movedByRule({ ...pay, posted_date: "2027-01-14" }, bills, [])).toBe(false);
 
       expect(paid.movedTag(rent, short)).toBe("Moved from Dec 26");
       expect(paid.movedNote(rent, short)).toBe(

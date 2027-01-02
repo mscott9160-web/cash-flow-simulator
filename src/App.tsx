@@ -1609,7 +1609,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   );
   const visibleDays = showAllDays ? days : days.slice(0, 7);
   /** Whether the weekend and holiday rule moved a payment off its own date. */
-  const isMoved = (event: Event) => movedByRule(event, items, overrides);
+  const isMoved = (event: Event) => movedByRule(event, items);
   const listHasMoved = visibleDays.some((day) => day.events.some(isMoved));
   const chart = createChart(days);
   const activeItems = items.filter((item) =>
