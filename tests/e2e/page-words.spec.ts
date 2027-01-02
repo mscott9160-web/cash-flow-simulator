@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockSetup } from "./mockSetup";
-import { openTab, openUiPlan, TABS } from "./uiPlan";
+import { mockPlan } from "./mockPlan";
+import { openTab, openUiPlan, TABS, UI_PLAN } from "./uiPlan";
 
 /*
  * The words at the top of each page, and the notes that keep the app honest: it is not financial
@@ -158,6 +159,31 @@ test("a date moved off a weekend or holiday says why, where it is shown", async 
   await expect(page.getByRole("dialog").locator(".moved-note")).toHaveText(
     "Rent is due Dec 26, a weekend or holiday, so it is paid on the next business day.",
   );
+});
+
+test("a date moved by a suggestion is not explained as the weekend rule", async ({ page }) => {
+  // Rent was moved by a saved suggestion, then changed to "cannot move". The server keeps the move.
+  await mockPlan(page, UI_PLAN.days, {
+    ...UI_PLAN,
+    overrides: [
+      {
+        id: 1,
+        item_id: 2,
+        bill_name: "Rent",
+        occurrence_date: "2026-12-26",
+        new_date: "2026-12-28",
+        created_at: "2026-12-16T12:00:00Z",
+        paid_early: false,
+      },
+    ],
+  });
+  await page.getByRole("button", { name: /View all days/ }).click();
+  await expect(page.locator(".day-row", { hasText: "Rent" })).toBeVisible();
+  await expect(page.locator(".moved-tag")).toHaveCount(0);
+  await expect(page.locator(".moved-rule")).toHaveCount(0);
+  await page.locator(".day-row", { hasText: "Rent" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Rent");
+  await expect(page.getByRole("dialog").locator(".moved-note")).toHaveCount(0);
 });
 
 test("How it works names the rules once", async ({ page }) => {

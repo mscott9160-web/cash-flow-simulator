@@ -1097,6 +1097,11 @@ dialog.modal-backdrop::backdrop {
   color: var(--muted);
   font: var(--text-sm)/1.4 var(--sans);
 }
+.item-copy .item-date {
+  white-space: nowrap; /* "Dec 18" stays on one line at large text. */
+  font: inherit;
+  color: inherit;
+}
 .item-copy .item-moves {
   color: var(--ink);
 }

@@ -583,8 +583,8 @@ function SettingsPanel({
         <h2 id="settings-title">Keep your account in your hands</h2>
         <p>
           {canExport
-            ? "Export a copy of your saved cash-flow data, or manage your session and account."
-            : "Manage your session and account."}
+            ? "Download a copy of your income, bills and projection."
+            : "There is nothing to download until you have a plan."}
         </p>
         {canExport && (
           <div className="export-options">
@@ -1492,7 +1492,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   );
   const visibleDays = showAllDays ? days : days.slice(0, 7);
   /** Whether the weekend and holiday rule moved a payment off its own date. */
-  const isMoved = (event: Event) => movedByRule(event, items);
+  const isMoved = (event: Event) => movedByRule(event, items, overrides);
   const listHasMoved = visibleDays.some((day) => day.events.some(isMoved));
   const chart = createChart(days);
   const activeItems = items.filter((item) =>
@@ -2352,7 +2352,8 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       <div className="item-copy">
                         <strong>{item.name}</strong>
                         <span>
-                          {repeats(item.recurrence)} · {shortDate(item.recurrence.anchor)}
+                          {repeats(item.recurrence)} ·{" "}
+                          <span className="item-date">{shortDate(item.recurrence.anchor)}</span>
                         </span>
                         {/* Only a bill that can move says so; most cannot. */}
                         {item.kind === "bill" && movability(item) && (

@@ -1668,11 +1668,11 @@ function ProjectionTab({
             <DayRow
               day={day}
               key={day.date}
-              isMoved={(event) => movedByRule(event, bills)}
+              isMoved={(event) => movedByRule(event, bills, overrides)}
               onPress={setSelectedDay}
             />
           ))}
-          {days.some((day) => day.events.some((event) => movedByRule(event, bills))) ? (
+          {days.some((day) => day.events.some((event) => movedByRule(event, bills, overrides))) ? (
             <Text style={[styles.muted, { fontSize: fontSizes.sm, marginTop: spacing.sm }]}>
               {MOVED_RULE}
             </Text>
@@ -1705,6 +1705,7 @@ function ProjectionTab({
         token={token}
         accountId={accountId}
         bills={bills}
+        overrides={overrides}
         upToDate={upToDate}
         onMarked={reload}
         onClose={() => setSelectedDay(null)}
@@ -1875,7 +1876,7 @@ function ItemRow({
           </Text>
         </View>
         <Text style={itemStyles.details}>
-          {repeats(item.recurrence)} · {dateLabel(item.recurrence.anchor)}
+          {repeats(item.recurrence)} · {dateLabel(item.recurrence.anchor).replace(" ", "\u00a0")}
         </Text>
         {/* Only a bill that can move says so; most cannot. */}
         {item.kind === "bill" && movability(item) ? (
@@ -2487,6 +2488,7 @@ function DayDetailsModal({
   token,
   accountId,
   bills,
+  overrides,
   upToDate,
   onMarked,
   onClose,
@@ -2497,6 +2499,8 @@ function DayDetailsModal({
   token: string;
   accountId: number;
   bills: Bill[];
+  /** Saved moves and paid-early marks, so a suggested move is not explained as the weekend rule. */
+  overrides: Override[];
   /** False while the plan loads again, and after that fails. The day shown may be out of date then. */
   upToDate: boolean;
   /** A payment was marked paid early, so the plan loads again. Done once it has. */
@@ -2554,7 +2558,7 @@ function DayDetailsModal({
               <DayEvents
                 key={day.date}
                 events={day.events}
-                isMoved={(event) => movedByRule(event, bills)}
+                isMoved={(event) => movedByRule(event, bills, overrides)}
                 balance={balance}
                 disabled={!upToDate}
                 onSave={markPaid}

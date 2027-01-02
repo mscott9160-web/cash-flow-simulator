@@ -102,10 +102,65 @@ export function paidTag(event: Posted, short: ShortDate) {
 
 type Dated = Posted & Shown & { name: string; item_id?: number | null };
 
+/** A YYYY-MM-DD day as a UTC date, so whole days never meet a clock change. */
+const utcDay = (date: string) => new Date(`${date}T00:00:00Z`);
+const isoDay = (day: Date) => day.toISOString().slice(0, 10);
+
+/** The nth weekday (0 Sunday to 6 Saturday) of a month; -1 is the last. */
+function nthWeekday(year: number, month: number, weekday: number, nth: number) {
+  if (nth < 0) {
+    const last = new Date(Date.UTC(year, month, 0));
+    last.setUTCDate(last.getUTCDate() - ((last.getUTCDay() - weekday + 7) % 7));
+    return isoDay(last);
+  }
+  const first = new Date(Date.UTC(year, month - 1, 1));
+  first.setUTCDate(1 + ((weekday - first.getUTCDay() + 7) % 7) + (nth - 1) * 7);
+  return isoDay(first);
+}
+
+/** US federal holidays as backend/core/business_days.py counts them, moved off a weekend as observed. */
+function federalHolidays(year: number) {
+  const fixed = [
+    [1, 1],
+    [6, 19],
+    [7, 4],
+    [11, 11],
+    [12, 25],
+  ].map(([month, day]) => {
+    const holiday = new Date(Date.UTC(year, month - 1, day));
+    const weekday = holiday.getUTCDay();
+    holiday.setUTCDate(day + (weekday === 6 ? -1 : weekday === 0 ? 1 : 0));
+    return isoDay(holiday);
+  });
+  return new Set([
+    ...fixed,
+    nthWeekday(year, 1, 1, 3), // Martin Luther King Jr. Day.
+    nthWeekday(year, 2, 1, 3), // Washington's Birthday.
+    nthWeekday(year, 5, 1, -1), // Memorial Day.
+    nthWeekday(year, 9, 1, 1), // Labor Day.
+    nthWeekday(year, 10, 1, 2), // Columbus Day.
+    nthWeekday(year, 11, 4, 4), // Thanksgiving.
+  ]);
+}
+
+/**
+ * The business day the server counts a payment on: `direction` 1 for the next one, -1 for the one before.
+ * The same steps and holiday years as shift_business_day in backend/core/business_days.py.
+ */
+export function shiftBusinessDay(date: string, direction: 1 | -1) {
+  const year = Number(date.slice(0, 4));
+  const holidays = new Set([...federalHolidays(year), ...federalHolidays(year + direction)]);
+  const day = utcDay(date);
+  while ([0, 6].includes(day.getUTCDay()) || holidays.has(isoDay(day)))
+    day.setUTCDate(day.getUTCDate() + direction);
+  return isoDay(day);
+}
+
 /**
  * Whether the weekend and holiday rule moved this payment, as backend/core/projection.py does: money coming in on a
  * day that is not a business day comes on the business day before, and a bill that cannot move is paid on the next
- * business day. A bill that can move is counted on its own date, so only a suggestion moves it.
+ * business day. Only a payment on exactly that day counts. A saved move from a suggestion wins on the server, even
+ * for a bill changed to "cannot move" since, so a payment with one was moved by the suggestion, not the rule.
  */
 export function movedByRule(
   event: Dated,
@@ -116,10 +171,28 @@ export function movedByRule(
     enabled?: boolean;
     flexibility?: string;
   }[],
+  overrides: {
+    item_id: number;
+    bill_name: string;
+    occurrence_date: string;
+    paid_early?: boolean;
+  }[],
 ) {
-  if (event.kind === "income") return event.posted_date < event.source_date;
+  if (event.kind === "income")
+    return (
+      event.posted_date < event.source_date &&
+      event.posted_date === shiftBusinessDay(event.source_date, -1)
+    );
   if (event.paid_early || event.posted_date <= event.source_date) return false;
-  return billOf(event, bills)?.flexibility === "FIXED";
+  const bill = billOf(event, bills);
+  if (bill?.flexibility !== "FIXED") return false;
+  const suggested = overrides.some(
+    (move) =>
+      !move.paid_early &&
+      move.occurrence_date === event.source_date &&
+      (move.item_id === bill.item_id || (event.item_id == null && move.bill_name === event.name)),
+  );
+  return !suggested && event.posted_date === shiftBusinessDay(event.source_date, 1);
 }
 
 /** The tag beside a payment the weekend and holiday rule moved. */
