@@ -630,6 +630,20 @@ h2 {
   .day-list .day-balance {
     grid-area: balance;
   }
+  .day-list .quiet-group {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "dates mark" "balance balance";
+    gap: var(--space-xs) var(--space-sm);
+  }
+  .day-list .quiet-dates {
+    grid-area: dates;
+  }
+  .day-list .quiet-mark {
+    grid-area: mark;
+  }
+  .day-list .quiet-group .day-balance {
+    text-align: left;
+  }
 }
 /* Any day opens its details, as in the calendar. */
 .day-button {
@@ -643,6 +657,48 @@ h2 {
 }
 .day-button:hover .date-block strong {
   text-decoration: underline;
+}
+/* A run of days with no money in or out, as one row that opens to show them. */
+.quiet-group {
+  width: 100%;
+  min-height: 55px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-sm) var(--space-md);
+  align-items: center;
+  padding-block: var(--space-sm);
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: var(--text-md) var(--sans);
+}
+.quiet-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xxs) var(--space-md);
+  min-width: 0;
+}
+.quiet-dates strong {
+  font: 400 var(--text-lg) var(--serif);
+}
+.quiet-dates span {
+  color: var(--muted);
+}
+.quiet-mark {
+  color: var(--accent);
+  font-size: var(--text-lg);
+}
+.quiet-group:hover .quiet-dates strong {
+  text-decoration: underline;
+}
+.quiet-days {
+  margin-left: var(--space-xs);
+  padding-left: var(--space-md);
+  border-left: 3px solid var(--line);
 }
 .detail-panel {
   width: min(440px, 100%);

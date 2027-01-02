@@ -133,6 +133,34 @@ env:
 - scrollUntilVisible:
     element: 7 negative days
 
+# In the full list, days with no money in or out are one row, which opens to show them and closes again.
+- scrollUntilVisible:
+    element: View all days
+    centerElement: true
+    timeout: 60000 # Centering tries several times, also when the form has no room left to scroll.
+- waitForAnimationToEnd
+- tapOn: View all days
+- scrollUntilVisible:
+    element: ".* to .*: no payments for [0-9]+ days[.] Balance .*" # What a screen reader says for the row.
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: ".* to .*: no payments for [0-9]+ days[.] Balance .*"
+- extendedWaitUntil:
+    visible: ".*: no payments[.] Balance .*" # A day from the group.
+    timeout: 60000
+- takeScreenshot: ${maestro.platform}-quiet-days-open
+- tapOn: ".* to .*: no payments for [0-9]+ days[.] Balance .*"
+- scrollUntilVisible:
+    element: Show fewer days
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: Show fewer days
+- runFlow: go-to-top.yaml
+- scrollUntilVisible:
+    element: 7 negative days
+
 # The suggestion fixes it, undo brings it back, and it can be applied again.
 # The day count is just below these buttons. Scrolling to it keeps them clear of the screen's edge.
 # The suggestion changes height, so wait at the top of the page for the new result.

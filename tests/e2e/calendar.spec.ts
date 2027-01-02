@@ -178,7 +178,7 @@ test("the list opens any day too, each row named for a screen reader", async ({ 
     .click();
   const dialog = page.getByRole("dialog");
   const fine = panel(page).getByRole("button", {
-    name: "Friday, December 18: Phone -$60. Balance $240",
+    name: "Friday, 18 Dec : Phone -$60 . Balance $240",
     exact: true,
   });
   expect(Math.round((await fine.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
@@ -190,12 +190,12 @@ test("the list opens any day too, each row named for a screen reader", async ({ 
   await expect(fine).toBeFocused(); // The keyboard goes back to the row.
 
   await panel(page)
-    .getByRole("button", { name: "Wednesday, December 16: no scheduled events. Balance $300" })
+    .getByRole("button", { name: "Wednesday, 16 Dec : No payments . Balance $300" })
     .press("Enter");
   await expect(dialog).toContainText("No scheduled items.");
   await page.keyboard.press("Escape");
   await panel(page)
-    .getByRole("button", { name: "Monday, December 28: Rent -$700. Balance -$610, below zero" })
+    .getByRole("button", { name: "Monday, 28 Dec : Rent -$700 . Balance -$610 Below zero" })
     .click();
   await expect(dialog.locator(".eyebrow")).toHaveText("Negative day");
 });
