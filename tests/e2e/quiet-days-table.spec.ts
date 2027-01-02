@@ -149,10 +149,10 @@ for (const [copy, quiet] of Object.entries(copies))
         .listEntries(all.slice(0, 6), all, "2026-12-01", 0)
         .find((entry) => entry.kind === "quiet");
       if (group?.kind !== "quiet") throw new Error("No quiet run was found.");
-      expect(quiet.quietDates(group, short)).toBe("Dec\u00a030 – Jan\u00a03");
-      expect(quiet.quietWords(group)).toBe("No payments · 5 days");
+      expect(quiet.quietDates(group, short)).toBe("Dec\u00a030 to Jan\u00a03");
+      expect(quiet.quietWords(group)).toBe("No payments for 5 days");
       expect(quiet.quietLabel(group, long, (balance) => `$${Number(balance)}`)).toBe(
-        "Wednesday, December 30 to Sunday, January 3: no payments for 5 days. Balance $859",
+        "Wednesday, December 30 to Sunday, January 3: No payments for 5 days. Balance $859",
       );
     });
   });

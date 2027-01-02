@@ -638,7 +638,7 @@ h2 {
   .day-list .quiet-dates {
     grid-area: dates;
   }
-  .day-list .quiet-mark {
+  .day-list .quiet-group::after {
     grid-area: mark;
   }
   .day-list .quiet-group .day-balance {
@@ -688,9 +688,14 @@ h2 {
 .quiet-dates span {
   color: var(--muted);
 }
-.quiet-mark {
+/* The open or closed mark. Drawn here, so it is not part of the row's words; aria-expanded says it. */
+.quiet-group::after {
+  content: "▾" / "";
   color: var(--accent);
   font-size: var(--text-lg);
+}
+.quiet-group[aria-expanded="true"]::after {
+  content: "▴" / "";
 }
 .quiet-group:hover .quiet-dates strong {
   text-decoration: underline;
@@ -1990,6 +1995,11 @@ button.week-row:focus-visible {
   color: var(--muted);
   font: var(--text-sm) var(--sans);
   font-style: normal;
+}
+/* In the list a space comes first, so a screen reader and the accessibility check read the words apart. */
+.events .paid-tag,
+.events .moved-tag {
+  margin-left: var(--space-xs);
 }
 .moved-note,
 .moved-rule {

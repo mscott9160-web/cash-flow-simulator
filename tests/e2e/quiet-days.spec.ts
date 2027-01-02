@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mockPlan } from "./mockPlan";
 import { addDays, plan, TODAY } from "./plans";
@@ -15,7 +16,7 @@ const list = (page: Page) => panel(page).locator(".day-list");
 const groups = (page: Page) => list(page).locator(".quiet-group");
 const lateDecember = (page: Page) =>
   list(page).getByRole("button", {
-    name: "Dec 19 – Dec 27 : No payments · 9 days . Balance $940",
+    name: "Dec 19 to Dec 27: No payments for 9 days. $940",
     exact: true,
   });
 
@@ -26,18 +27,18 @@ test("the first days group the quiet ones, and every day can still be reached", 
   // Today, Dec 17 on its own, Phone, then Dec 19 to 22 in one row.
   await expect(list(page).locator(".day-row")).toHaveCount(3);
   await expect(groups(page)).toHaveCount(1);
-  await expect(groups(page)).toContainText("Dec 19 – Dec 22");
-  await expect(groups(page)).toContainText("No payments · 4 days");
+  await expect(groups(page)).toContainText("Dec 19 to Dec 22");
+  await expect(groups(page)).toContainText("No payments for 4 days");
   await expect(groups(page)).toContainText("$940");
 
   await panel(page)
     .getByRole("button", { name: /View all days/ })
     .click();
   await expect(groups(page)).toHaveCount(3);
-  await expect(groups(page).nth(0)).toContainText("Dec 19 – Dec 27");
-  await expect(groups(page).nth(1)).toContainText("Jan 5 – Jan 17");
-  await expect(groups(page).nth(2)).toContainText("Jan 19 – Mar 15");
-  await expect(groups(page).nth(2)).toContainText("No payments · 56 days");
+  await expect(groups(page).nth(0)).toContainText("Dec 19 to Dec 27");
+  await expect(groups(page).nth(1)).toContainText("Jan 5 to Jan 17");
+  await expect(groups(page).nth(2)).toContainText("Jan 19 to Mar 15");
+  await expect(groups(page).nth(2)).toContainText("No payments for 56 days");
 });
 
 test("days that matter are never inside a group", async ({ page }) => {
@@ -47,10 +48,12 @@ test("days that matter are never inside a group", async ({ page }) => {
     .click();
   // Every day below zero has its own row, with or without a payment, the lowest day among them.
   await expect(list(page).locator(".day-row.danger")).toHaveCount(5);
-  for (const day of ["Wednesday, 30 Dec", "Thursday, 31 Dec", "Sunday, 03 Jan"])
-    await expect(list(page).getByRole("button", { name: new RegExp(`^${day} : `) })).toBeVisible();
+  for (const day of ["Wednesday, Dec 30", "Thursday, Dec 31", "Sunday, Jan 3"])
+    await expect(
+      list(page).getByRole("button", { name: new RegExp(`^${day}: .*, below zero$`) }),
+    ).toBeVisible();
   // Today, the moved Rent and each payday too.
-  await expect(list(page).getByRole("button", { name: /^Wednesday, 16 Dec : / })).toBeVisible();
+  await expect(list(page).getByRole("button", { name: /^Wednesday, Dec 16: / })).toBeVisible();
   await expect(list(page).locator(".day-row", { hasText: "Moved from Dec 26" })).toBeVisible();
   await expect(list(page).locator(".day-row", { hasText: "Paycheck" })).toHaveCount(2);
   // Nothing is hidden while the groups are closed, and 90 days take 15 rows.
@@ -80,12 +83,12 @@ test("a group opens and closes by keyboard, and says so to a screen reader", asy
 
   // A day inside opens its details, and the keyboard goes back to it.
   const day = opened.getByRole("button", {
-    name: "Wednesday, 23 Dec : No payments . Balance $940",
+    name: "Wednesday, Dec 23: No payments. $940",
     exact: true,
   });
   await day.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("No scheduled items.");
+  await expect(dialog).toContainText("No payments.");
   await page.keyboard.press("Escape");
   await expect(day).toBeFocused();
 
@@ -122,9 +125,9 @@ test("today and the lowest day stay on their own when the balance is older", asy
     .click();
   // Dec 10 is the plan's lowest day, the first at $500, and Dec 16 is today and the lowest from today on.
   await expect(list(page).locator(".day-row")).toHaveCount(2);
-  await expect(list(page).getByRole("button", { name: /^Thursday, 10 Dec : / })).toBeVisible();
-  await expect(list(page).getByRole("button", { name: /^Wednesday, 16 Dec : / })).toBeVisible();
-  await expect(groups(page)).toHaveText([/^Dec\s11 – Dec\s15/, /^Dec\s17 – Mar\s9/]);
+  await expect(list(page).getByRole("button", { name: /^Thursday, Dec 10: / })).toBeVisible();
+  await expect(list(page).getByRole("button", { name: /^Wednesday, Dec 16: / })).toBeVisible();
+  await expect(groups(page)).toHaveText([/^Dec\s11 to Dec\s15/, /^Dec\s17 to Mar\s9/]);
 });
 
 test("at a 32px text size and 320px wide, an open group does not scroll sideways", async ({
@@ -144,6 +147,24 @@ test("at a 32px text size and 320px wide, an open group does not scroll sideways
   expect(sideways).toBe(0);
   // Each date stays in one piece when the row wraps.
   expect(await lateDecember(page).locator(".quiet-dates strong").textContent()).toBe(
-    "Dec\u00a019 – Dec\u00a027",
+    "Dec\u00a019 to Dec\u00a027",
   );
 });
+
+for (const theme of ["light", "dark"])
+  test(`all days with a group open have no WCAG 2.2 AA issues in the ${theme} theme`, async ({
+    page,
+  }) => {
+    await openUiPlan(page, theme);
+    await panel(page)
+      .getByRole("button", { name: /View all days/ })
+      .click();
+    await lateDecember(page).click();
+    await expect(lateDecember(page)).toHaveAttribute("aria-expanded", "true");
+    const results = await new AxeBuilder({ page })
+      .include("section.activity")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    // Label in Name is checked here too: each row's name holds the words it shows.
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
+  });

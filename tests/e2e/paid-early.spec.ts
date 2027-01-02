@@ -88,7 +88,7 @@ test("a bill can be marked paid early from its day, and the mark undone", async 
   await expect(notice).toHaveText(`Phone, due ${due.shown}, marked paid on ${paidOn.shown}.`);
   await expect(notice).toBeFocused();
   await expect(form).toHaveCount(0);
-  await expect(details).toContainText("No scheduled items."); // It is no longer on its due day.
+  await expect(details).toContainText("No payments."); // It is no longer on its due day.
   await page.keyboard.press("Escape");
   await expect(details).toBeHidden();
 

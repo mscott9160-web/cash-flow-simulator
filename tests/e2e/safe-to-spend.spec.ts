@@ -163,9 +163,9 @@ test("safe to spend explains every state", async ({ page }) => {
 
   // Twice a month, with the days the server works out. Pay moves back from a weekend or holiday, and bills forward.
   for (const [kind, name, first, second, dates] of [
-    ["Income", "Job", "5", "20", "18 Dec, 5 Jan, 20 Jan, 5 Feb, 19 Feb, 5 Mar"],
-    ["Income", "Shop", "15", "31", "31 Dec, 15 Jan, 29 Jan, 12 Feb, 26 Feb, 15 Mar"],
-    ["Bill", "Loan", "15", "31", "31 Dec, 15 Jan, 1 Feb, 16 Feb, 1 Mar, 15 Mar"],
+    ["Income", "Job", "5", "20", "Dec 18, Jan 5, Jan 20, Feb 5, Feb 19, Mar 5"],
+    ["Income", "Shop", "15", "31", "Dec 31, Jan 15, Jan 29, Feb 12, Feb 26, Mar 15"],
+    ["Bill", "Loan", "15", "31", "Dec 31, Jan 15, Feb 1, Feb 16, Mar 1, Mar 15"],
   ] as const) {
     await page.getByRole("button", { name: /Add item/ }).click();
     const form = page.locator("form.item-form");
@@ -184,7 +184,7 @@ test("safe to spend explains every state", async ({ page }) => {
       .filter({ has: page.locator(".event", { hasText: name }) });
     await expect(posted).toHaveCount(6);
     const shown = await posted.locator(".date-block").allInnerTexts();
-    expect(shown.map((date) => date.replace(/\s+/g, " ").replace(/^0/, "")).join(", ")).toBe(dates);
+    expect(shown.map((date) => date.replace(/\s+/g, " ")).join(", ")).toBe(dates);
   }
 
   await page.getByRole("button", { name: "How it works", exact: true }).click();

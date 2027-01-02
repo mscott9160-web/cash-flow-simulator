@@ -141,16 +141,16 @@ env:
 - waitForAnimationToEnd
 - tapOn: View all days
 - scrollUntilVisible:
-    element: ".* to .*: no payments for [0-9]+ days[.] Balance .*" # What a screen reader says for the row.
+    element: ".* to .*: No payments for [0-9]+ days[.] Balance .*" # What a screen reader says for the row.
     centerElement: true
     timeout: 60000
 - waitForAnimationToEnd
-- tapOn: ".* to .*: no payments for [0-9]+ days[.] Balance .*"
+- tapOn: ".* to .*: No payments for [0-9]+ days[.] Balance .*"
 - extendedWaitUntil:
-    visible: ".*: no payments[.] Balance .*" # A day from the group.
+    visible: ".*: No payments[.] Balance .*" # A day from the group.
     timeout: 60000
 - takeScreenshot: ${maestro.platform}-quiet-days-open
-- tapOn: ".* to .*: no payments for [0-9]+ days[.] Balance .*"
+- tapOn: ".* to .*: No payments for [0-9]+ days[.] Balance .*"
 - scrollUntilVisible:
     element: Show fewer days
     centerElement: true

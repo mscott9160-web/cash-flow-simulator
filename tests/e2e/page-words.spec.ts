@@ -151,7 +151,7 @@ test("a date moved off a weekend or holiday says why, where it is shown", async 
   await expect(page.locator(".moved-rule")).toHaveText(rule);
   const rent = page.locator(".day-row", { hasText: "Rent" });
   await expect(rent.locator(".moved-tag")).toHaveText("Moved from Dec 26");
-  await expect(rent).toHaveAccessibleName(/Rent -\$700 , Moved from Dec 26/);
+  await expect(rent).toHaveAccessibleName(/Rent -\$700, Moved from Dec 26\. \$240$/);
   // Phone is paid on its own date, and Card payment can move, so neither is tagged.
   await expect(page.locator(".moved-tag")).toHaveCount(1);
 

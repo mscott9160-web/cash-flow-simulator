@@ -80,15 +80,15 @@ export function quietEnds(group: Quiet, short: Words) {
   return [date(group.days[0]), date(group.days[group.days.length - 1])] as const;
 }
 
-/** "Dec 29 – Jan 3", as the row shows it. */
-export const quietDates = (group: Quiet, short: Words) => quietEnds(group, short).join(" – ");
+/** "Dec 29 to Jan 3", as the row shows it. */
+export const quietDates = (group: Quiet, short: Words) => quietEnds(group, short).join(" to ");
 
-/** "No payments · 6 days". */
-export const quietWords = (group: Quiet) => `No payments · ${group.days.length} days`;
+/** "No payments for 6 days". */
+export const quietWords = (group: Quiet) => `No payments for ${group.days.length} days`;
 
 /**
- * What a screen reader says for the row. Whether it is open is said apart, by the button's expanded state:
- * "Tuesday, December 29 to Sunday, January 3: no payments for 6 days. Balance $859".
+ * What the phone's screen reader says for the row. Whether it is open is said apart, by its expanded state:
+ * "Tuesday, December 29 to Sunday, January 3: No payments for 6 days. Balance $859".
  */
 export const quietLabel = (group: Quiet, long: Words, money: (balance: string) => string) =>
-  `${long(group.days[0].date)} to ${long(group.days[group.days.length - 1].date)}: no payments for ${group.days.length} days. Balance ${money(String(group.balance))}`;
+  `${long(group.days[0].date)} to ${long(group.days[group.days.length - 1].date)}: No payments for ${group.days.length} days. Balance ${money(String(group.balance))}`;

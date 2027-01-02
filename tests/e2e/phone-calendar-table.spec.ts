@@ -199,7 +199,7 @@ test.describe("today on the phone", () => {
   test("today inside the projection is marked and said first", async () => {
     expect(find("2027-03-11", "2027-03-11").today).toBe(true);
     expect(dayLabel(find("2027-03-11", "2027-03-11"))).toBe(
-      "Today, Thursday, March 11: -$5, below zero, no scheduled items",
+      "Today, Thursday, March 11: -$5, below zero, no payments",
     );
     expect(find("2027-03-11", "2027-03-10").today).toBeUndefined();
   });
@@ -261,7 +261,7 @@ test.describe("what a screen reader says for a day on the phone", () => {
   });
   test("a quiet day that is fine", async () => {
     expect(dayLabel(cell(day("2027-03-07", 150.5)))).toBe(
-      "Sunday, March 7: $150.50, OK, no scheduled items",
+      "Sunday, March 7: $150.50, OK, no payments",
     );
   });
   test("a day outside the projection", async () => {
@@ -271,7 +271,7 @@ test.describe("what a screen reader says for a day on the phone", () => {
     expect(dayLabel(outside)).toBe("Monday, March 1: not in this projection");
   });
   for (const [kinds, said] of [
-    [[], "no scheduled items"],
+    [[], "no payments"],
     [["income"], "1 income"],
     [["income", "income", "bill"], "2 incomes, 1 bill"],
     [["bill", "bill", "bill"], "3 bills"],
@@ -342,26 +342,26 @@ test.describe("the week on the phone", () => {
       "2027-03-07",
       [50, 500],
       100,
-      "In the week shown: no days below zero · lowest $50 on Mar 7 · 1 under your cushion · no scheduled items",
+      "In the week shown: no days below zero · lowest $50 on Mar 7 · 1 under your cushion · no payments",
     ],
     [
       "2027-03-07",
       [-1, -2, 5],
       0,
-      "In the week shown: below zero Mar 7–8 · lowest −$2 on Mar 8 · no scheduled items",
+      "In the week shown: below zero Mar 7–8 · lowest −$2 on Mar 8 · no payments",
     ],
     // One run below zero into the next month names both months.
     [
       "2027-03-28",
       [5, 5, -5, -6, -7, -8, 9],
       0,
-      "In the week shown: below zero Mar 30–Apr 2 · lowest −$8 on Apr 2 · no scheduled items",
+      "In the week shown: below zero Mar 30–Apr 2 · lowest −$8 on Apr 2 · no payments",
     ],
     [
       "2027-03-07",
       [-5, 5, -5],
       0,
-      "In the week shown: below zero on 2 days · lowest −$5 on Mar 7 · no scheduled items",
+      "In the week shown: below zero on 2 days · lowest −$5 on Mar 7 · no payments",
     ],
   ] as const)
     test(`week summary: ${summary}`, async () => {
@@ -385,7 +385,7 @@ test.describe("the week on the phone", () => {
       "Today, Wednesday, March 10: -$340, below zero, 1 income, 1 bill. income 0 $10, bill 1 −$10",
     );
     const quiet = weekGrid("2027-03-07", [day("2027-03-08", 5)]).find((cell) => cell.projected)!;
-    expect(weekRowLabel(quiet, short)).toBe("Monday, March 8: $5, OK, no scheduled items");
+    expect(weekRowLabel(quiet, short)).toBe("Monday, March 8: $5, OK, no payments");
     expect(weekRowLabel(weekGrid("2027-03-07", [])[0], short)).toBe(
       "Sunday, March 7: not in this projection",
     );
@@ -465,7 +465,7 @@ test.describe("where the phone's calendar opens", () => {
   test("a summary names the week or month it covers", async () => {
     const days = run("2026-12-31", [1015, 1015, 1015, 1015, -335, -335]);
     expect(weekSummary("2026-12-27", days)).toBe(
-      "In the week shown: no days below zero · lowest $1,015 on Dec 31 · no scheduled items",
+      "In the week shown: no days below zero · lowest $1,015 on Dec 31 · no payments",
     );
     expect(monthSummary("2027-01", days)).toBe(
       "In the month shown: below zero Jan 4–5 · lowest −$335 on Jan 4",

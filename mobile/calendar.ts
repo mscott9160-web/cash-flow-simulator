@@ -293,7 +293,7 @@ export function cellAmount(value: string | number) {
   return short;
 }
 
-/** "2 bills", "1 income, 1 bill", or "no scheduled items". */
+/** "2 bills", "1 income, 1 bill", or "no payments". */
 export function itemCount(day: Pick<ProjectedDay, "events">) {
   const incomes = day.events.filter((event) => event.kind === "income").length;
   const bills = day.events.length - incomes;
@@ -301,7 +301,7 @@ export function itemCount(day: Pick<ProjectedDay, "events">) {
     incomes ? count(incomes, "income", "incomes") : "",
     bills ? count(bills, "bill") : "",
   ].filter(Boolean);
-  return said.length ? said.join(", ") : "no scheduled items";
+  return said.length ? said.join(", ") : "no payments";
 }
 
 /**

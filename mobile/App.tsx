@@ -2555,7 +2555,7 @@ function DayRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${longDate(day.date)}: ${events.join(", ") || "no payments"}. Balance ${money(day.closing_balance)}${negative ? ", below zero" : ""}`}
+      accessibilityLabel={`${longDate(day.date)}: ${events.join(", ") || "No payments"}. Balance ${money(day.closing_balance)}${negative ? ", below zero" : ""}`}
       accessibilityHint="Opens the day's details."
       onPress={() => onPress(day)}
       style={[styles.dayRow, negative && styles.dayDanger, { minHeight: 44 }]}

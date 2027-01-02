@@ -170,7 +170,7 @@ const bill = { kind: "bill" as const };
 const income = { kind: "income" as const };
 
 test("labels count income and bills", () => {
-  expect(itemsText([])).toBe("no scheduled items");
+  expect(itemsText([])).toBe("no payments");
   expect(itemsText([bill, bill])).toBe("2 bills");
   expect(itemsText([income, bill])).toBe("1 income, 1 bill");
   expect(itemsText([income, income])).toBe("2 incomes");
@@ -181,7 +181,7 @@ test("a day's label says the date, balance, status and items", () => {
     "Tuesday, March 2: $212, under your cushion, 2 bills",
   );
   expect(dayLabel({ date: "2027-03-03", closing_balance: "-340.5", events: [] }, 0)).toBe(
-    "Wednesday, March 3: -$340.50, below zero, no scheduled items",
+    "Wednesday, March 3: -$340.50, below zero, no payments",
   );
   expect(dayLabel({ date: "2027-03-04", closing_balance: "900", events: [income] }, 0)).toBe(
     "Thursday, March 4: $900, OK, 1 income",
@@ -259,10 +259,10 @@ test("each summary says it covers only its own week or month", () => {
   // Fine through January 3, then below zero from Monday, January 4.
   const days = plan("2026-12-31", 1015, [["2027-01-04", -1350]]);
   expect(weekSummary(days, "2026-12-27", 0)).toBe(
-    "In the week shown: no days below zero · lowest $1,015 on Dec 31 · no scheduled items",
+    "In the week shown: no days below zero · lowest $1,015 on Dec 31 · no payments",
   );
   expect(weekSummary(days, "2027-01-03", 0)).toBe(
-    "In the week shown: below zero Jan 4–9 · lowest −$335 on Jan 4 · no scheduled items",
+    "In the week shown: below zero Jan 4–9 · lowest −$335 on Jan 4 · no payments",
   );
   expect(monthSummary(days, "2026-12", 0)).toBe(
     "In the month shown: no days below zero · lowest $1,015 on Dec 31",

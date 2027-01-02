@@ -1310,12 +1310,27 @@ function blankItem() {
   };
 }
 
-/*
- * A row in the list of days is named by what it shows, with a few words only a screen reader hears, so the
- * words a voice-control user sees are part of its name: "Wednesday, 16 Dec: Phone -$60. Balance $940".
- * Those words sit beside the shown parts, not inside them, so the shown text stays as it is.
+/** A day as the list shows it, month first as everywhere else in the app: "Dec" and "19". */
+function listDate(date: string) {
+  const day = new Date(`${date}T12:00:00`);
+  return { month: day.toLocaleDateString(undefined, { month: "short" }), day: day.getDate() };
+}
+
+/**
+ * What a screen reader says for a day in the list: "Saturday, Dec 19: No payments. $940". It holds the row's
+ * own words in the same order, so a voice-control user can say what they see; only the weekday is added.
  */
-const weekdayOf = (date: string) => longDate(date).split(",")[0];
+function dayRowLabel(day: ProjectedDay, isMoved: (event: Event) => boolean) {
+  const { month, day: number } = listDate(day.date);
+  const events = day.events.map((event) => {
+    const tag = paidTag(event, shortDate) || (isMoved(event) ? movedTag(event, shortDate) : "");
+    const shown = `${amount(event.amount) > 0 ? "+" : ""}${money(amount(event.amount))}`;
+    return `${event.name} ${shown}${tag ? `, ${tag}` : ""}`;
+  });
+  const below = amount(day.closing_balance) < 0 ? ", below zero" : "";
+  const weekday = longDate(day.date).split(",")[0];
+  return `${weekday}, ${month} ${number}: ${events.join(", ") || "No payments"}. ${money(amount(day.closing_balance))}${below}`;
+}
 
 /** One day in the list of days. Any day opens its details, as in the calendar. */
 function DayListRow({
@@ -1328,22 +1343,17 @@ function DayListRow({
   onOpen: (day: ProjectedDay) => void;
 }) {
   const below = amount(day.closing_balance) < 0;
+  const { month, day: number } = listDate(day.date);
   return (
     <button
       type="button"
       className={below ? "day-row danger day-button" : "day-row day-button"}
       onClick={() => onOpen(day)}
+      aria-label={dayRowLabel(day, isMoved)}
     >
-      <span className="sr-only">{weekdayOf(day.date)}, </span>
       <div className="date-block">
-        <strong>{new Date(`${day.date}T12:00:00`).getDate().toString().padStart(2, "0")}</strong>
-        <span>
-          {new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, {
-            month: "short",
-          })}
-        </span>
-      </div>
-      <span className="sr-only">:</span>
+        <span>{month}</span> <strong>{number}</strong>
+      </div>{" "}
       <div className="events">
         {day.events.length ? (
           day.events.map((event, index) => (
@@ -1351,32 +1361,42 @@ function DayListRow({
               className={event.kind === "income" ? "event income" : "event bill"}
               key={`${event.name}-${index}`}
             >
-              {index > 0 && <span className="sr-only">, </span>}
               <i></i>
               {event.name}{" "}
               <em>
                 {amount(event.amount) > 0 ? "+" : ""}
                 {money(amount(event.amount))}
               </em>
-              {(event.paid_early || isMoved(event)) && <span className="sr-only">, </span>}
-              {event.paid_early && <span className="paid-tag">{paidTag(event, shortDate)}</span>}
-              {isMoved(event) && <span className="moved-tag">{movedTag(event, shortDate)}</span>}
+              {event.paid_early && (
+                <>
+                  {" "}
+                  <span className="paid-tag">{paidTag(event, shortDate)}</span>
+                </>
+              )}
+              {isMoved(event) && (
+                <>
+                  {" "}
+                  <span className="moved-tag">{movedTag(event, shortDate)}</span>
+                </>
+              )}{" "}
             </span>
           ))
         ) : (
           <span className="quiet">No payments</span>
         )}
-      </div>
-      <span className="sr-only">. Balance </span>
+      </div>{" "}
       <strong className={below ? "day-balance negative" : "day-balance"}>
         {money(amount(day.closing_balance))}
-        {below && <small>Below zero</small>}
+        {below && <small> Below zero</small>}
       </strong>
     </button>
   );
 }
 
-/** A run of days with no money in or out, as one row that opens to show those days under it. */
+/**
+ * A run of days with no money in or out, as one row that opens to show those days under it. Its name is its
+ * own words: "Dec 19 to Dec 27: No payments for 9 days. $940". Whether it is open is said by aria-expanded.
+ */
 function QuietDays({
   group,
   open,
@@ -1389,6 +1409,8 @@ function QuietDays({
   children: ReactNode;
 }) {
   const id = `quiet-days-${group.key}`;
+  const dates = quietDates(group, shortDate);
+  const balance = money(amount(group.balance));
   return (
     <>
       <button
@@ -1396,18 +1418,13 @@ function QuietDays({
         className="quiet-group"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
+        aria-label={`${dates}: ${quietWords(group)}. ${balance}`}
         onClick={onToggle}
       >
         <span className="quiet-dates">
-          <strong>{quietDates(group, shortDate)}</strong>
-          <span className="sr-only">:</span>
-          <span>{quietWords(group)}</span>
-        </span>
-        <span className="sr-only">. Balance </span>
-        <strong className="day-balance">{money(amount(group.balance))}</strong>
-        <span className="quiet-mark" aria-hidden="true">
-          {open ? "▴" : "▾"}
-        </span>
+          <strong>{dates}</strong> <span>{quietWords(group)}</span>
+        </span>{" "}
+        <strong className="day-balance">{balance}</strong>
       </button>
       {open && (
         <div className="quiet-days" id={id}>
