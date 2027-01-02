@@ -231,7 +231,7 @@ test("applying and undoing two moves works from the keyboard and says what comes
 }) => {
   const bills = [insurance, dentist];
   const { answers, sent } = await mockPlan(page, shorter, { bills, moves: firstOfTwo });
-  const announced = page.locator(".sr-only");
+  const announced = page.locator(".sr-only[role=status]");
   const notice = page.locator(".recommendation-applied");
   await expect(undo(page)).toHaveCount(0);
 
