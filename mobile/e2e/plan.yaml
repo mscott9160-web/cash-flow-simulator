@@ -401,7 +401,7 @@ env:
 - waitForAnimationToEnd
 - tapOn: Save income
 - extendedWaitUntil:
-    visible: .*Twice a month, 1st and 5th
+    visible: Twice a month, 1st and 5th · .* # The row's date follows how often.
     timeout: 60000
 - tapOn: Settings
 - extendedWaitUntil:
