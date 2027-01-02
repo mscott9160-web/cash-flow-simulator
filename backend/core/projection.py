@@ -4,6 +4,7 @@ from decimal import Decimal
 from .business_days import shift_business_day
 from .models import Account, Bill, BillOccurrenceOverride, Event, EventKind, Flexibility, IncomeSource, ProjectedDay
 from .recurrence import expand_recurrence
+from .scheduling import can_move_to
 
 
 def event_amount(value: Decimal, variance_pct: Decimal) -> Decimal:
@@ -33,9 +34,13 @@ def override_for(bill: Bill, occurrence: date, overrides: OverrideIndex) -> Bill
 
 
 def posted_date(bill: Bill, occurrence: date, overrides: OverrideIndex) -> date:
-    """The day a bill is paid: where it was moved to, or its own date."""
+    """The day a bill is paid: the day it was marked paid, where a suggestion moved it, or its own date.
+
+    A move from a suggestion counts only while the bill can still be moved there: not once it is changed to "cannot move",
+    and not outside a new window. A paid-early mark always counts, because the person paid it that day.
+    """
     override = override_for(bill, occurrence, overrides)
-    if override is not None:
+    if override is not None and (override.paid_early or can_move_to(bill, occurrence, override.new_date)):
         return override.new_date
     return shift_business_day(occurrence, 1) if bill.flexibility == Flexibility.FIXED else occurrence
 

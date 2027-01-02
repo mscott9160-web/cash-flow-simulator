@@ -144,14 +144,21 @@ function federalHolidays(year: number) {
 }
 
 /**
+ * Whether a day is a federal holiday as observed. New Year's Day on a Saturday is observed on Friday, December 31,
+ * so that day is one of the next year's holidays. As is_holiday in backend/core/business_days.py.
+ */
+function isHoliday(date: string) {
+  const year = Number(date.slice(0, 4));
+  return federalHolidays(year).has(date) || federalHolidays(year + 1).has(date);
+}
+
+/**
  * The business day the server counts a payment on: `direction` 1 for the next one, -1 for the one before.
- * The same steps and holiday years as shift_business_day in backend/core/business_days.py.
+ * The same steps as shift_business_day in backend/core/business_days.py.
  */
 export function shiftBusinessDay(date: string, direction: 1 | -1) {
-  const year = Number(date.slice(0, 4));
-  const holidays = new Set([...federalHolidays(year), ...federalHolidays(year + direction)]);
   const day = utcDay(date);
-  while ([0, 6].includes(day.getUTCDay()) || holidays.has(isoDay(day)))
+  while ([0, 6].includes(day.getUTCDay()) || isHoliday(isoDay(day)))
     day.setUTCDate(day.getUTCDate() + direction);
   return isoDay(day);
 }
@@ -159,8 +166,8 @@ export function shiftBusinessDay(date: string, direction: 1 | -1) {
 /**
  * Whether the weekend and holiday rule moved this payment, as backend/core/projection.py does: money coming in on a
  * day that is not a business day comes on the business day before, and a bill that cannot move is paid on the next
- * business day. Only a payment on exactly that day counts. A saved move from a suggestion wins on the server, even
- * for a bill changed to "cannot move" since, so a payment with one was moved by the suggestion, not the rule.
+ * business day. Only a payment on exactly that day counts. The server leaves out a move from a suggestion for a bill
+ * that cannot move, so only a paid-early mark puts such a bill on another day.
  */
 export function movedByRule(
   event: Dated,
@@ -171,12 +178,6 @@ export function movedByRule(
     enabled?: boolean;
     flexibility?: string;
   }[],
-  overrides: {
-    item_id: number;
-    bill_name: string;
-    occurrence_date: string;
-    paid_early?: boolean;
-  }[],
 ) {
   if (event.kind === "income")
     return (
@@ -186,13 +187,7 @@ export function movedByRule(
   if (event.paid_early || event.posted_date <= event.source_date) return false;
   const bill = billOf(event, bills);
   if (bill?.flexibility !== "FIXED") return false;
-  const suggested = overrides.some(
-    (move) =>
-      !move.paid_early &&
-      move.occurrence_date === event.source_date &&
-      (move.item_id === bill.item_id || (event.item_id == null && move.bill_name === event.name)),
-  );
-  return !suggested && event.posted_date === shiftBusinessDay(event.source_date, 1);
+  return event.posted_date === shiftBusinessDay(event.source_date, 1);
 }
 
 /** The tag beside a payment the weekend and holiday rule moved. */

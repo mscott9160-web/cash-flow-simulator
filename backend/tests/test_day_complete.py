@@ -118,9 +118,10 @@ def test_a_bill_cannot_move_onto_a_complete_day(plan):
     assert paid() == ["2026-12-30"]
 
 
-@pytest.mark.parametrize("due, flexibility", [("2026-12-28", "FLEXIBLE"), ("2026-12-26", "FIXED")])  # The 26th is a Saturday, paid on Monday.
-def test_a_bill_cannot_move_away_from_a_complete_day(plan, due, flexibility):
-    bill = {"name": "Rent", "amount": "700", "flexibility": flexibility, "recurrence": {"kind": "ONCE", "anchor": due}}
+@pytest.mark.parametrize("flexibility", ["FLEXIBLE", "WINDOW"])
+def test_a_bill_cannot_move_away_from_a_complete_day(plan, flexibility):
+    due = "2026-12-28"
+    bill = {"name": "Rent", "amount": "700", "flexibility": flexibility, "window_start": 20, "window_end": 31, "recurrence": {"kind": "ONCE", "anchor": due}}
     bill_id = web.post(f"{plan}/bills", json=bill).json()["id"]
 
     def move(to, occurrence=due):
@@ -148,11 +149,13 @@ def test_a_bill_cannot_move_away_from_a_complete_day(plan, due, flexibility):
     assert move("2026-12-30").status_code == 200
 
 
-def test_a_bill_due_on_a_weekend_balance_date_can_still_move(plan):
+def test_a_bill_that_cannot_move_is_not_moved_even_from_a_weekend(plan):
     bill = {"name": "Rent", "amount": "700", "flexibility": "FIXED", "recurrence": {"kind": "ONCE", "anchor": "2026-12-26"}}
     bill_id = web.post(f"{plan}/bills", json=bill).json()["id"]
     web.put(plan, json={**BALANCE, "as_of": "2026-12-26", "day_complete": True})  # It is paid on Monday.
-    assert web.post(f"{plan}/overrides", json={"item_id": bill_id, "occurrence_date": "2026-12-26", "new_date": "2026-12-30"}).status_code == 200
+    refused = web.post(f"{plan}/overrides", json={"item_id": bill_id, "occurrence_date": "2026-12-26", "new_date": "2026-12-30"})
+    assert refused.status_code == 422
+    assert [day["date"] for day in web.get(f"{plan}/projection").json() if day["events"]] == ["2026-12-28"]
     assert web.post(f"{plan}/overrides", json={"item_id": 999, "occurrence_date": "2026-12-28", "new_date": "2026-12-30"}).status_code == 404
 
 
@@ -171,9 +174,9 @@ def test_a_bill_paid_before_the_balance_date_cannot_move(plan, day_complete):
     rent, phone, gym = add("Rent", "2026-12-28"), add("Phone", "2026-12-28"), add("Gym", "2026-12-26", "FIXED")  # A Saturday, paid on Monday the 28th.
     assert move(phone, "2026-12-28", "2026-12-30").status_code == 200
     web.put(plan, json={**BALANCE, "as_of": "2026-12-29", "day_complete": day_complete})
-    for item_id, due in ((rent, "2026-12-28"), (gym, "2026-12-26")):
-        refused = move(item_id, due, "2026-12-30")
-        assert (refused.status_code, refused.json()["detail"]) == (422, "Your balance already includes this payment.")
+    refused = move(rent, "2026-12-28", "2026-12-30")
+    assert (refused.status_code, refused.json()["detail"]) == (422, "Your balance already includes this payment.")
+    assert move(gym, "2026-12-26", "2026-12-30").status_code == 422  # It cannot move at all.
     assert paid() == [("Phone", "2026-12-30")]
     replaced = move(phone, "2026-12-28", "2026-12-31")
     assert replaced.status_code == 200
@@ -255,6 +258,17 @@ def _workday(day, step):
     return day
 
 
+def _inside_window(bill, day, new):
+    """A move counts for a bill that can move; for one with a window, only to a day of it in the same month."""
+    if new is None or bill.flexibility == Flexibility.FIXED:
+        return False
+    if bill.flexibility == Flexibility.FLEXIBLE:
+        return True
+    last = calendar.monthrange(day.year, day.month)[1]
+    first_day = min(bill.window_start, last)
+    return (new.year, new.month) == (day.year, day.month) and first_day <= new.day <= max(first_day, min(bill.window_end, last))
+
+
 def _simple_closings(account, incomes, bills, horizon, moved):
     changes = {}
     for offset in range(-40, horizon + 40):
@@ -263,7 +277,8 @@ def _simple_closings(account, incomes, bills, horizon, moved):
             paid = _workday(day, -1)
             changes[paid] = changes.get(paid, 0) + _due(income.recurrence, day) * income.amount
         for bill in bills:
-            paid = moved.get((bill.item_id, day)) or (_workday(day, 1) if bill.flexibility == Flexibility.FIXED else day)
+            paid = moved.get((bill.item_id, day)) if _inside_window(bill, day, moved.get((bill.item_id, day))) else None
+            paid = paid or (_workday(day, 1) if bill.flexibility == Flexibility.FIXED else day)
             changes[paid] = changes.get(paid, 0) - _due(bill.recurrence, day) * bill.amount
     if account.day_complete:
         changes[account.as_of] = 0
@@ -313,7 +328,9 @@ def test_random_plans_match_a_separate_calculation():
         left_out += account.day_complete and bool(project(other, incomes, bills, 1, _overrides(moved))[0].events)
 
         for move in optimize_schedule(account, incomes, bills, horizon, _overrides(moved)).moves:
-            before = moved.get((move.item_id, move.original_date), move.original_date)
+            bill = next(bill for bill in bills if bill.item_id == move.item_id)
+            saved = moved.get((move.item_id, move.original_date))
+            before = saved if _inside_window(bill, move.original_date, saved) else move.original_date
             assert not account.day_complete or account.as_of not in (before, move.new_date)
             moved[move.item_id, move.original_date] = move.new_date
             closings = _simple_closings(account, incomes, bills, horizon, moved)
