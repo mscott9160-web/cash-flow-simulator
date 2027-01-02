@@ -434,12 +434,11 @@ const useCalendarStyles = themed((color) =>
     // Wraps at large text instead of cutting a label off.
     switch: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginBottom: 14 },
     switchChoice: { minHeight: 44, minWidth: 88, alignItems: "center", justifyContent: "center" },
+    // Part of the page under the switch, as the list of days is, not a card of its own. As on the website.
     card: {
-      backgroundColor: color.panel,
-      borderWidth: 1,
-      borderColor: color.line,
-      borderRadius: radii.lg,
-      padding: spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: color.line,
+      paddingTop: spacing.md,
     },
     monthRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
     // Georgia, as the list's heading.
@@ -456,8 +455,7 @@ const useCalendarStyles = themed((color) =>
       minHeight: 44,
       paddingHorizontal: spacing.md,
       marginRight: spacing.xs,
-      borderRadius: radii.xl,
-      borderWidth: 1,
+      borderWidth: 1, // Square corners, as the List, Week and Month buttons.
       borderColor: color.control,
       alignItems: "center",
       justifyContent: "center",
