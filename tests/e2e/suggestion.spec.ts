@@ -5,6 +5,7 @@ import { plan, TODAY } from "./plans";
 
 type Move = Optimization["moves"][number];
 const APPLY = "Apply this change →";
+const NOT_ADVICE = "An estimate from your plan, not financial advice.";
 const ONLY_HERE =
   "This only changes your plan here. It does not move a real payment or ask the company for a new date.";
 const REASON =
@@ -82,7 +83,8 @@ test("every state uses the exact words, and only a move can be applied", async (
     canApply = false,
   ) {
     await mockPlan(page, days, rest);
-    await expect(panel(page)).toHaveText(["↗Suggested change", ...lines].join(""));
+    // Every state ends with the same note.
+    await expect(panel(page)).toHaveText(["↗Suggested change", ...lines, NOT_ADVICE].join(""));
     for (const button of [apply(page), topApply(page)])
       await expect(button).toHaveCount(canApply ? 1 : 0);
     await expect(
@@ -218,7 +220,8 @@ test("a move finds its bill by number, not by name", async ({ page }) => {
   answers.bills = [other as SavedItem];
   await page.reload();
   await expect(panel(page)).toHaveText(
-    "↗Suggested changeMove Insurance from Dec 18 to Dec 22This bill is no longer in your plan. Refresh to see a new suggestion.",
+    "↗Suggested changeMove Insurance from Dec 18 to Dec 22This bill is no longer in your plan. Refresh to see a new suggestion." +
+      NOT_ADVICE,
   );
   await expect(apply(page)).toHaveCount(0);
 });

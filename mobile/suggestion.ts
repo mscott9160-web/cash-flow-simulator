@@ -120,6 +120,8 @@ export const thingsToCheck = [
 ];
 export const ONLY_HERE =
   "This only changes your plan here. It does not move a real payment or ask the company for a new date.";
+/** On the suggestion card, in the same words as Safe to spend and the what-if result. */
+export const NOT_ADVICE = "An estimate from your plan, not financial advice.";
 export const BILL_GONE = "This bill is no longer in your plan. Refresh to see a new suggestion.";
 
 const between = ({ window_start, window_end }: Bill) =>

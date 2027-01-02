@@ -43,31 +43,55 @@ function contrast(first: string, second: string) {
   return (light + 0.05) / (dark + 0.05);
 }
 
-test("the web and the phone have the same text sizes, spaces and corners", async ({ page }) => {
-  await page.goto("/");
-  const expected = Object.fromEntries([
-    // The web writes text sizes in rem (16px to 1rem), so they follow the browser's text size.
-    ...Object.entries(fontSizes).map(([name, size]) => [`--text-${name}`, `${size / 16}rem`]),
-    ...Object.entries(spacing).map(([name, size]) => [`--space-${name}`, `${size}px`]),
-    ...Object.entries(radii).map(([name, size]) => [`--radius-${name}`, `${size}px`]),
-  ]);
-  // Every token the web page has, so one that is only on the web is caught too.
-  const onWeb = await page.evaluate(() => {
-    const style = getComputedStyle(document.documentElement);
-    return Object.fromEntries(
-      [...document.styleSheets]
-        .flatMap((sheet) => [...sheet.cssRules])
-        .flatMap((rule) => (rule instanceof CSSStyleRule ? [...rule.style] : []))
-        .filter((name) => /^--(text|space|radius)-/.test(name))
-        .map((name) => [name, style.getPropertyValue(name).trim()]),
+/**
+ * A size as a number and its unit, so ".875rem", "0.875rem" and "0.8750rem" are the same.
+ * The production build shortens "0.875rem" to ".875rem", and a plain 0 may lose its unit.
+ */
+function sizeOf(value: string) {
+  const match = /^(-?(?:\d+\.?\d*|\.\d+))(rem|px)?$/.exec(value.trim());
+  if (!match) return value;
+  const number = Number(match[1]);
+  return number === 0 ? "0" : `${number}${match[2] ?? ""}`;
+}
+
+// Locally also the production build (playwright.config.ts), whose CSS is minified: ".875rem".
+const builds = [["the dev server", "/"]];
+if (!process.env.STAGING_WEB_URL && process.env.E2E_PREVIEW_PORT)
+  builds.push(["the production build", `http://127.0.0.1:${process.env.E2E_PREVIEW_PORT}/`]);
+
+for (const [build, address] of builds)
+  test(`the web and the phone have the same text sizes, spaces and corners, on ${build}`, async ({
+    page,
+  }) => {
+    await page.goto(address);
+    const expected = Object.fromEntries(
+      [
+        // The web writes text sizes in rem (16px to 1rem), so they follow the browser's text size.
+        ...Object.entries(fontSizes).map(([name, size]) => [`--text-${name}`, `${size / 16}rem`]),
+        ...Object.entries(spacing).map(([name, size]) => [`--space-${name}`, `${size}px`]),
+        ...Object.entries(radii).map(([name, size]) => [`--radius-${name}`, `${size}px`]),
+      ].map(([name, value]) => [name, sizeOf(value)]),
     );
+    // Every token the web page has, so one that is only on the web is caught too.
+    const onWeb = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return Object.fromEntries(
+        [...document.styleSheets]
+          .flatMap((sheet) => [...sheet.cssRules])
+          .flatMap((rule) => (rule instanceof CSSStyleRule ? [...rule.style] : []))
+          .filter((name) => /^--(text|space|radius)-/.test(name))
+          .map((name) => [name, style.getPropertyValue(name).trim()]),
+      );
+    });
+    expect(Object.keys(onWeb).length).toBeGreaterThan(0);
+    expect(
+      Object.fromEntries(Object.entries(onWeb).map(([name, value]) => [name, sizeOf(value)])),
+    ).toEqual(expected);
+    const serif = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--serif").trim(),
+    );
+    expect(serif.split(",")[0]).toBe(fonts.serif);
   });
-  expect(onWeb).toEqual(expected);
-  const serif = await page.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue("--serif").trim(),
-  );
-  expect(serif.split(",")[0]).toBe(fonts.serif);
-});
 
 for (const [theme, palette] of Object.entries(palettes))
   test(`${theme} colors match the palette and have enough contrast`, async ({ page }) => {
@@ -148,7 +172,7 @@ test("all text is readable in every theme", async ({ page }) => {
   for (const name of names.slice(1)) {
     await openSettings(page);
     await choice(page, name).check();
-    for (const tab of ["Settings", "Assumptions", "Income", "Bills", "Projection"]) {
+    for (const tab of ["Settings", "How it works", "Income", "Bills", "Projection"]) {
       await page.getByRole("button", { name: tab, exact: true }).click();
       expect.soft(await faintText(page), `${name}, ${tab}`).toEqual([]);
     }

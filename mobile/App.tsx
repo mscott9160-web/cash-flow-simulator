@@ -80,6 +80,7 @@ import {
   MOVABILITY_QUESTION,
   movabilityChoices,
   movableReason,
+  NOT_ADVICE,
   ONLY_HERE,
   showsMove,
   suggestionState,
@@ -1037,6 +1038,13 @@ function confirmDeleteAccount(token: string, onDeleted: () => void) {
 }
 
 type MobileTab = "projection" | "income" | "bills" | "assumptions";
+/** The small label above each tab's title, the same words as on the website. */
+const KICKERS: Record<MobileTab, string> = {
+  projection: "YOUR NEXT 90 DAYS",
+  income: "YOUR PLAN",
+  bills: "YOUR PLAN",
+  assumptions: "THE RULES",
+};
 
 function TabbedDashboard({
   token,
@@ -1114,7 +1122,8 @@ function TabbedDashboard({
     { key: "projection", label: "Projection", icon: "analytics-outline" },
     { key: "income", label: "Income", icon: "arrow-down-circle-outline" },
     { key: "bills", label: "Bills", icon: "receipt-outline" },
-    { key: "assumptions", label: "Assumptions", icon: "information-circle-outline" },
+    // Named "How it works" for people (owner decision, 2027-01-01). The key stays the same.
+    { key: "assumptions", label: "How it works", icon: "information-circle-outline" },
   ];
   // Like the website: the Income tab adds income, everywhere else adds a bill.
   const openAdd = (kind: "income" | "bill") => {
@@ -1141,12 +1150,8 @@ function TabbedDashboard({
       <NavigationTabs tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
       <View style={styles.heading}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.kicker}>YOUR NEXT 90 DAYS</Text>
-          <Text style={styles.title}>
-            {activeTab === "projection"
-              ? "Cash, in focus."
-              : tabs.find((tab) => tab.key === activeTab)?.label}
-          </Text>
+          <Text style={styles.kicker}>{KICKERS[activeTab]}</Text>
+          <Text style={styles.title}>{tabs.find((tab) => tab.key === activeTab)?.label}</Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -1317,7 +1322,7 @@ function MobileSettings({
         <Sheet>
           <View style={styles.sheetHeader}>
             <View>
-              <Text style={styles.kicker}>ACCOUNT</Text>
+              <Text style={styles.kicker}>YOUR ACCOUNT</Text>
               <Text style={styles.sectionTitle}>Settings</Text>
             </View>
             <Pressable
@@ -1371,7 +1376,7 @@ function MobileSettings({
             </Pressable>
           </View>
           <View style={accountActionStyles.dangerZone}>
-            <Text style={styles.kicker}>DANGER ZONE</Text>
+            <Text style={styles.kicker}>CANNOT BE UNDONE</Text>
             <Text style={accountActionStyles.settingsTitle}>Delete account</Text>
             <Text style={[styles.muted, { marginTop: 6 }]}>
               Permanently delete this account, saved items, and changes to your plan.
@@ -1714,9 +1719,7 @@ function ItemsTab({
   return (
     <>
       <View style={itemStyles.itemsHeader}>
-        <Text style={styles.sectionTitle}>
-          {kind === "income" ? "Saved income" : "Saved bills"}
-        </Text>
+        <Text style={styles.sectionTitle}>{kind === "income" ? "Your income" : "Your bills"}</Text>
         <Text style={styles.muted}>
           {items.length ? `${items.length} saved` : "Nothing saved yet"}
         </Text>
@@ -1754,23 +1757,24 @@ function AssumptionsTab() {
   const styles = useStyles();
   return (
     <View style={styles.panel}>
-      <Text style={styles.sectionTitle}>Planning assumptions</Text>
-      <Text style={[styles.intro, { marginTop: spacing.md }]}>USD and 90-day horizon</Text>
+      <Text style={styles.sectionTitle}>The rules your plan follows</Text>
+      <Text style={[styles.intro, { marginTop: spacing.md }]}>Money and dates</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
         Projections use US dollars and cents, and cover 90 days from your balance date. Bills and
-        income dated that day are counted, unless you say they have already gone through. US federal
-        holidays and weekends are non-business days. Safe to spend looks from today to the end of
-        the projection, and counts today's bills and income. What if I buy this? counts a purchase
-        on the day you pick, even on a weekend, and never changes your plan.
+        income dated that day are counted, unless you say they have already gone through. Saturdays,
+        Sundays, and US federal holidays are not business days. Safe to spend looks from today to
+        the end of the projection, and counts today's bills and income. What if I buy this? counts a
+        purchase on the day you pick, even on a weekend, and never changes your plan.
       </Text>
-      <Text style={[styles.intro, { marginTop: spacing.xxl }]}>Posting and scheduling rules</Text>
+      <Text style={[styles.intro, { marginTop: spacing.xxl }]}>When pay and bills are counted</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
-        Income shifts to the prior business day. Fixed bills shift to the next business day when
-        needed. Window and flexible bills use their scheduled date in the baseline, with eligible
-        business-day dates available for recommendations. Variable bills use the high end of their
-        variance as a stress amount.
+        Money due to come in on a day that is not a business day comes on the business day before. A
+        fixed bill due on a day that is not a business day is paid on the next business day. A bill
+        that can move is counted on its due date, and a suggestion may move it to another business
+        day it allows. A bill whose amount changes is counted at its highest expected amount, to be
+        safe.
       </Text>
-      <Text style={[styles.intro, { marginTop: spacing.xxl }]}>Advisory only</Text>
+      <Text style={[styles.intro, { marginTop: spacing.xxl }]}>Not financial advice</Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
         Projections are estimates, not financial advice. Suggested changes only change your plan
         here. They never move a payment.
@@ -2058,6 +2062,7 @@ function SuggestionPanel({
           </View>
         </View>
       ) : null}
+      <Text style={styles.safeNote}>{NOT_ADVICE}</Text>
     </View>
   );
 }

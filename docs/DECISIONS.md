@@ -137,7 +137,7 @@ UI and UX polish before launch (owner decision, 2026-12-31). The whole team revi
 
 - **Order:** first a safety net (screenshot baselines, automatic accessibility checks, a large-text check on web and phone), then one change per pull request: base style fixes and the logo, shared sizes and spacing for web and phone, text that grows with the person's text size with nothing under 12px, clearer headers and wording, tidier item rows and Settings, grouped quiet days in the list, a calendar that matches the rest of the app, and an easier phone-width dashboard.
 - **Logo:** "$" on the website and the phone.
-- **"Assumptions" becomes "Spending".**
+- **"Assumptions" becomes "How it works".** Decided as "Spending" on 2026-12-31; the owner changed it to "How it works" on 2027-01-01, because the page holds the rules the plan follows, not spending.
 - **Text size:** the full change to sizes that follow the person's setting, done now, not only a 12px minimum.
 - **A small 90-day chart on the phone app** (exception to the freeze).
 - **"An estimate from your plan, not financial advice"** also appears on the what-if result and the suggestion card.

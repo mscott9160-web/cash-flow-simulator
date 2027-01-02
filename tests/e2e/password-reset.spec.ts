@@ -5,7 +5,9 @@ import { PASSWORD as oldPassword, signUp as register, startPlan } from "./start"
 const newPassword = "a-different-synthetic-password";
 
 const newEmail = () => `reset-${crypto.randomUUID()}@example.com`;
-const projection = (page: Page) => page.getByRole("heading", { name: "Projection", exact: true });
+// A new account has no plan yet, so it opens on setup.
+const projection = (page: Page) =>
+  page.getByRole("heading", { name: "Set up your plan", exact: true });
 
 async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("Email address").fill(email);

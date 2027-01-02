@@ -24,12 +24,12 @@ async function snap(page: Page, name: string) {
 }
 
 for (const width of WIDTHS)
-  for (const tab of ["Projection", "Bills", "Settings"] satisfies Tab[])
+  for (const tab of ["Projection", "Bills", "How it works", "Settings"] satisfies Tab[])
     test(`${tab} at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: HEIGHT });
       await openUiPlan(page, "light");
       await openTab(page, tab);
-      await snap(page, `${tab.toLowerCase()}-${width}`);
+      await snap(page, `${tab.toLowerCase().replaceAll(" ", "-")}-${width}`);
     });
 
 for (const width of [1440, 390]) {

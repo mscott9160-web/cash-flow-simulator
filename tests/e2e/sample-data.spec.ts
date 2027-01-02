@@ -69,7 +69,7 @@ async function register(page: Page, email: string) {
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /Create my workspace/ }).click();
-  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your plan", exact: true })).toBeVisible();
 }
 
 async function deleteAccount(page: Page) {
@@ -135,7 +135,7 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   const sent = await (await request).headerValue("authorization");
   expect(sent === `Bearer ${sampleToken}`, "Delete used the sample's own token").toBe(true);
   await expect(banner(other)).toHaveCount(0);
-  await expect(other.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "Set up your plan", exact: true })).toBeVisible();
   const kept = await page.evaluate(() => localStorage.getItem("cashflow-access-token"));
   expect(kept === realToken, "The real tab kept its own token").toBe(true);
   await page.evaluate(() => localStorage.clear());
@@ -145,7 +145,7 @@ test("the sample and a real account never mix across tabs", async ({ page, conte
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /Sign in to cashflow/ }).click();
-  await expect(page.getByRole("heading", { name: "Projection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your plan", exact: true })).toBeVisible();
   await deleteAccount(page);
 });
 
