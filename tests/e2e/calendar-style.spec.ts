@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { openUiPlan } from "./uiPlan";
 
@@ -46,13 +47,13 @@ test("the week shows a moved payment with the list's tag", async ({ page }) => {
   await page.getByRole("button", { name: "Next week" }).click();
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(panel(page).locator(".calendar h3")).toHaveText("Week of Dec 27");
-  const rent = panel(page).getByRole("button", { name: /^Monday, December 28: / });
+  const rent = panel(page).getByRole("button", { name: /^Mon, Dec 28: / });
   await expect(rent.locator(".moved-tag")).toHaveText("Moved from Dec 26");
   await expect(rent).toHaveAccessibleName(
-    "Monday, December 28: $240, OK, 1 bill. Rent −$700, Moved from Dec 26",
+    "Mon, Dec 28: $240. Rent −$700, Moved from Dec 26. OK, 1 bill",
   );
   // A payment on its own date has no tag.
-  const card = panel(page).getByRole("button", { name: /^Wednesday, December 30: / });
+  const card = panel(page).getByRole("button", { name: /^Wed, Dec 30: / });
   await expect(card.locator(".moved-tag, .paid-tag")).toHaveCount(0);
 });
 
@@ -63,7 +64,7 @@ test("the month marks a moved payment's day and names it", async ({ page }) => {
   const day = panel(page).getByRole("button", { name: /^Monday, December 28: / });
   await expect(day.locator(".calendar-moved")).toHaveText("Moved");
   await expect(day).toHaveAccessibleName(
-    "Monday, December 28: $240, OK, 1 bill. Rent, Moved from Dec 26",
+    "Monday, December 28: $240, Moved, OK, 1 bill. Rent, Moved from Dec 26",
   );
   await expect(panel(page).locator(".calendar-moved")).toHaveCount(1);
 });
@@ -104,3 +105,80 @@ test("at a 32px text size and 320px wide, the week and month do not scroll sidew
     expect(sideways, view).toBe(0);
   }
 });
+
+test("at a 32px text size and 320px wide, no month day number or amount is cut off", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openUiPlan(page);
+  await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+  await show(page, "Month");
+  for (const month of ["December 2026", "January 2027"]) {
+    await expect(panel(page).locator(".calendar h3")).toHaveText(month);
+    const cut = await panel(page)
+      .locator(".calendar-grid")
+      .evaluate((grid) =>
+        [...grid.querySelectorAll(".calendar-day")].flatMap((cell) => {
+          const outer = cell.getBoundingClientRect();
+          return [...cell.querySelectorAll<HTMLElement>(".calendar-number, .calendar-amount")]
+            .filter((part) => part.offsetParent !== null)
+            .filter((part) => {
+              const inner = part.getBoundingClientRect();
+              return (
+                part.scrollWidth > part.clientWidth + 1 ||
+                inner.left < outer.left - 0.5 ||
+                inner.right > outer.right + 0.5
+              );
+            })
+            .map((part) => part.textContent);
+        }),
+      );
+    expect(cut, month).toEqual([]);
+    const smallestNumber = await panel(page)
+      .locator(".calendar-number")
+      .evaluateAll((numbers) =>
+        Math.min(...numbers.map((n) => parseFloat(getComputedStyle(n).fontSize))),
+      );
+    expect(smallestNumber).toBeGreaterThanOrEqual(12);
+    await panel(page).getByRole("button", { name: "Next month" }).click();
+  }
+});
+
+/*
+ * axe on the Week and Month views, in both themes: the week with today, the week with the moved payment
+ * and the days below zero, and the months with rounded amounts ($1k, $1.6k). Label in Name
+ * (label-content-name-mismatch) is an experimental axe rule, so it is asked for by name.
+ */
+const WCAG_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const problems = async (page: Page) => {
+  const found = [];
+  for (const builder of [
+    new AxeBuilder({ page }).include("section.activity").withTags(WCAG_AA),
+    new AxeBuilder({ page }).include("section.activity").withRules(["label-content-name-mismatch"]),
+  ]) {
+    const results = await builder.analyze();
+    found.push(
+      ...results.violations.map((violation) => ({
+        rule: violation.id,
+        targets: violation.nodes.map((node) => node.target.join(" ")),
+      })),
+    );
+  }
+  return found;
+};
+for (const theme of ["light", "dark"])
+  for (const view of ["Week", "Month"] as const)
+    test(`the ${view.toLowerCase()} has no axe issues in the ${theme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openUiPlan(page, theme);
+      await show(page, view);
+      const next = panel(page).getByRole("button", { name: `Next ${view.toLowerCase()}` });
+      const shown = view === "Week" ? [0, 2] : [0, 1];
+      for (let step = 0; step <= shown[1]; step++) {
+        if (shown.includes(step)) {
+          const heading = await panel(page).locator(".calendar h3").textContent();
+          expect(await problems(page), heading!).toEqual([]);
+        }
+        if (step < shown[1]) await next.click();
+      }
+    });

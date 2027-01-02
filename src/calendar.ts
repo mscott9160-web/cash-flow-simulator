@@ -288,14 +288,26 @@ export function longDate(date: string) {
 }
 
 /**
- * What a screen reader says for a day: "Tuesday, March 4: $212, under your cushion, 2 bills".
- * The device's own date today starts with "Today, ".
+ * A balance as a month day says it: the cell's own short amount first, so the name holds what the cell
+ * shows, and the exact amount after it when the cell rounds: "$240", "$1.6k ($1,640)".
  */
-export function dayLabel(day: Day, cushion: string | number, today = "") {
+export function shownBalance(value: string | number) {
+  const shown = cellAmount(value);
+  const exact = money(Number(value));
+  return shown.replace("−", "-") === exact ? exact : `${shown} (${exact.replace("-", "−")})`;
+}
+
+/**
+ * What a screen reader says for a month day: "Tuesday, March 4: $212, under your cushion, 2 bills".
+ * The device's own date today starts with "Today, ". A day with a moved payment says "Moved" after the
+ * amount, as the cell shows it.
+ */
+export function dayLabel(day: Day, cushion: string | number, today = "", moved = false) {
   const date = `${day.date === today ? "Today, " : ""}${longDate(day.date)}`;
   const status = statusWords[dayStatus(day.closing_balance, cushion)];
   const words = status === "OK" ? status : status.toLowerCase();
-  return `${date}: ${money(Number(day.closing_balance))}, ${words}, ${itemsText(day.events)}`;
+  const balance = `${shownBalance(day.closing_balance)}${moved ? ", Moved" : ""}`;
+  return `${date}: ${balance}, ${words}, ${itemsText(day.events)}`;
 }
 
 type Event = NonNullable<NamedDay["events"]>[number];
@@ -323,9 +335,25 @@ export function movedSuffix<E extends Event>(
 }
 
 /**
- * A week row also names what is due, after the day's own label:
- * "Friday, December 18: $240, OK, 1 bill. Phone −$60". A bill marked paid early or moved by the weekend
- * and holiday rule says so, as in the list: "Phone −$60, Paid early (due Dec 28)", "Rent −$700, Moved from Dec 26".
+ * A month day's full name: its label, and which payments moved and from when.
+ * "Monday, December 28: $240, Moved, OK, 1 bill. Rent, Moved from Dec 26".
+ */
+export function monthDayLabel<E extends Event>(
+  day: Day & { events?: E[] },
+  cushion: string | number,
+  today: string,
+  short: (date: string) => string,
+  isMoved?: IsMoved<E>,
+) {
+  const moved = movedSuffix(day, short, isMoved);
+  return `${dayLabel(day, cushion, today, Boolean(moved))}${moved}`;
+}
+
+/**
+ * A week row says what it shows, in the same order, then the rest: the date, the balance, each bill and
+ * pay with its tag, then the status and count. "Fri, Dec 18: $940. Phone −$60. OK, 1 bill". A bill marked
+ * paid early or moved by the weekend and holiday rule says so, as in the list:
+ * "Phone −$60, Paid early (due Dec 28)", "Rent −$700, Moved from Dec 26". Today's row: "Wed, Dec 16, Today: ".
  */
 export function weekRowLabel<E extends Event>(
   day: Omit<NamedDay, "events"> & { events?: E[] },
@@ -338,5 +366,11 @@ export function weekRowLabel<E extends Event>(
     const tag = eventTag(event, short, isMoved);
     return `${event.name} ${eventAmount(event.amount)}${tag ? `, ${tag}` : ""}`;
   });
-  return [dayLabel(day, cushion, today), ...(named.length ? [named.join(", ")] : [])].join(". ");
+  const date = `${rowDate(day.date)}${day.date === today ? ", Today" : ""}`;
+  const status = statusWords[dayStatus(day.closing_balance, cushion)];
+  return [
+    `${date}: ${eventAmount(day.closing_balance)}`,
+    ...(named.length ? [named.join(", ")] : []),
+    `${status}, ${itemsText(day.events)}`,
+  ].join(". ");
 }

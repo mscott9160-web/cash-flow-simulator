@@ -4,9 +4,9 @@ import {
   calendarMonths,
   calendarWeeks,
   cellAmount,
-  dayLabel,
   eventAmount,
   eventTag,
+  monthDayLabel,
   monthGrid,
   monthName,
   monthOf,
@@ -208,11 +208,13 @@ function MonthCalendar({ days, cushion, isMoved, onOpen }: CalendarProps) {
                         className={`calendar-day ${cell.status}${
                           cell.projected.events.length ? " has-events" : ""
                         }${cell.date === today ? " today" : ""}`}
-                        aria-label={`${dayLabel(cell.projected, cushion, today)}${movedSuffix(
+                        aria-label={monthDayLabel(
                           cell.projected,
+                          cushion,
+                          today,
                           shortDate,
                           isMoved,
-                        )}`}
+                        )}
                         onClick={() => onOpen(cell.projected!)}
                       >
                         <span className="calendar-number">{cell.day}</span>
@@ -223,7 +225,10 @@ function MonthCalendar({ days, cushion, isMoved, onOpen }: CalendarProps) {
                           {cellAmount(cell.projected.closing_balance)}
                         </span>
                         {movedSuffix(cell.projected, shortDate, isMoved) && (
-                          <span className="calendar-moved">Moved</span>
+                          <>
+                            {" "}
+                            <span className="calendar-moved">Moved</span>
+                          </>
                         )}
                         {cell.projected.events.length > 0 && <i className="calendar-dot"></i>}
                       </button>
@@ -276,22 +281,33 @@ function WeekCalendar({ days, cushion, isMoved, onOpen }: CalendarProps) {
                 aria-label={weekRowLabel(cell.projected, cushion, today, shortDate, isMoved)}
                 onClick={() => onOpen(cell.projected!)}
               >
+                {/* Real spaces between the parts, so the name holds the text as it reads. */}
                 <span className="week-date">
-                  <span className="calendar-mark">{statusMarks[cell.status]}</span>
+                  <span className="calendar-mark">{statusMarks[cell.status]}</span>{" "}
                   {rowDate(cell.date)}
-                  {cell.date === today && <span className="week-today">Today</span>}
-                </span>
+                  {cell.date === today && (
+                    <>
+                      {" "}
+                      <span className="week-today">Today</span>
+                    </>
+                  )}
+                </span>{" "}
                 <span className="week-balance">{eventAmount(cell.projected.closing_balance)}</span>
+                {cell.projected.events.length > 0 && " "}
                 {cell.projected.events.length > 0 && (
                   <span className="week-items">
                     {cell.projected.events.map((event, index) => (
                       <span key={`${event.name}-${index}`} className={`week-item ${event.kind}`}>
+                        {index > 0 && " "}
                         {event.name} <em>{eventAmount(event.amount)}</em>
                         {/* The same tags as the list: paid early, or moved by the weekend rule. */}
                         {eventTag(event, shortDate, isMoved) && (
-                          <span className={event.paid_early ? "paid-tag" : "moved-tag"}>
-                            {eventTag(event, shortDate, isMoved)}
-                          </span>
+                          <>
+                            {" "}
+                            <span className={event.paid_early ? "paid-tag" : "moved-tag"}>
+                              {eventTag(event, shortDate, isMoved)}
+                            </span>
+                          </>
                         )}
                       </span>
                     ))}

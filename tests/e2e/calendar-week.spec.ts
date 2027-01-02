@@ -85,10 +85,10 @@ test("a week is seven rows from Sunday, with balances and every bill and pay by 
     "Sun, Dec 13",
     "Mon, Dec 14",
     "Tue, Dec 15",
-    "✓Wed, Dec 16Today",
-    "✓Thu, Dec 17",
-    "✓Fri, Dec 18",
-    "✓Sat, Dec 19",
+    "✓ Wed, Dec 16 Today",
+    "✓ Thu, Dec 17",
+    "✓ Fri, Dec 18",
+    "✓ Sat, Dec 19",
   ]);
   // The plan starts on December 16. The days before it say so, with no balance and no button.
   for (const [index, date] of ["Sun, Dec 13", "Mon, Dec 14", "Tue, Dec 15"].entries()) {
@@ -97,7 +97,7 @@ test("a week is seven rows from Sunday, with balances and every bill and pay by 
   }
   await expect(panel(page).locator("button.week-row")).toHaveCount(4);
 
-  const friday = button(page, "Friday, December 18: $240, OK, 1 bill. Phone −$60");
+  const friday = button(page, "Fri, Dec 18: $240. Phone −$60. OK, 1 bill");
   await expect(friday).toHaveClass(/\bok\b/);
   await expect(friday.locator(".week-balance")).toHaveText("$240");
   await expect(friday.locator(".calendar-mark")).toHaveText("✓");
@@ -113,10 +113,7 @@ test("a week is seven rows from Sunday, with balances and every bill and pay by 
   await expect(summary(page)).toHaveText(
     "In the week shown: no days below zero · lowest $90 on Dec 20 · 7 under your cushion · 1 bill",
   );
-  const sunday = button(
-    page,
-    "Sunday, December 20: $90, under your cushion, 1 bill. Car repair −$150",
-  );
+  const sunday = button(page, "Sun, Dec 20: $90. Car repair −$150. Under your cushion, 1 bill");
   await expect(sunday).toHaveClass(/\btight\b/);
   await expect(sunday.locator(".week-balance")).toHaveText("$90");
   await expect(sunday.locator(".calendar-mark")).toHaveText("~");
@@ -131,14 +128,12 @@ test("days below zero say so in words and marks, not only in red", async ({ page
   await expect(summary(page)).toHaveText(
     "In the week shown: below zero Dec 28–Jan 2 · lowest −$610 on Dec 28 · 1 under your cushion · 1 bill",
   );
-  const rent = button(page, "Monday, December 28: -$610, below zero, 1 bill. Rent −$700");
+  const rent = button(page, "Mon, Dec 28: −$610. Rent −$700. Below zero, 1 bill");
   await expect(rent).toHaveClass(/\bshort\b/);
   await expect(rent.locator(".week-balance")).toHaveText("−$610");
   await expect(rent.locator(".calendar-mark")).toHaveText("−");
   await expect(rent.locator(".week-item")).toHaveText("Rent −$700");
-  await expect(button(page, "Tuesday, December 29: -$610, below zero, no payments")).toContainText(
-    "−$610",
-  );
+  await expect(button(page, "Tue, Dec 29: −$610. Below zero, no payments")).toContainText("−$610");
   await expect(panel(page).locator(".week-row.short")).toHaveCount(6);
 
   await rent.click();
@@ -153,7 +148,7 @@ test("days below zero say so in words and marks, not only in red", async ({ page
   await expect(summary(page)).toHaveText(
     "In the week shown: below zero Jan 3 · lowest −$610 on Jan 3 · 1 income",
   );
-  await expect(button(page, "Monday, January 4: $290, OK, 1 income. Pay $900")).toBeVisible();
+  await expect(button(page, "Mon, Jan 4: $290. Pay $900. OK, 1 income")).toBeVisible();
 });
 
 test("the arrows stop at the projection's first and last week", async ({ page }) => {
@@ -183,7 +178,7 @@ test("Today goes back to the week or month with today, and marks it", async ({ p
   await expect(heading(page)).toHaveText("Week of Dec 13");
   const today = panel(page).locator(".week-row.today");
   await expect(today).toHaveCount(1);
-  await expect(today).toHaveAccessibleName("Today, Wednesday, December 16: $300, OK, no payments");
+  await expect(today).toHaveAccessibleName("Wed, Dec 16, Today: $300. OK, no payments");
   await expect(today.locator(".week-today")).toHaveText("Today");
 
   await view(page, "Month").click();
@@ -220,7 +215,7 @@ test("the week works from the keyboard", async ({ page }) => {
   await expect(heading(page)).toHaveText("Week of Dec 20");
   // Focus stays on Next week, so the next Tab reaches the week's first day.
   await page.keyboard.press("Tab");
-  await expect(panel(page).getByRole("button", { name: /^Sunday, December 20/ })).toBeFocused();
+  await expect(panel(page).getByRole("button", { name: /^Sun, Dec 20:/ })).toBeFocused();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator(".eyebrow")).toHaveText("Projected day");
@@ -229,7 +224,7 @@ test("the week works from the keyboard", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await panel(page)
-    .getByRole("button", { name: /^Monday, December 21/ })
+    .getByRole("button", { name: /^Mon, Dec 21:/ })
     .focus();
   await page.keyboard.press("Space");
   await expect(dialog).toContainText("No payments.");
@@ -237,7 +232,7 @@ test("the week works from the keyboard", async ({ page }) => {
 
 test("rows grow with the text size, and nothing in them is cut off", async ({ page }) => {
   await openWeek(page);
-  const row = button(page, "Friday, December 18: $240, OK, 1 bill. Phone −$60");
+  const row = button(page, "Fri, Dec 18: $240. Phone −$60. OK, 1 bill");
   const before = (await row.boundingBox())!.height;
   await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
   await expect.poll(async () => (await row.boundingBox())!.height).toBeGreaterThan(before * 1.5);

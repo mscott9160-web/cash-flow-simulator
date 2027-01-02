@@ -381,11 +381,11 @@ test("the Week view tags a bill paid early, and its day opens with the paid-earl
     .getByRole("button", { name: "Week" })
     .click();
   const row = activity.getByRole("button", {
-    name: "Friday, December 18: -$460, below zero, 2 bills. Rent −$700, Paid early (due Dec 28), Phone −$60",
+    name: "Fri, Dec 18: −$460. Rent −$700, Paid early (due Dec 28), Phone −$60. Below zero, 2 bills",
     exact: true,
   });
   await expect(row.locator(".week-item")).toHaveText([
-    "Rent −$700Paid early (due Dec 28)",
+    "Rent −$700 Paid early (due Dec 28)",
     "Phone −$60",
   ]);
   await expect(row.locator(".paid-tag")).toHaveText(["Paid early (due Dec 28)"]);

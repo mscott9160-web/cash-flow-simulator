@@ -1595,6 +1595,7 @@ a:focus-visible {
  * Sizes are in rem, so the cells grow with the person's text size.
  */
 .calendar {
+  container: calendar / inline-size;
   margin-top: var(--space-xl);
   padding-top: var(--space-lg);
   border-top: 1px solid var(--line);
@@ -1823,7 +1824,7 @@ button.week-row:focus-visible {
 .week-item .paid-tag,
 .week-item .moved-tag {
   max-width: 100%;
-  margin-left: 0.5rem;
+  margin-left: var(--space-xs); /* After a real space. */
   font-size: var(--text-sm);
 }
 .week-row.outside .week-date {
@@ -1841,6 +1842,7 @@ button.week-row:focus-visible {
   min-width: 1.5rem;
   min-height: 1.5rem;
   font-weight: 700;
+  white-space: nowrap; /* A two-digit day is never split. */
 }
 /* Today, on this device, when the plan covers it. */
 .calendar-day.today .calendar-number {
@@ -1939,6 +1941,43 @@ button.week-row:focus-visible {
   .calendar-amount,
   .calendar-moved {
     display: none;
+  }
+}
+/*
+ * Large text in a narrow calendar: a cell is only a little wider than a two-digit day. Less padding and
+ * spacing keep the day whole, with the mark on the line below. After the narrow-screen rules, which it
+ * overrides.
+ */
+@container calendar (max-width: 16rem) {
+  .calendar-grid {
+    width: calc(100% + 2px);
+    margin: var(--space-sm) -1px 0;
+    border-spacing: 1px;
+  }
+  .calendar-grid th,
+  .calendar-number {
+    /* A seventh of the calendar holds two letters or digits. Never under 12px or over the usual size. */
+    font-size: max(12px, min(var(--text-sm), 9cqi));
+  }
+  .calendar-grid th {
+    overflow-wrap: anywhere;
+  }
+  .calendar-day,
+  .calendar-day.ok {
+    justify-content: center;
+    min-height: 0;
+    padding: 2px 0;
+    text-align: center;
+  }
+  .calendar-number {
+    min-width: 0;
+  }
+  .calendar-day.today .calendar-number {
+    padding: 0 2px;
+  }
+  /* In the flow after the mark, so it never covers the day. */
+  .calendar-dot {
+    position: static;
   }
 }
 

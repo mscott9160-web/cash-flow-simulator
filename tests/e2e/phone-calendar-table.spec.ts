@@ -4,6 +4,7 @@ import {
   calendarMonths,
   cellAmount,
   dayLabel,
+  fitsInCell,
   dayStatus,
   itemCount,
   longDate,
@@ -243,6 +244,34 @@ test.describe("the amount in a phone day", () => {
     });
 });
 
+/*
+ * The room for a month amount at 12 points, in points, on phones from 360 to 411 wide (Sage's review of
+ * step 7). An amount that would not fit is left out, never cut short with "…" or shrunk below 12 points.
+ */
+test.describe("a month cell leaves out an amount that would not fit", () => {
+  const room = { 360: 32.6, 375: 34.7, 393: 37.3, 411: 39.9 };
+  for (const [text, scale, shownFrom] of [
+    ["$940", 1, 360],
+    ["$1k", 1, 360],
+    ["−$999", 1, 411],
+    ["$940", 1.15, 375],
+    ["−$1.6k", 1, null],
+    ["−$10.5k", 1, null],
+    ["$10.5k", 1.15, null],
+    ["Moved", 1, 411],
+    ["Moved", 1.15, null],
+  ] as const)
+    test(`${text} at ${scale}× text`, async () => {
+      for (const [width, points] of Object.entries(room))
+        expect(fitsInCell(text, points, scale), `${width} wide`).toBe(
+          shownFrom !== null && Number(width) >= shownFrom,
+        );
+    });
+  test("nothing shows before the cell is laid out", async () => {
+    expect(fitsInCell("$1", 0, 1)).toBe(false);
+  });
+});
+
 test.describe("what a screen reader says for a day on the phone", () => {
   const cell = (projected: ProjectedDay, cushion = 100) =>
     monthGrid(projected.date.slice(0, 7), [projected], cushion)
@@ -261,7 +290,7 @@ test.describe("what a screen reader says for a day on the phone", () => {
   });
   test("a quiet day that is fine", async () => {
     expect(dayLabel(cell(day("2027-03-07", 150.5)))).toBe(
-      "Sunday, March 7: $150.50, OK, no payments",
+      "Sunday, March 7: $151 ($150.50), OK, no payments",
     );
   });
   test("a day outside the projection", async () => {
@@ -382,10 +411,10 @@ test.describe("the week on the phone", () => {
     const days = [day("2027-03-10", -340, ["income", "bill"])];
     const [row] = weekGrid("2027-03-07", days, 0, "2027-03-10").filter((cell) => cell.projected);
     expect(weekRowLabel(row, short)).toBe(
-      "Today, Wednesday, March 10: -$340, below zero, 1 income, 1 bill. income 0 $10, bill 1 −$10",
+      "Wed, Mar 10, Today: −$340. income 0 $10, bill 1 −$10. Below zero, 1 income, 1 bill",
     );
     const quiet = weekGrid("2027-03-07", [day("2027-03-08", 5)]).find((cell) => cell.projected)!;
-    expect(weekRowLabel(quiet, short)).toBe("Monday, March 8: $5, OK, no payments");
+    expect(weekRowLabel(quiet, short)).toBe("Mon, Mar 8: $5. OK, no payments");
     expect(weekRowLabel(weekGrid("2027-03-07", [])[0], short)).toBe(
       "Sunday, March 7: not in this projection",
     );
@@ -401,7 +430,7 @@ test.describe("the week on the phone", () => {
     };
     const [row] = weekGrid("2027-03-07", [shown]).filter((cell) => cell.projected);
     expect(weekRowLabel(row, short)).toBe(
-      "Wednesday, March 10: $90, OK, 2 bills. bill 0 −$10, Paid early (due Mar 18), bill 1 −$10, Paid",
+      "Wed, Mar 10: $90. bill 0 −$10, Paid early (due Mar 18), bill 1 −$10, Paid. OK, 2 bills",
     );
   });
 });

@@ -9,6 +9,8 @@ import {
   dayLabel,
   eventAmount,
   eventTag,
+  fitsInCell,
+  monthDayLabel,
   monthGrid,
   monthOf,
   monthSummary,
@@ -190,10 +192,10 @@ function Legend({ dot }: { dot: boolean }) {
 
 function MonthCalendar({ days, cushion, today, isMoved, onOpen }: CalendarProps) {
   const calendarStyles = useCalendarStyles();
-  // Large text or a narrow screen leaves no room for the amount, which never shrinks below 12 points.
-  // The mark, colour and spoken label still tell the day.
-  const { fontScale, width } = useWindowDimensions();
-  const showAmounts = fontScale <= 1.3 && width >= 360;
+  // Large text leaves no room for amounts. A cell also leaves out an amount that would not fit its width,
+  // rather than shrink it below 12 points or cut it short. The mark, colour and spoken label still tell the day.
+  const { fontScale } = useWindowDimensions();
+  const showAmounts = fontScale <= 1.3;
   const months = calendarMonths(days);
   const [chosen, setChosen] = useState<string | null>(null);
   // Opens on the plan's first month, or the next when the first has only a few days, as on the website.
@@ -376,6 +378,9 @@ function DayCell({
   onOpen: (day: ProjectedDay) => void;
 }) {
   const calendarStyles = useCalendarStyles();
+  const { fontScale } = useWindowDimensions();
+  // The room inside the cell, less its padding and border, once it is laid out.
+  const [room, setRoom] = useState(0);
   const { projected, status } = cell;
   if (!projected || status === "outside")
     return (
@@ -392,8 +397,11 @@ function DayCell({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${dayLabel(cell)}${movedSuffix(cell, dateLabel, isMoved)}`}
+      accessibilityLabel={monthDayLabel(cell, dateLabel, isMoved)}
       testID={`day-${cell.date}`}
+      onLayout={(event) =>
+        setRoom(event.nativeEvent.layout.width - 2 * (CELL_PADDING + CELL_BORDER))
+      }
       onPress={() => onOpen(projected)}
       style={({ pressed }) => [
         calendarStyles.cell,
@@ -406,7 +414,7 @@ function DayCell({
           {cell.day}
         </Text>
       </View>
-      {showAmount ? (
+      {showAmount && fitsInCell(cellAmount(projected.closing_balance), room, fontScale) ? (
         <Text
           numberOfLines={1}
           style={[calendarStyles.amount, status === "short" && calendarStyles.shortMark]}
@@ -414,7 +422,9 @@ function DayCell({
           {cellAmount(projected.closing_balance)}
         </Text>
       ) : null}
-      {showAmount && movedSuffix(cell, dateLabel, isMoved) ? (
+      {showAmount &&
+      movedSuffix(cell, dateLabel, isMoved) &&
+      fitsInCell("Moved", room, fontScale) ? (
         <Text numberOfLines={1} style={calendarStyles.moved}>
           Moved
         </Text>
@@ -428,6 +438,10 @@ function DayCell({
     </Pressable>
   );
 }
+
+/** A month cell's side padding and border, which its amount's room leaves out. */
+const CELL_PADDING = 1;
+const CELL_BORDER = 2;
 
 const useCalendarStyles = themed((color) =>
   StyleSheet.create({
@@ -492,11 +506,11 @@ const useCalendarStyles = themed((color) =>
       minHeight: 52,
       margin: 3,
       paddingVertical: spacing.xs,
-      paddingHorizontal: 1,
+      paddingHorizontal: CELL_PADDING,
       alignItems: "stretch",
       justifyContent: "center",
       borderRadius: radii.lg,
-      borderWidth: 2,
+      borderWidth: CELL_BORDER,
       borderColor: "transparent",
     },
     empty: { flex: 1, margin: 3 },
