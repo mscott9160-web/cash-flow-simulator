@@ -15,10 +15,13 @@ DATABASE_PATH="$data/e2e.sqlite" AUTH_RATE_LIMIT_MAX_ATTEMPTS=100 \
 api=$!
 # The large-font test sets the Android text size to twice normal. Always set it back, also after a failure.
 # big-amounts.yaml also makes the screen 360 points wide.
+# largest-text-calendar.yaml sets the iPhone's text to its largest sizes.
 reset_font() {
   if [ "$(uname)" != Darwin ]; then
     adb shell settings put system font_scale 1.0 || true
     adb shell wm density reset || true
+  else
+    xcrun simctl ui booted content_size large || true
   fi
 }
 trap 'reset_font; kill $api; tail -n 40 "$data/api.log"; rm -rf "$data"' EXIT
@@ -94,4 +97,11 @@ if [ "$(uname)" != Darwin ]; then
   check big-amounts.yaml
   adb shell wm density reset
   adb shell settings put system font_scale 1.0
+else
+  # The iPhone's text at Accessibility Extra Extra Large (about 3.1 times): two-digit days must not be cut short.
+  check large-font-sign-up.yaml
+  check large-text-plan.yaml
+  xcrun simctl ui booted content_size accessibility-extra-extra-large
+  check largest-text-calendar.yaml
+  xcrun simctl ui booted content_size large
 fi

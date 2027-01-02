@@ -51,3 +51,5 @@ appId: com.developerfromspace.cashflow
 # What a screen reader says: the cell's short amount, then the exact one.
 - assertVisible: ".*: −[$]1[.]6k [(]−[$]1,600[)], below zero, .*"
 - takeScreenshot: ${maestro.platform}-big-amounts-calendar
+# Nothing is cut short. The test tool may read a shortened text in full, so the picture is the real check.
+- assertNotVisible: ".*….*"

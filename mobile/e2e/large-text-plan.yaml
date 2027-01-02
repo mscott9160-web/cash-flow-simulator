@@ -1,0 +1,12 @@
+# Gives the account from large-font-sign-up.yaml a balance as of today, at the usual text size, so its
+# calendar has days. run.sh then makes the text larger and runs largest-text-calendar.yaml.
+appId: com.developerfromspace.cashflow
+---
+- runFlow:
+    file: update-balance.yaml
+    env:
+      BALANCE: "500"
+      GONE: "yes"
+- extendedWaitUntil:
+    visible: As of [A-Z][a-z]+ [0-9]+
+    timeout: 60000

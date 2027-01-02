@@ -5,6 +5,7 @@ import {
   cellAmount,
   dayLabel,
   fitsInCell,
+  numberShrink,
   dayStatus,
   itemCount,
   longDate,
@@ -269,6 +270,22 @@ test.describe("a month cell leaves out an amount that would not fit", () => {
     });
   test("nothing shows before the cell is laid out", async () => {
     expect(fitsInCell("$1", 0, 1)).toBe(false);
+  });
+});
+
+// A day number is 15 points bold times the text size, and shrinks to fit its cell down to 12 points, at
+// every text size up to iOS's largest (3.571 times). A bold "28" is about 1.2 em: 14.4 points at 12, which
+// fits the 32.6 points of a cell 360 wide.
+test.describe("a month day number shrinks to 12 points, never below", () => {
+  for (const scale of [0.85, 1, 1.15, 1.3, 2, 2.643, 3.143, 3.571])
+    test(`at ${scale}× text`, async () => {
+      const smallest = 15 * scale * numberShrink(scale);
+      expect(smallest).toBeCloseTo(12, 9);
+      expect(numberShrink(scale)).toBeLessThanOrEqual(1);
+      expect(1.2 * smallest).toBeLessThanOrEqual(32.6);
+    });
+  test("0.8 of 15 at the usual text size, as before", async () => {
+    expect(numberShrink(1)).toBeCloseTo(0.8, 9);
   });
 });
 

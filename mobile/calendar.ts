@@ -316,6 +316,15 @@ export function fitsInCell(text: string, room: number, fontScale: number, size =
   return room > 0 && textEms(text) * size * fontScale <= room;
 }
 
+/**
+ * How far a month cell's day number may shrink to fit, as a share of its size at the phone's text size:
+ * down to 12 points, never below, at any text size: 0.8 of 15 at the usual size, 12 / 53.6 at iOS's
+ * largest (3.571 times), and less shrinking when the phone's text is smaller than usual.
+ */
+export function numberShrink(fontScale: number, size = 15) {
+  return Math.min(1, 12 / (size * fontScale));
+}
+
 /** "2 bills", "1 income, 1 bill", or "no payments". */
 export function itemCount(day: Pick<ProjectedDay, "events">) {
   const incomes = day.events.filter((event) => event.kind === "income").length;

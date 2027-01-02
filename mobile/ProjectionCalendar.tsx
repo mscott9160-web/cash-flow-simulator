@@ -11,6 +11,7 @@ import {
   eventTag,
   fitsInCell,
   monthDayLabel,
+  numberShrink,
   monthGrid,
   monthOf,
   monthSummary,
@@ -362,9 +363,14 @@ function WeekRow({
 
 /**
  * A two-digit day in a narrow cell shrinks at large text sizes instead of wrapping or being cut off, but
- * never below 12 points: 0.8 of its 15.
+ * never below 12 points at any text size (numberShrink).
  */
-const fits = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.8 } as const;
+const fits = (fontScale: number) =>
+  ({
+    numberOfLines: 1,
+    adjustsFontSizeToFit: true,
+    minimumFontScale: numberShrink(fontScale),
+  }) as const;
 
 function DayCell({
   cell,
@@ -389,7 +395,7 @@ function DayCell({
         accessibilityLabel={dayLabel(cell)}
         style={[calendarStyles.cell, calendarStyles.outside]}
       >
-        <Text {...fits} style={[calendarStyles.number, calendarStyles.outsideNumber]}>
+        <Text {...fits(fontScale)} style={[calendarStyles.number, calendarStyles.outsideNumber]}>
           {cell.day}
         </Text>
       </View>
@@ -410,7 +416,10 @@ function DayCell({
       ]}
     >
       <View style={cell.today && calendarStyles.today}>
-        <Text {...fits} style={[calendarStyles.number, cell.today && calendarStyles.todayNumber]}>
+        <Text
+          {...fits(fontScale)}
+          style={[calendarStyles.number, cell.today && calendarStyles.todayNumber]}
+        >
           {cell.day}
         </Text>
       </View>
