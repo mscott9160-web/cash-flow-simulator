@@ -32,9 +32,18 @@ def federal_holidays(year: int) -> frozenset[date]:
     return frozenset(holidays)
 
 
+def is_holiday(day: date) -> bool:
+    """Whether a day is a federal holiday as observed. New Year's Day on a Saturday is observed on Friday,
+    December 31, so that day is one of the next year's holidays."""
+    return day in federal_holidays(day.year) or day in federal_holidays(day.year + 1)
+
+
+def is_business_day(day: date) -> bool:
+    return day.weekday() < 5 and not is_holiday(day)
+
+
 def shift_business_day(day: date, direction: int) -> date:
-    holidays = federal_holidays(day.year) | federal_holidays(day.year + (1 if direction > 0 else -1))
     shifted = day
-    while shifted.weekday() >= 5 or shifted in holidays:
+    while not is_business_day(shifted):
         shifted += timedelta(days=direction)
     return shifted

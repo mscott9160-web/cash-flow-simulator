@@ -37,7 +37,7 @@ V1 supports:
 - US users
 - USD currency
 - Cents precision
-- US federal holiday calendar
+- US federal holiday calendar, as observed: a holiday on a Saturday is observed on the Friday before and one on a Sunday on the Monday after, even across the new year (New Year's Day on Saturday, January 1, 2028 is observed on Friday, December 31, 2027)
 - Saturday/Sunday non-business days
 - America/New_York as the initial timezone
 - Manual data entry only
@@ -52,6 +52,8 @@ V1 supports:
 The optimizer is advisory. It must show the affected bill, original date, proposed date, constraints, and before/after impact. Apply changes the simulator scenario only. It does not contact a biller, move money, or guarantee a bank posting date.
 
 The user-facing launch experience presents one best explainable move. Multi-step optimization may remain an internal engine capability until the UI intentionally supports it.
+
+Moves follow the bill as it is now (owner-approved fix, 2027-01-02). A move is saved only where the bill's own answer to "Can this bill be paid on another day?" allows it: never for a bill paid only on its date, and for a bill with a window, only to a day between its earliest and latest day in the same month. The server refuses any other move with a plain message. When a bill is changed so it can no longer make a saved move, that move is removed, and the bill goes back to its own date: a bill that cannot move is counted there after the weekend and holiday rule, and a bill with a window on its due date as it is. Moves saved before this rule that a bill can no longer make were removed once when the fix was deployed (migration `20270102_0010`); the projection also leaves out any such move. Paid-early marks are not moves and always stay. Income is never moved.
 
 ## Acceptance Criteria For Portfolio Demo
 

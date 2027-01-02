@@ -29,6 +29,7 @@ from .core.models import Account, Bill, Flexibility, IncomeSource, RecurrenceRul
 from .core.optimizer import OptimizationResult, optimize_schedule
 from .core.projection import MAX_SHIFT, index_overrides, posted_date, project
 from .core.recurrence import expand_recurrence
+from .core.scheduling import can_move_to
 from .auth import EMAIL_LINK_HOURS, TokenClaims, access_claims, auth_rate_limiter, client_key, create_access_token, create_reset_token, create_sign_up_token, email_limiter, enforce_auth_rate_limit, familiar_networks, hash_password, home_network, is_common_password, read_reset_token, read_sign_up_token, secret_fingerprint, sign_in_limiter, verify_password, warn_limit
 from .demo import DEMO_LIFETIME, MAX_DEMO_USERS, sample_plan
 from .mailer import send_email
@@ -890,6 +891,7 @@ def update_bill(account_id: Id, item_id: Id, request: BillRequest, user_id: int 
         raise HTTPException(status_code=404, detail="Bill not found")
     if item.recurrence != saved:
         _remove_unmatched_marks(account_id, item_id, item.recurrence)
+    _remove_moves_it_cannot_make(account_id, item_id, item)
     return {"id": item_id}
 
 
@@ -902,6 +904,19 @@ def _remove_unmatched_marks(account_id: int, item_id: int, recurrence: Recurrenc
         due = mark["occurrence_date"]
         if mark["item_id"] == item_id and mark["paid_early"] and due not in expand_recurrence(recurrence, due, due):
             store.delete_override(account_id, mark["id"])
+
+
+def _remove_moves_it_cannot_make(account_id: int, item_id: int, bill: Bill) -> None:
+    """A bill changed to "cannot move", or to a window, loses its moves from a suggestion that it can no longer make.
+
+    The projection already leaves them out. Removing them too keeps them from counting toward the limit on moves, from
+    showing as an applied change or in the export, and from coming back if the bill is later changed to one that can move.
+    Paid-early marks stay: they were paid. Moves saved before this rule were removed once, by the migration
+    20270102_0010, which spells out the same rule.
+    """
+    for move in store.list_overrides(account_id):
+        if move["item_id"] == item_id and not move["paid_early"] and not can_move_to(bill, move["occurrence_date"], move["new_date"]):
+            store.delete_override(account_id, move["id"])
 
 
 @app.delete("/api/v1/accounts/{account_id}/bills/{item_id}", status_code=204)
@@ -929,6 +944,11 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
     item_id = request.item_id or request.bill_id
     if item_id is None:
         raise HTTPException(status_code=422, detail="item_id or bill_id is required")
+    bill = next((record.item for record in store.list_items(account_id, "bill") if record.id == item_id), None)
+    if bill and bill.flexibility == Flexibility.FIXED:
+        raise HTTPException(status_code=422, detail="This bill is set to be paid only on its date, so it cannot move. Change that first to move it.")
+    if bill and not can_move_to(bill, request.occurrence_date, request.new_date):
+        raise HTTPException(status_code=422, detail="Pick a day between this bill's earliest and latest day in the same month.")
     saved = next((move for move in store.list_overrides(account_id) if move["item_id"] == item_id and move["occurrence_date"] == request.occurrence_date), None)
     replaces = saved is not None
     if saved and saved["paid_early"]:  # It was paid, so a suggestion cannot move it.
@@ -938,7 +958,6 @@ def create_override(account_id: Id, request: OverrideRequest, user_id: int = Dep
     if abs(request.new_date - request.occurrence_date) > MAX_SHIFT:
         raise HTTPException(status_code=422, detail="A bill can move by up to 31 days")
     if not replaces:  # A saved move can always be replaced.
-        bill = next((record.item for record in store.list_items(account_id, "bill") if record.id == item_id), None)
         if bill and posted_date(bill, request.occurrence_date, {}) < account.first_day:  # It would be counted again.
             raise HTTPException(status_code=422, detail="Your balance already includes this payment.")
     # The bill would leave the projection without having been paid. Moves saved before the day was complete were paid.

@@ -161,8 +161,9 @@ test("a date moved off a weekend or holiday says why, where it is shown", async 
   );
 });
 
-test("a date moved by a suggestion is not explained as the weekend rule", async ({ page }) => {
-  // Rent was moved by a saved suggestion, then changed to "cannot move". The server keeps the move.
+test("an old move for a bill that cannot move does not hide the weekend rule", async ({ page }) => {
+  // Rent was moved by a suggestion before it was changed to "cannot move". The server leaves that move out,
+  // so Rent is on the rule's day, and it is explained that way.
   await mockPlan(page, UI_PLAN.days, {
     ...UI_PLAN,
     overrides: [
@@ -178,12 +179,13 @@ test("a date moved by a suggestion is not explained as the weekend rule", async 
     ],
   });
   await page.getByRole("button", { name: /View all days/ }).click();
-  await expect(page.locator(".day-row", { hasText: "Rent" })).toBeVisible();
-  await expect(page.locator(".moved-tag")).toHaveCount(0);
-  await expect(page.locator(".moved-rule")).toHaveCount(0);
-  await page.locator(".day-row", { hasText: "Rent" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Rent");
-  await expect(page.getByRole("dialog").locator(".moved-note")).toHaveCount(0);
+  const rent = page.locator(".day-row", { hasText: "Rent" });
+  await expect(rent.locator(".moved-tag")).toHaveText("Moved from Dec 26");
+  await expect(page.locator(".moved-tag")).toHaveCount(1);
+  await rent.click();
+  await expect(page.getByRole("dialog").locator(".moved-note")).toHaveText(
+    "Rent is due Dec 26, a weekend or holiday, so it is paid on the next business day.",
+  );
 });
 
 test("How it works names the rules once", async ({ page }) => {

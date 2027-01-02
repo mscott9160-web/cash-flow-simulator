@@ -1668,11 +1668,11 @@ function ProjectionTab({
             <DayRow
               day={day}
               key={day.date}
-              isMoved={(event) => movedByRule(event, bills, overrides)}
+              isMoved={(event) => movedByRule(event, bills)}
               onPress={setSelectedDay}
             />
           ))}
-          {days.some((day) => day.events.some((event) => movedByRule(event, bills, overrides))) ? (
+          {days.some((day) => day.events.some((event) => movedByRule(event, bills))) ? (
             <Text style={[styles.muted, { fontSize: fontSizes.sm, marginTop: spacing.sm }]}>
               {MOVED_RULE}
             </Text>
@@ -1705,7 +1705,6 @@ function ProjectionTab({
         token={token}
         accountId={accountId}
         bills={bills}
-        overrides={overrides}
         upToDate={upToDate}
         onMarked={reload}
         onClose={() => setSelectedDay(null)}
@@ -2488,7 +2487,6 @@ function DayDetailsModal({
   token,
   accountId,
   bills,
-  overrides,
   upToDate,
   onMarked,
   onClose,
@@ -2499,8 +2497,6 @@ function DayDetailsModal({
   token: string;
   accountId: number;
   bills: Bill[];
-  /** Saved moves and paid-early marks, so a suggested move is not explained as the weekend rule. */
-  overrides: Override[];
   /** False while the plan loads again, and after that fails. The day shown may be out of date then. */
   upToDate: boolean;
   /** A payment was marked paid early, so the plan loads again. Done once it has. */
@@ -2558,7 +2554,7 @@ function DayDetailsModal({
               <DayEvents
                 key={day.date}
                 events={day.events}
-                isMoved={(event) => movedByRule(event, bills, overrides)}
+                isMoved={(event) => movedByRule(event, bills)}
                 balance={balance}
                 disabled={!upToDate}
                 onSave={markPaid}
