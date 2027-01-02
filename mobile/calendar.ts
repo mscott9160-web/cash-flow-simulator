@@ -1,6 +1,6 @@
 // The projection as a month calendar. Only arranges the projected days, never works them out again.
 import type { ProjectedDay } from "./api";
-import { paidTag } from "./paidEarly";
+import { movedTag, paidTag } from "./paidEarly";
 import { cents } from "./safeToSpend";
 
 /** Below zero, under the cushion, fine, or a date the projection does not cover. */
@@ -315,14 +315,41 @@ export function dayLabel(cell: CalendarCell) {
   return `${cell.today ? "Today, " : ""}${longDate(cell.date)}: ${money(cell.projected.closing_balance)}, ${words}, ${itemCount(cell.projected)}`;
 }
 
+type Event = ProjectedDay["events"][number];
+/** Whether the weekend and holiday rule moved a payment. The app passes its own, from `movedByRule`. */
+export type IsMoved = (event: Event) => boolean;
+
+/** The tag a payment has in the list: paid early, or moved by the weekend and holiday rule. */
+export const eventTag = (event: Event, short: (date: string) => string, isMoved?: IsMoved) =>
+  paidTag(event, short) || (isMoved?.(event) ? movedTag(event, short) : "");
+
+/**
+ * A month day names its moved payments after its own label, since the cell only says "Moved". The same as
+ * the website: ". Rent, Moved from Dec 26". Nothing when none moved.
+ */
+export function movedSuffix(
+  cell: CalendarCell,
+  short: (date: string) => string,
+  isMoved?: IsMoved,
+) {
+  const moved = (cell.projected?.events ?? []).filter(
+    (event) => !event.paid_early && isMoved?.(event),
+  );
+  return moved.map((event) => `. ${event.name}, ${movedTag(event, short)}`).join("");
+}
+
 /**
  * A week row also names what is due, after the day's own label. The same as the website:
- * "Friday, December 18: $240, OK, 1 bill. Phone −$60". A bill marked paid early says so, as in the list:
- * "Phone −$60, Paid early (due Dec 28)".
+ * "Friday, December 18: $240, OK, 1 bill. Phone −$60". A bill marked paid early or moved by the weekend
+ * and holiday rule says so, as in the list: "Phone −$60, Paid early (due Dec 28)", "Rent −$700, Moved from Dec 26".
  */
-export function weekRowLabel(cell: CalendarCell, short: (date: string) => string) {
+export function weekRowLabel(
+  cell: CalendarCell,
+  short: (date: string) => string,
+  isMoved?: IsMoved,
+) {
   const named = (cell.projected?.events ?? []).map((event) => {
-    const tag = paidTag(event, short);
+    const tag = eventTag(event, short, isMoved);
     return `${event.name} ${eventAmount(event.amount)}${tag ? `, ${tag}` : ""}`;
   });
   return [dayLabel(cell), ...(named.length ? [named.join(", ")] : [])].join(". ");

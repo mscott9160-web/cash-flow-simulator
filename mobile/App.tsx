@@ -1670,6 +1670,7 @@ function ProjectionTab({
           days={upcoming}
           cushion={cushion}
           today={date}
+          isMoved={(event) => movedByRule(event, bills)}
           onOpen={setSelectedDay}
         />
       ) : (

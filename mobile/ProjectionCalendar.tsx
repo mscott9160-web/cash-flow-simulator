@@ -8,10 +8,12 @@ import {
   calendarWeeks,
   dayLabel,
   eventAmount,
+  eventTag,
   monthGrid,
   monthOf,
   monthSummary,
   monthTitle,
+  movedSuffix,
   openingMonth,
   openingWeek,
   cellAmount,
@@ -24,13 +26,13 @@ import {
   weekSummary,
   weekTitle,
   type CalendarCell,
+  type IsMoved,
 } from "./calendar";
 import { DAYS_VIEWS, type DaysView } from "./daysView";
-import { paidTag } from "./paidEarly";
 import ReactNative from "react-native";
 import { Pressable, StyleSheet, Text, View, dateLabel, useStyles } from "./ui";
 import { themed, useTheme } from "./useTheme";
-import { fontSizes, radii, spacing } from "./theme";
+import { fontSizes, fonts, radii, spacing } from "./theme";
 
 // As in ui.tsx, the strict export map omits this.
 const { useWindowDimensions } = ReactNative as unknown as typeof import("react-native");
@@ -78,6 +80,8 @@ type CalendarProps = {
   cushion: string;
   /** The phone's own date, as YYYY-MM-DD. */
   today: string;
+  /** Whether the weekend and holiday rule moved a payment, as the list decides it. */
+  isMoved: IsMoved;
   onOpen: (day: ProjectedDay) => void;
 };
 
@@ -184,10 +188,12 @@ function Legend({ dot }: { dot: boolean }) {
   );
 }
 
-function MonthCalendar({ days, cushion, today, onOpen }: CalendarProps) {
+function MonthCalendar({ days, cushion, today, isMoved, onOpen }: CalendarProps) {
   const calendarStyles = useCalendarStyles();
-  // Large text leaves no room for the amount. The mark, colour and spoken label still tell the day.
-  const showAmounts = useWindowDimensions().fontScale <= 1.3;
+  // Large text or a narrow screen leaves no room for the amount, which never shrinks below 12 points.
+  // The mark, colour and spoken label still tell the day.
+  const { fontScale, width } = useWindowDimensions();
+  const showAmounts = fontScale <= 1.3 && width >= 360;
   const months = calendarMonths(days);
   const [chosen, setChosen] = useState<string | null>(null);
   // Opens on the plan's first month, or the next when the first has only a few days, as on the website.
@@ -224,7 +230,13 @@ function MonthCalendar({ days, cushion, today, onOpen }: CalendarProps) {
         <View key={week.find(Boolean)?.date} style={calendarStyles.week}>
           {week.map((cell, column) =>
             cell ? (
-              <DayCell key={cell.date} cell={cell} showAmount={showAmounts} onOpen={onOpen} />
+              <DayCell
+                key={cell.date}
+                cell={cell}
+                showAmount={showAmounts}
+                isMoved={isMoved}
+                onOpen={onOpen}
+              />
             ) : (
               <View
                 key={`empty-${column}`}
@@ -241,7 +253,7 @@ function MonthCalendar({ days, cushion, today, onOpen }: CalendarProps) {
 }
 
 /** Seven rows from Sunday, each with its full balance and every bill and pay by name. */
-function WeekCalendar({ days, cushion, today, onOpen }: CalendarProps) {
+function WeekCalendar({ days, cushion, today, isMoved, onOpen }: CalendarProps) {
   const calendarStyles = useCalendarStyles();
   const weeks = calendarWeeks(days);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -264,14 +276,22 @@ function WeekCalendar({ days, cushion, today, onOpen }: CalendarProps) {
         {weekSummary(week, days, cushion)}
       </Text>
       {weekGrid(week, days, cushion, today).map((cell) => (
-        <WeekRow key={cell.date} cell={cell} onOpen={onOpen} />
+        <WeekRow key={cell.date} cell={cell} isMoved={isMoved} onOpen={onOpen} />
       ))}
       <Legend dot={false} />
     </View>
   );
 }
 
-function WeekRow({ cell, onOpen }: { cell: CalendarCell; onOpen: (day: ProjectedDay) => void }) {
+function WeekRow({
+  cell,
+  isMoved,
+  onOpen,
+}: {
+  cell: CalendarCell;
+  isMoved: IsMoved;
+  onOpen: (day: ProjectedDay) => void;
+}) {
   const calendarStyles = useCalendarStyles();
   const { projected, status } = cell;
   if (!projected || status === "outside")
@@ -298,7 +318,7 @@ function WeekRow({ cell, onOpen }: { cell: CalendarCell; onOpen: (day: Projected
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={weekRowLabel(cell, dateLabel)}
+      accessibilityLabel={weekRowLabel(cell, dateLabel, isMoved)}
       testID={`day-${cell.date}`}
       onPress={() => onOpen(projected)}
       style={({ pressed }) => [
@@ -323,7 +343,7 @@ function WeekRow({ cell, onOpen }: { cell: CalendarCell; onOpen: (day: Projected
       {projected.events.length ? (
         <View style={[calendarStyles.weekItems, calendarStyles.weekIndent]}>
           {projected.events.map((event, index) => {
-            const tag = paidTag(event, dateLabel);
+            const tag = eventTag(event, dateLabel, isMoved); // Paid early, or moved, as in the list.
             return (
               <Text key={`${event.name}-${index}`} style={calendarStyles.weekItem}>
                 {event.name} {eventAmount(event.amount)}
@@ -338,16 +358,21 @@ function WeekRow({ cell, onOpen }: { cell: CalendarCell; onOpen: (day: Projected
   );
 }
 
-/** A two-digit day in a narrow cell shrinks at large text sizes instead of wrapping or being cut off. */
-const fits = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 } as const;
+/**
+ * A two-digit day in a narrow cell shrinks at large text sizes instead of wrapping or being cut off, but
+ * never below 12 points: 0.8 of its 15.
+ */
+const fits = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.8 } as const;
 
 function DayCell({
   cell,
   showAmount,
+  isMoved,
   onOpen,
 }: {
   cell: CalendarCell;
   showAmount: boolean;
+  isMoved: IsMoved;
   onOpen: (day: ProjectedDay) => void;
 }) {
   const calendarStyles = useCalendarStyles();
@@ -367,7 +392,7 @@ function DayCell({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={dayLabel(cell)}
+      accessibilityLabel={`${dayLabel(cell)}${movedSuffix(cell, dateLabel, isMoved)}`}
       testID={`day-${cell.date}`}
       onPress={() => onOpen(projected)}
       style={({ pressed }) => [
@@ -383,10 +408,15 @@ function DayCell({
       </View>
       {showAmount ? (
         <Text
-          {...fits}
+          numberOfLines={1}
           style={[calendarStyles.amount, status === "short" && calendarStyles.shortMark]}
         >
           {cellAmount(projected.closing_balance)}
+        </Text>
+      ) : null}
+      {showAmount && movedSuffix(cell, dateLabel, isMoved) ? (
+        <Text numberOfLines={1} style={calendarStyles.moved}>
+          Moved
         </Text>
       ) : null}
       <View style={calendarStyles.signs}>
@@ -412,7 +442,14 @@ const useCalendarStyles = themed((color) =>
       padding: spacing.md,
     },
     monthRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
-    monthTitle: { color: color.ink, flexGrow: 1, flexShrink: 1, fontSize: 17, fontWeight: "600" },
+    // Georgia, as the list's heading.
+    monthTitle: {
+      color: color.ink,
+      flexGrow: 1,
+      flexShrink: 1,
+      fontFamily: fonts.serif,
+      fontSize: fontSizes.xl,
+    },
     arrows: { flexDirection: "row", alignItems: "center" },
     todayButton: {
       minWidth: 44,
@@ -436,7 +473,7 @@ const useCalendarStyles = themed((color) =>
     },
     arrowPressed: { backgroundColor: color.tint },
     summary: {
-      color: color.ink,
+      color: color.muted,
       fontSize: fontSizes.md,
       marginTop: spacing.xxs,
       marginBottom: spacing.md,
@@ -477,7 +514,14 @@ const useCalendarStyles = themed((color) =>
       backgroundColor: color.accent,
     },
     todayNumber: { color: color.onAccent },
-    amount: { color: color.ink, fontSize: fontSizes.sm, textAlign: "center" },
+    // Money in Georgia, as in the list. 12 points, never smaller.
+    amount: {
+      color: color.ink,
+      fontFamily: fonts.serif,
+      fontSize: fontSizes.sm,
+      textAlign: "center",
+    },
+    moved: { color: color.muted, fontSize: fontSizes.sm, textAlign: "center" },
     signs: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -535,7 +579,7 @@ const useCalendarStyles = themed((color) =>
       alignItems: "center",
       gap: spacing.sm,
     },
-    weekDate: { color: color.ink, fontSize: 15, fontWeight: "700" },
+    weekDate: { color: color.ink, fontFamily: fonts.serif, fontSize: fontSizes.lg },
     weekMark: { minWidth: 16, fontSize: 15, fontWeight: "800", textAlign: "center" },
     // Past the mark's column and the gap after it.
     weekIndent: { paddingLeft: spacing.xxl },
@@ -548,7 +592,7 @@ const useCalendarStyles = themed((color) =>
       fontSize: fontSizes.sm,
       fontWeight: "700",
     },
-    weekBalance: { color: color.ink, fontSize: 15, fontWeight: "700" },
+    weekBalance: { color: color.ink, fontFamily: fonts.serif, fontSize: fontSizes.lg },
     weekMuted: { color: color.muted, fontSize: fontSizes.base },
     weekItems: {
       flexDirection: "row",

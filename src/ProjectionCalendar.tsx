@@ -6,10 +6,12 @@ import {
   cellAmount,
   dayLabel,
   eventAmount,
+  eventTag,
   monthGrid,
   monthName,
   monthOf,
   monthSummary,
+  movedSuffix,
   openingMonth,
   openingWeek,
   rowDate,
@@ -21,10 +23,9 @@ import {
   weekSummary,
   weekTitle,
 } from "./calendar";
-import type { DayStatus } from "./calendar";
+import type { DayStatus, IsMoved } from "./calendar";
 import { relativeDate, shortDate } from "./dates";
 import { daysViews, type DaysView } from "./daysView";
-import { paidTag } from "./paidEarly";
 
 const weekdays = [
   ["Su", "Sunday"],
@@ -66,6 +67,8 @@ export function DaysViewSwitch({
 type CalendarProps = {
   days: ProjectedDay[];
   cushion: string;
+  /** Whether the weekend and holiday rule moved a payment, as the list decides it. */
+  isMoved: IsMoved<ProjectedDay["events"][number]>;
   onOpen: (day: ProjectedDay) => void;
 };
 
@@ -162,7 +165,7 @@ function useToday(days: ProjectedDay[]) {
   return { today, covered: days.some((day) => day.date === today) };
 }
 
-function MonthCalendar({ days, cushion, onOpen }: CalendarProps) {
+function MonthCalendar({ days, cushion, isMoved, onOpen }: CalendarProps) {
   const months = calendarMonths(days);
   const [chosen, setChosen] = useState<string | null>(null);
   const { today, covered } = useToday(days);
@@ -205,7 +208,11 @@ function MonthCalendar({ days, cushion, onOpen }: CalendarProps) {
                         className={`calendar-day ${cell.status}${
                           cell.projected.events.length ? " has-events" : ""
                         }${cell.date === today ? " today" : ""}`}
-                        aria-label={dayLabel(cell.projected, cushion, today)}
+                        aria-label={`${dayLabel(cell.projected, cushion, today)}${movedSuffix(
+                          cell.projected,
+                          shortDate,
+                          isMoved,
+                        )}`}
                         onClick={() => onOpen(cell.projected!)}
                       >
                         <span className="calendar-number">{cell.day}</span>
@@ -215,6 +222,9 @@ function MonthCalendar({ days, cushion, onOpen }: CalendarProps) {
                         <span className="calendar-amount">
                           {cellAmount(cell.projected.closing_balance)}
                         </span>
+                        {movedSuffix(cell.projected, shortDate, isMoved) && (
+                          <span className="calendar-moved">Moved</span>
+                        )}
                         {cell.projected.events.length > 0 && <i className="calendar-dot"></i>}
                       </button>
                     ) : (
@@ -235,7 +245,7 @@ function MonthCalendar({ days, cushion, onOpen }: CalendarProps) {
 }
 
 /** Seven rows from Sunday, each with its full balance and every bill and pay by name. */
-function WeekCalendar({ days, cushion, onOpen }: CalendarProps) {
+function WeekCalendar({ days, cushion, isMoved, onOpen }: CalendarProps) {
   const weeks = calendarWeeks(days);
   const [chosen, setChosen] = useState<string | null>(null);
   const { today, covered } = useToday(days);
@@ -263,7 +273,7 @@ function WeekCalendar({ days, cushion, onOpen }: CalendarProps) {
               <button
                 type="button"
                 className={`week-row ${cell.status}${cell.date === today ? " today" : ""}`}
-                aria-label={weekRowLabel(cell.projected, cushion, today, shortDate)}
+                aria-label={weekRowLabel(cell.projected, cushion, today, shortDate, isMoved)}
                 onClick={() => onOpen(cell.projected!)}
               >
                 <span className="week-date">
@@ -276,9 +286,12 @@ function WeekCalendar({ days, cushion, onOpen }: CalendarProps) {
                   <span className="week-items">
                     {cell.projected.events.map((event, index) => (
                       <span key={`${event.name}-${index}`} className={`week-item ${event.kind}`}>
-                        {event.name} {eventAmount(event.amount)}
-                        {event.paid_early && (
-                          <span className="paid-tag">{paidTag(event, shortDate)}</span>
+                        {event.name} <em>{eventAmount(event.amount)}</em>
+                        {/* The same tags as the list: paid early, or moved by the weekend rule. */}
+                        {eventTag(event, shortDate, isMoved) && (
+                          <span className={event.paid_early ? "paid-tag" : "moved-tag"}>
+                            {eventTag(event, shortDate, isMoved)}
+                          </span>
                         )}
                       </span>
                     ))}

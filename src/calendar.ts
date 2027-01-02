@@ -1,5 +1,5 @@
 import { chartBalance, money } from "./money";
-import { paidTag } from "./paidEarly";
+import { movedTag, paidTag } from "./paidEarly";
 import { cents } from "./safeToSpend";
 
 /** How a projected day ends: below zero, under the cushion, or fine. */
@@ -298,19 +298,44 @@ export function dayLabel(day: Day, cushion: string | number, today = "") {
   return `${date}: ${money(Number(day.closing_balance))}, ${words}, ${itemsText(day.events)}`;
 }
 
+type Event = NonNullable<NamedDay["events"]>[number];
+/** Whether the weekend and holiday rule moved a payment. Each app passes its own, from `movedByRule`. */
+export type IsMoved<E extends Event = Event> = (event: E) => boolean;
+
+/** The tag a payment has in the list: paid early, or moved by the weekend and holiday rule. */
+export const eventTag = <E extends Event>(
+  event: E,
+  short: (date: string) => string,
+  isMoved?: IsMoved<E>,
+) => paidTag(event, short) || (isMoved?.(event) ? movedTag(event, short) : "");
+
+/**
+ * A month day names its moved payments after its own label, since the cell only says "Moved":
+ * ". Rent, Moved from Dec 26". Nothing when none moved.
+ */
+export function movedSuffix<E extends Event>(
+  day: { events?: E[] },
+  short: (date: string) => string,
+  isMoved?: IsMoved<E>,
+) {
+  const moved = (day.events ?? []).filter((event) => !event.paid_early && isMoved?.(event));
+  return moved.map((event) => `. ${event.name}, ${movedTag(event, short)}`).join("");
+}
+
 /**
  * A week row also names what is due, after the day's own label:
- * "Friday, December 18: $240, OK, 1 bill. Phone −$60". A bill marked paid early says so, as in the list:
- * "Phone −$60, Paid early (due Dec 28)".
+ * "Friday, December 18: $240, OK, 1 bill. Phone −$60". A bill marked paid early or moved by the weekend
+ * and holiday rule says so, as in the list: "Phone −$60, Paid early (due Dec 28)", "Rent −$700, Moved from Dec 26".
  */
-export function weekRowLabel(
-  day: NamedDay,
+export function weekRowLabel<E extends Event>(
+  day: Omit<NamedDay, "events"> & { events?: E[] },
   cushion: string | number,
   today: string,
   short: (date: string) => string,
+  isMoved?: IsMoved<E>,
 ) {
   const named = (day.events ?? []).map((event) => {
-    const tag = paidTag(event, short);
+    const tag = eventTag(event, short, isMoved);
     return `${event.name} ${eventAmount(event.amount)}${tag ? `, ${tag}` : ""}`;
   });
   return [dayLabel(day, cushion, today), ...(named.length ? [named.join(", ")] : [])].join(". ");

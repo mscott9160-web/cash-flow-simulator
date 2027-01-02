@@ -2635,6 +2635,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                       view={dayView}
                       days={days}
                       cushion={cushion}
+                      isMoved={isMoved}
                       onOpen={setSelectedDay}
                     />
                   ) : (

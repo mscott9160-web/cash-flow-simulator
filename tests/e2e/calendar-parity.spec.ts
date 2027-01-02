@@ -178,6 +178,52 @@ test("a bill marked paid early is named the same in a week row", async () => {
   }
 });
 
+test("a payment moved by the weekend rule is named the same in a week row and a month day", async () => {
+  // Rent is due Saturday, March 6, and is paid on Monday, March 8. Pay is not moved.
+  const day: ProjectedDay = {
+    date: "2027-03-08",
+    opening_balance: "0.00",
+    closing_balance: "-60.00",
+    events: [
+      {
+        name: "Pay",
+        amount: "100.00",
+        source_date: "2027-03-08",
+        posted_date: "2027-03-08",
+        kind: "income",
+      },
+      {
+        name: "Rent",
+        amount: "-160.00",
+        source_date: "2027-03-06",
+        posted_date: "2027-03-08",
+        kind: "bill",
+      },
+    ],
+  };
+  const isMoved = (event: { name: string }) => event.name === "Rent";
+  const cell = phone.weekGrid("2027-03-07", [day], 0).find((found) => found.projected)!;
+  const label =
+    "Monday, March 8: -$60, below zero, 1 income, 1 bill. Pay $100, Rent −$160, Moved from Mar 6";
+  expect(phone.weekRowLabel(cell, short, isMoved)).toBe(label);
+  expect(web.weekRowLabel(day, 0, "", short, isMoved)).toBe(label);
+  // Without the rule's answer, nothing is said about a move, as before.
+  expect(web.weekRowLabel(day, 0, "", short)).toBe(phone.weekRowLabel(cell, short));
+  expect(web.weekRowLabel(day, 0, "", short)).not.toContain("Moved");
+  // A month day only shows "Moved", so its name says which payment and from when.
+  expect(phone.movedSuffix(cell, short, isMoved)).toBe(". Rent, Moved from Mar 6");
+  expect(web.movedSuffix(day, short, isMoved)).toBe(". Rent, Moved from Mar 6");
+  expect(web.movedSuffix(day, short)).toBe("");
+  // Paid early wins, as in the list: it has its own tag.
+  const paid = {
+    ...day,
+    events: day.events.map((event) => ({ ...event, paid_early: event.name === "Rent" })),
+  };
+  expect(web.movedSuffix(paid, short, isMoved)).toBe("");
+  expect(web.eventTag(paid.events[1], short, isMoved)).toBe("Paid early (due Mar 6)");
+  expect(phone.eventTag(paid.events[1], short, isMoved)).toBe("Paid early (due Mar 6)");
+});
+
 test("a bill or pay in a week row is the same", async () => {
   for (const balance of [...balances, 999_999, -1_500_000])
     for (const value of [balance, balance.toFixed(2)])
