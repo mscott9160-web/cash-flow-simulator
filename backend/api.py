@@ -909,8 +909,10 @@ def _remove_unmatched_marks(account_id: int, item_id: int, recurrence: Recurrenc
 def _remove_moves_it_cannot_make(account_id: int, item_id: int, bill: Bill) -> None:
     """A bill changed to "cannot move", or to a window, loses its moves from a suggestion that it can no longer make.
 
-    The projection already leaves them out. Removing them too keeps them from counting toward the limit on moves, and
-    from coming back if the bill is later changed to one that can move. Paid-early marks stay: they were paid.
+    The projection already leaves them out. Removing them too keeps them from counting toward the limit on moves, from
+    showing as an applied change or in the export, and from coming back if the bill is later changed to one that can move.
+    Paid-early marks stay: they were paid. Moves saved before this rule were removed once, by the migration
+    20270102_0010, which spells out the same rule.
     """
     for move in store.list_overrides(account_id):
         if move["item_id"] == item_id and not move["paid_early"] and not can_move_to(bill, move["occurrence_date"], move["new_date"]):

@@ -1,10 +1,15 @@
 """Weekend and holiday dates at the turn of the year, and moves for bills that cannot move. Synthetic data only."""
 
+import os
+import subprocess
+import sys
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
 import backend.api as api
 from backend.auth import create_access_token
@@ -14,6 +19,7 @@ from backend.core.optimizer import optimize_schedule
 from backend.core.projection import project
 from backend.core.scheduling import allowed_bill_dates, can_move_to
 from backend.storage import ScenarioStore
+from backend.tests.conftest import POSTGRES
 
 
 web = TestClient(api.app)
@@ -177,3 +183,77 @@ def test_income_cannot_be_moved(plan):
     refused = _move(path, income_id, "2026-12-29", date(2026, 12, 26))
     assert (refused.status_code, refused.json()) == (404, {"detail": "Bill not found"})
     assert _days(path) == [("2026-12-24", "Pay")]  # The business day before, past Christmas Day.
+
+
+# The one-time cleanup of moves saved before this rule: alembic/versions/20270102_0010_remove_moves_bills_cannot_make.py.
+
+
+def _database(tmp_path, request):
+    """An empty database, in PostgreSQL when the tests use it."""
+    return request.getfixturevalue("postgres_database")() if POSTGRES else f"sqlite:///{(tmp_path / 'old.sqlite').as_posix()}"
+
+
+def _alembic(url, *command):
+    """In its own process, because Alembic changes this one's logging."""
+    subprocess.run([sys.executable, "-m", "alembic", *command], cwd=Path(api.__file__).parents[1], env={**os.environ, "DATABASE_URL": url}, check=True, capture_output=True, timeout=60)
+
+
+def test_the_cleanup_removes_only_moves_a_bill_can_no_longer_make(tmp_path, request):
+    url = _database(tmp_path, request)
+    _alembic(url, "upgrade", "20261231_0009")
+    bills = [  # id, account, flexibility, window start and end.
+        (1, 1, "FIXED", None, None),
+        (2, 1, "WINDOW", 18, 24),
+        (3, 1, "FLEXIBLE", None, None),
+        (4, 1, "WINDOW", None, None),  # No window: only its own day.
+        (5, 1, "WINDOW", 20, 31),  # Past the end of February: up to the 28th.
+        (6, 2, "FIXED", None, None),  # Another person's plan.
+    ]
+    moves = [  # id, account, bill, due, new date, paid early, kept.
+        (1, 1, 1, "2026-12-22", "2027-01-05", 0, False),  # Cannot move.
+        (2, 1, 1, "2027-01-22", "2027-01-18", 1, True),  # Paid early.
+        (3, 1, 2, "2026-12-22", "2026-12-24", 0, True),  # Inside the window.
+        (4, 1, 2, "2027-01-22", "2027-01-28", 0, False),  # After it.
+        (5, 1, 2, "2027-02-22", "2027-03-01", 0, False),  # Another month.
+        (6, 1, 2, "2027-03-22", "2027-03-28", 1, True),  # Paid early, outside the window.
+        (7, 1, 3, "2026-12-22", "2027-01-05", 0, True),  # Can move.
+        (8, 1, 4, "2026-12-22", "2026-12-22", 0, True),
+        (9, 1, 4, "2027-01-22", "2027-01-23", 0, False),
+        (10, 1, 5, "2027-02-22", "2027-02-28", 0, True),
+        (11, 2, 6, "2026-12-22", "2027-01-05", 0, False),
+        (12, 2, 6, "2027-01-22", "2027-01-20", 1, True),
+    ]
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        for user in (1, 2):
+            connection.execute(text("INSERT INTO users (id, email, password_hash, session_key) VALUES (:id, :email, 'unused', :key)"), {"id": user, "email": f"cleanup{user}@example.com", "key": f"key-{user}"})
+            connection.execute(text("INSERT INTO accounts (id, user_id, starting_balance, as_of) VALUES (:id, :id, '500', '2026-12-16')"), {"id": user})
+        for bill_id, account_id, flexibility, start, end in bills:
+            connection.execute(text("""INSERT INTO items (id, account_id, kind, name, amount, variance_pct, recurrence_kind, recurrence_anchor, day_of_month, flexibility, window_start, window_end)
+                VALUES (:id, :account_id, 'bill', :name, '100', '0', 'MONTHLY', '2026-12-22', 22, :flexibility, :start, :end)"""), {"id": bill_id, "account_id": account_id, "name": f"Bill {bill_id}", "flexibility": flexibility, "start": start, "end": end})
+        connection.execute(text("INSERT INTO items (id, account_id, kind, name, amount, variance_pct, recurrence_kind, recurrence_anchor) VALUES (7, 1, 'income', 'Pay', '500', '0', 'ONCE', '2026-12-26')"))
+        for move_id, account_id, bill_id, due, new, paid_early, _ in moves:
+            connection.execute(text("INSERT INTO overrides (id, account_id, item_id, occurrence_date, new_date, paid_early) VALUES (:id, :account_id, :bill_id, :due, :new, :paid_early)"), {"id": move_id, "account_id": account_id, "bill_id": bill_id, "due": due, "new": new, "paid_early": paid_early})
+
+    def saved():
+        with engine.connect() as connection:
+            return connection.execute(text("SELECT id, account_id, item_id, occurrence_date, new_date, paid_early FROM overrides ORDER BY id")).all()
+
+    def counts():
+        with engine.connect() as connection:
+            return [connection.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar_one() for table in ("users", "accounts", "items")]
+
+    before = saved()
+    _alembic(url, "upgrade", "head")
+    kept = [move[:6] for move in moves if move[6]]
+    assert [tuple(row) for row in saved()] == kept
+    assert [tuple(row) for row in saved()] == [tuple(row) for row in before if row.id in {move[0] for move in kept}]
+    assert counts() == [2, 2, 7]
+    # Running it again removes nothing more.
+    _alembic(url, "stamp", "20261231_0009")
+    _alembic(url, "upgrade", "head")
+    assert [tuple(row) for row in saved()] == kept
+    # Going back leaves everything as it is.
+    _alembic(url, "downgrade", "20261231_0009")
+    assert [tuple(row) for row in saved()] == kept
+    engine.dispose()
