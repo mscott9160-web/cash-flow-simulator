@@ -268,14 +268,14 @@ export function cellAmount(value: string | number) {
   return chartBalance(Math.sign(number) * Math.max(Math.abs(number), 1000)).replace("-", "−");
 }
 
-/** "2 bills", "1 income, 1 bill", or "no scheduled items". The phone says the same. */
+/** "2 bills", "1 income, 1 bill", or "no payments". The phone says the same. */
 export function itemsText(events: { kind: "income" | "bill" }[] = []) {
   const incomes = events.filter((event) => event.kind === "income").length;
   const bills = events.filter((event) => event.kind === "bill").length;
   const named = [incomes && count(incomes, "income"), bills && count(bills, "bill")].filter(
     Boolean,
   );
-  return named.length ? named.join(", ") : "no scheduled items";
+  return named.length ? named.join(", ") : "no payments";
 }
 
 /** "Tuesday, March 4". */

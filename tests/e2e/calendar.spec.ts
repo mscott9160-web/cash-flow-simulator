@@ -108,9 +108,7 @@ test("each day says everything, not only its colour", async ({ page }) => {
   await expect(tight).toContainText("~");
   await expect(tight).toContainText("$90");
   const short = grid.getByRole("button", { name: "Tuesday, December 29" });
-  await expect(short).toHaveAccessibleName(
-    "Tuesday, December 29: -$610, below zero, no scheduled items",
-  );
+  await expect(short).toHaveAccessibleName("Tuesday, December 29: -$610, below zero, no payments");
   await expect(short).toContainText("−");
   await expect(short).toContainText("−$610");
   // Days with bills or pay have a dot, the rest do not.
@@ -155,7 +153,7 @@ test("any day in the plan opens its details, also from the keyboard", async ({ p
     panel(page).getByRole("button", { name: /^Today, Wednesday, December 16/ }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(dialog).toContainText("No scheduled items.");
+  await expect(dialog).toContainText("No payments.");
   await expect(dialog).toContainText("✓ OK");
   await page.keyboard.press("Escape");
 
@@ -178,7 +176,7 @@ test("the list opens any day too, each row named for a screen reader", async ({ 
     .click();
   const dialog = page.getByRole("dialog");
   const fine = panel(page).getByRole("button", {
-    name: "Friday, December 18: Phone -$60. Balance $240",
+    name: "Friday, Dec 18: Phone -$60. $240",
     exact: true,
   });
   expect(Math.round((await fine.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
@@ -190,12 +188,12 @@ test("the list opens any day too, each row named for a screen reader", async ({ 
   await expect(fine).toBeFocused(); // The keyboard goes back to the row.
 
   await panel(page)
-    .getByRole("button", { name: "Wednesday, December 16: no scheduled events. Balance $300" })
+    .getByRole("button", { name: "Wednesday, Dec 16: No payments. $300" })
     .press("Enter");
-  await expect(dialog).toContainText("No scheduled items.");
+  await expect(dialog).toContainText("No payments.");
   await page.keyboard.press("Escape");
   await panel(page)
-    .getByRole("button", { name: "Monday, December 28: Rent -$700. Balance -$610, below zero" })
+    .getByRole("button", { name: "Monday, Dec 28: Rent -$700. -$610, below zero" })
     .click();
   await expect(dialog.locator(".eyebrow")).toHaveText("Negative day");
 });
@@ -240,7 +238,7 @@ for (const timezoneId of ["Pacific/Kiritimati", "Pacific/Honolulu"])
       // December 16, 2026 is a Wednesday: the fourth square of the third row.
       const first = grid.locator("tbody tr").nth(2).locator("td").nth(3);
       await expect(first.getByRole("button")).toHaveAccessibleName(
-        /^(Today, )?Wednesday, December 16: \$300, OK, no scheduled items$/,
+        /^(Today, )?Wednesday, December 16: \$300, OK, no payments$/,
       );
       // Today is the device's own date there, which can be a day after the plan's first day.
       const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
@@ -264,9 +262,7 @@ test("today is marked when the plan covers it, also when the plan starts earlier
   const grid = panel(page).locator(".calendar-grid");
   const today = grid.locator(".calendar-day.today");
   await expect(today).toHaveCount(1);
-  await expect(today).toHaveAccessibleName(
-    "Today, Wednesday, December 16: $300, OK, no scheduled items",
-  );
+  await expect(today).toHaveAccessibleName("Today, Wednesday, December 16: $300, OK, no payments");
   await expect(grid.getByRole("button", { name: /^Thursday, December 10/ })).not.toHaveClass(
     /today/,
   );

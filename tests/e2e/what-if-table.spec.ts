@@ -83,6 +83,14 @@ for (const [copy, { purchaseProblem, whatIf }] of Object.entries(copies)) {
 }
 
 test("the web and phone copies are the same", () => {
-  for (const name of ["safeToSpend", "whatIf", "twiceAMonth", "suggestion", "answer", "paidEarly"])
+  for (const name of [
+    "safeToSpend",
+    "whatIf",
+    "twiceAMonth",
+    "suggestion",
+    "answer",
+    "paidEarly",
+    "quietDays",
+  ])
     expect(readFileSync(`mobile/${name}.ts`, "utf8")).toBe(readFileSync(`src/${name}.ts`, "utf8"));
 });

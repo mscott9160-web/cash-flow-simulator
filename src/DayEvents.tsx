@@ -126,7 +126,7 @@ export function DayEvents({
           );
         })
       ) : (
-        <p>No scheduled items.</p>
+        <p>No payments.</p>
       )}
     </>
   );

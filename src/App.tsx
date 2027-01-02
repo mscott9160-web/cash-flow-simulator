@@ -45,6 +45,8 @@ import { safeToSpend } from "./safeToSpend";
 import { CANNOT_CHECK, saveFailure, saveNewItem } from "./saveOnce";
 import { DaysViewSwitch, ProjectionCalendar } from "./ProjectionCalendar";
 import { useDaysView } from "./daysView";
+import { listEntries, quietDates, quietWords } from "./quietDays";
+import type { ListEntry } from "./quietDays";
 import {
   billOf,
   marksOn,
@@ -1308,15 +1310,129 @@ function blankItem() {
   };
 }
 
-/** What a screen reader says for a day in the list, which opens its details. */
+/** A day as the list shows it, month first as everywhere else in the app: "Dec" and "19". */
+function listDate(date: string) {
+  const day = new Date(`${date}T12:00:00`);
+  return { month: day.toLocaleDateString(undefined, { month: "short" }), day: day.getDate() };
+}
+
+/**
+ * What a screen reader says for a day in the list: "Saturday, Dec 19: No payments. $940". It holds the row's
+ * own words in the same order, so a voice-control user can say what they see; only the weekday is added.
+ */
 function dayRowLabel(day: ProjectedDay, isMoved: (event: Event) => boolean) {
+  const { month, day: number } = listDate(day.date);
   const events = day.events.map((event) => {
     const tag = paidTag(event, shortDate) || (isMoved(event) ? movedTag(event, shortDate) : "");
-    return `${event.name} ${money(amount(event.amount))}${tag ? `, ${tag}` : ""}`;
+    const shown = `${amount(event.amount) > 0 ? "+" : ""}${money(amount(event.amount))}`;
+    return `${event.name} ${shown}${tag ? `, ${tag}` : ""}`;
   });
-  const balance = money(amount(day.closing_balance));
   const below = amount(day.closing_balance) < 0 ? ", below zero" : "";
-  return `${longDate(day.date)}: ${events.join(", ") || "no scheduled events"}. Balance ${balance}${below}`;
+  const weekday = longDate(day.date).split(",")[0];
+  return `${weekday}, ${month} ${number}: ${events.join(", ") || "No payments"}. ${money(amount(day.closing_balance))}${below}`;
+}
+
+/** One day in the list of days. Any day opens its details, as in the calendar. */
+function DayListRow({
+  day,
+  isMoved,
+  onOpen,
+}: {
+  day: ProjectedDay;
+  isMoved: (event: Event) => boolean;
+  onOpen: (day: ProjectedDay) => void;
+}) {
+  const below = amount(day.closing_balance) < 0;
+  const { month, day: number } = listDate(day.date);
+  return (
+    <button
+      type="button"
+      className={below ? "day-row danger day-button" : "day-row day-button"}
+      onClick={() => onOpen(day)}
+      aria-label={dayRowLabel(day, isMoved)}
+    >
+      <div className="date-block">
+        <span>{month}</span> <strong>{number}</strong>
+      </div>{" "}
+      <div className="events">
+        {day.events.length ? (
+          day.events.map((event, index) => (
+            <span
+              className={event.kind === "income" ? "event income" : "event bill"}
+              key={`${event.name}-${index}`}
+            >
+              <i></i>
+              {event.name}{" "}
+              <em>
+                {amount(event.amount) > 0 ? "+" : ""}
+                {money(amount(event.amount))}
+              </em>
+              {event.paid_early && (
+                <>
+                  {" "}
+                  <span className="paid-tag">{paidTag(event, shortDate)}</span>
+                </>
+              )}
+              {isMoved(event) && (
+                <>
+                  {" "}
+                  <span className="moved-tag">{movedTag(event, shortDate)}</span>
+                </>
+              )}{" "}
+            </span>
+          ))
+        ) : (
+          <span className="quiet">No payments</span>
+        )}
+      </div>{" "}
+      <strong className={below ? "day-balance negative" : "day-balance"}>
+        {money(amount(day.closing_balance))}
+        {below && <small> Below zero</small>}
+      </strong>
+    </button>
+  );
+}
+
+/**
+ * A run of days with no money in or out, as one row that opens to show those days under it. Its name is its
+ * own words: "Dec 19 to Dec 27: No payments for 9 days. $940". Whether it is open is said by aria-expanded.
+ */
+function QuietDays({
+  group,
+  open,
+  onToggle,
+  children,
+}: {
+  group: Extract<ListEntry<ProjectedDay>, { kind: "quiet" }>;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const id = `quiet-days-${group.key}`;
+  const dates = quietDates(group, shortDate);
+  const balance = money(amount(group.balance));
+  return (
+    <>
+      <button
+        type="button"
+        className="quiet-group"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={`${dates}: ${quietWords(group)}. ${balance}`}
+        onClick={onToggle}
+      >
+        <span className="quiet-dates">
+          <strong>{dates}</strong> <span>{quietWords(group)}</span>
+        </span>{" "}
+        <strong className="day-balance">{balance}</strong>
+      </button>
+      {open && (
+        <div className="quiet-days" id={id}>
+          {children}
+        </div>
+      )}
+    </>
+  );
 }
 
 function CashflowApp({ authNotice }: { authNotice: string }) {
@@ -1337,6 +1453,7 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
   const [setupHidden, setSetupHidden] = useState(false);
   const tries = useRef<NewItem[]>([]); // New items that may have been saved although the reply was lost.
   const [showAllDays, setShowAllDays] = useState(false);
+  const [openQuiet, setOpenQuiet] = useState<string[]>([]); // The first date of each quiet run that is open.
   const [showForm, setShowForm] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
   const [itemError, setItemError] = useState("");
@@ -2523,71 +2640,38 @@ function CashflowApp({ authNotice }: { authNotice: string }) {
                   ) : (
                     <>
                       <div className="day-list">
-                        {visibleDays.map((day, index) => (
-                          <button
-                            className={
-                              amount(day.closing_balance) < 0
-                                ? "day-row danger day-button"
-                                : "day-row day-button"
-                            }
-                            key={`${day.date}-${index}`}
-                            onClick={() => setSelectedDay(day)}
-                            aria-label={dayRowLabel(day, isMoved)}
-                          >
-                            <div className="date-block">
-                              <strong>
-                                {new Date(`${day.date}T12:00:00`)
-                                  .getDate()
-                                  .toString()
-                                  .padStart(2, "0")}
-                              </strong>
-                              <span>
-                                {new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, {
-                                  month: "short",
-                                })}
-                              </span>
-                            </div>
-                            <div className="events">
-                              {day.events.length ? (
-                                day.events.map((event, index) => (
-                                  <span
-                                    className={
-                                      event.kind === "income" ? "event income" : "event bill"
-                                    }
-                                    key={`${event.name}-${index}`}
-                                  >
-                                    <i></i>
-                                    {event.name}{" "}
-                                    <em>
-                                      {amount(event.amount) > 0 ? "+" : ""}
-                                      {money(amount(event.amount))}
-                                    </em>
-                                    {event.paid_early && (
-                                      <span className="paid-tag">{paidTag(event, shortDate)}</span>
-                                    )}
-                                    {isMoved(event) && (
-                                      <span className="moved-tag">
-                                        {movedTag(event, shortDate)}
-                                      </span>
-                                    )}
-                                  </span>
-                                ))
-                              ) : (
-                                <span className="quiet">No scheduled events</span>
-                              )}
-                            </div>
-                            <strong
-                              className={
-                                amount(day.closing_balance) < 0
-                                  ? "day-balance negative"
-                                  : "day-balance"
+                        {listEntries(visibleDays, days, relativeDate(0), cushion).map((entry) =>
+                          entry.kind === "day" ? (
+                            <DayListRow
+                              key={entry.day.date}
+                              day={entry.day}
+                              isMoved={isMoved}
+                              onOpen={setSelectedDay}
+                            />
+                          ) : (
+                            <QuietDays
+                              key={entry.key}
+                              group={entry}
+                              open={openQuiet.includes(entry.key)}
+                              onToggle={() =>
+                                setOpenQuiet((open) =>
+                                  open.includes(entry.key)
+                                    ? open.filter((key) => key !== entry.key)
+                                    : [...open, entry.key],
+                                )
                               }
                             >
-                              {money(amount(day.closing_balance))}
-                              {amount(day.closing_balance) < 0 && <small>Below zero</small>}
-                            </strong>
-                          </button>
-                        ))}
+                              {entry.days.map((day) => (
+                                <DayListRow
+                                  key={day.date}
+                                  day={day}
+                                  isMoved={isMoved}
+                                  onOpen={setSelectedDay}
+                                />
+                              ))}
+                            </QuietDays>
+                          ),
+                        )}
                       </div>
                       {listHasMoved && <p className="moved-rule">{MOVED_RULE}</p>}
                     </>

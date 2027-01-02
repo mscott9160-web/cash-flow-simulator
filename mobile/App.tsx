@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type Ref } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -60,6 +68,7 @@ import { couldNotSave, useSaveItem } from "./saveItem";
 import { dayStatus, itemCount, longDate, STATUS } from "./calendar";
 import { ProjectionCalendar, ViewSwitch } from "./ProjectionCalendar";
 import { useDaysView } from "./daysView";
+import { listEntries, quietDates, quietLabel, quietWords, type ListEntry } from "./quietDays";
 import { DayEvents } from "./DayEvents";
 import {
   billOf,
@@ -1451,6 +1460,7 @@ function ProjectionTab({
   const styles = useStyles();
   const itemStyles = useItemStyles();
   const [showAll, setShowAll] = useState(false);
+  const [openQuiet, setOpenQuiet] = useState<string[]>([]); // The first date of each quiet run that is open.
   const [selectedDay, setSelectedDay] = useState<ProjectedDay | null>(null);
   // The open day, as the plan shows it now.
   const shownDay =
@@ -1664,14 +1674,38 @@ function ProjectionTab({
         />
       ) : (
         <>
-          {days.map((day) => (
-            <DayRow
-              day={day}
-              key={day.date}
-              isMoved={(event) => movedByRule(event, bills)}
-              onPress={setSelectedDay}
-            />
-          ))}
+          {listEntries(days, upcoming, date, cushion).map((entry) =>
+            entry.kind === "day" ? (
+              <DayRow
+                day={entry.day}
+                key={entry.day.date}
+                isMoved={(event) => movedByRule(event, bills)}
+                onPress={setSelectedDay}
+              />
+            ) : (
+              <QuietDays
+                key={entry.key}
+                group={entry}
+                open={openQuiet.includes(entry.key)}
+                onToggle={() =>
+                  setOpenQuiet((open) =>
+                    open.includes(entry.key)
+                      ? open.filter((key) => key !== entry.key)
+                      : [...open, entry.key],
+                  )
+                }
+              >
+                {entry.days.map((day) => (
+                  <DayRow
+                    day={day}
+                    key={day.date}
+                    isMoved={(event) => movedByRule(event, bills)}
+                    onPress={setSelectedDay}
+                  />
+                ))}
+              </QuietDays>
+            ),
+          )}
           {days.some((day) => day.events.some((event) => movedByRule(event, bills))) ? (
             <Text style={[styles.muted, { fontSize: fontSizes.sm, marginTop: spacing.sm }]}>
               {MOVED_RULE}
@@ -2417,6 +2451,56 @@ function AddModal({
   );
 }
 
+/** A run of days with no money in or out, as one row that opens to show those days under it. */
+function QuietDays({
+  group,
+  open,
+  onToggle,
+  children,
+}: {
+  group: Extract<ListEntry<ProjectedDay>, { kind: "quiet" }>;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const { color } = useTheme();
+  const styles = useStyles();
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={quietLabel(group, longDate, money)}
+        accessibilityHint={open ? "Hides these days." : "Shows these days."}
+        accessibilityState={{ expanded: open }}
+        testID={`quiet-${group.key}`}
+        onPress={onToggle}
+        style={[styles.dayRow, { minHeight: 44 }]}
+      >
+        <View style={[styles.dayTop, { flexWrap: "wrap", columnGap: spacing.md }]}>
+          <Text style={[styles.dayDate, { flexShrink: 1 }]}>{quietDates(group, dateLabel)}</Text>
+          <Text style={styles.dayBalance}>{money(group.balance)}</Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+          <Text style={[styles.muted, { flex: 1 }]}>{quietWords(group)}</Text>
+          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={20} color={color.accent} />
+        </View>
+      </Pressable>
+      {open ? (
+        <View
+          style={{
+            borderLeftWidth: 3,
+            borderLeftColor: color.line,
+            paddingLeft: spacing.md,
+            marginLeft: spacing.xs,
+          }}
+        >
+          {children}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
 function DayRow({
   day,
   isMoved,
@@ -2470,7 +2554,7 @@ function DayRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${longDate(day.date)}: ${events.join(", ") || "no scheduled events"}. Balance ${money(day.closing_balance)}${negative ? ", below zero" : ""}`}
+      accessibilityLabel={`${longDate(day.date)}: ${events.join(", ") || "No payments"}. Balance ${money(day.closing_balance)}${negative ? ", below zero" : ""}`}
       accessibilityHint="Opens the day's details."
       onPress={() => onPress(day)}
       style={[styles.dayRow, negative && styles.dayDanger, { minHeight: 44 }]}

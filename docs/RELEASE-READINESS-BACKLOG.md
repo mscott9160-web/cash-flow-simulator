@@ -248,7 +248,7 @@ Items 1 to 8 were approved by the owner on 2026-12-16. Item 9 was approved on 20
 | 9 | Projection calendar, beside the list | Done (#72) |
 | 10 | Mark a bill paid early | Done (#87) |
 | 11 | Week view and remembered choice for the projection calendar | Done (#86) |
-| 12 | UI and UX polish before launch (see DECISIONS.md) | In progress: safety net (#93), step 1 base styles and logo (#96), step 2 shared sizes and spacing (#97), step 3 text that follows the person's text size, nothing under 12px, sans buttons (#98), step 4 clearer headers and wording (Assumptions is now How it works, not-financial-advice note on the suggestion card, no "Synced" message) (#99), step 5 tidier item rows and Settings, and a note on dates moved by the weekend and holiday rule |
+| 12 | UI and UX polish before launch (see DECISIONS.md) | In progress: safety net (#93), step 1 base styles and logo (#96), step 2 shared sizes and spacing (#97), step 3 text that follows the person's text size, nothing under 12px, sans buttons (#98), step 4 clearer headers and wording (Assumptions is now How it works, not-financial-advice note on the suggestion card, no "Synced" message) (#99), step 5 tidier item rows and Settings, and a note on dates moved by the weekend and holiday rule (#100), step 6 quiet days grouped in the list of days |
 | 13 | Small 90-day chart on the phone app | Not started |
 
 ## Explicitly Deferred Product Work

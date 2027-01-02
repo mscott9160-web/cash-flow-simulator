@@ -136,9 +136,9 @@ test("days below zero say so in words and marks, not only in red", async ({ page
   await expect(rent.locator(".week-balance")).toHaveText("−$610");
   await expect(rent.locator(".calendar-mark")).toHaveText("−");
   await expect(rent.locator(".week-item")).toHaveText("Rent −$700");
-  await expect(
-    button(page, "Tuesday, December 29: -$610, below zero, no scheduled items"),
-  ).toContainText("−$610");
+  await expect(button(page, "Tuesday, December 29: -$610, below zero, no payments")).toContainText(
+    "−$610",
+  );
   await expect(panel(page).locator(".week-row.short")).toHaveCount(6);
 
   await rent.click();
@@ -183,9 +183,7 @@ test("Today goes back to the week or month with today, and marks it", async ({ p
   await expect(heading(page)).toHaveText("Week of Dec 13");
   const today = panel(page).locator(".week-row.today");
   await expect(today).toHaveCount(1);
-  await expect(today).toHaveAccessibleName(
-    "Today, Wednesday, December 16: $300, OK, no scheduled items",
-  );
+  await expect(today).toHaveAccessibleName("Today, Wednesday, December 16: $300, OK, no payments");
   await expect(today.locator(".week-today")).toHaveText("Today");
 
   await view(page, "Month").click();
@@ -234,7 +232,7 @@ test("the week works from the keyboard", async ({ page }) => {
     .getByRole("button", { name: /^Monday, December 21/ })
     .focus();
   await page.keyboard.press("Space");
-  await expect(dialog).toContainText("No scheduled items.");
+  await expect(dialog).toContainText("No payments.");
 });
 
 test("rows grow with the text size, and nothing in them is cut off", async ({ page }) => {
@@ -291,7 +289,7 @@ test("a plan that starts late in a week opens on the next week, and Today goes b
   await view(page, "Week").click();
   await expect(heading(page)).toHaveText("Week of Jan 3");
   await expect(summary(page)).toHaveText(
-    "In the week shown: below zero Jan 4–9 · lowest −$335 on Jan 4 · no scheduled items",
+    "In the week shown: below zero Jan 4–9 · lowest −$335 on Jan 4 · no payments",
   );
   await expect(panel(page).locator(".week-row.outside")).toHaveCount(0);
 
@@ -299,7 +297,7 @@ test("a plan that starts late in a week opens on the next week, and Today goes b
   await expect(heading(page)).toHaveText("Week of Dec 27");
   // Only about this week, so it never seems to argue with the first shortfall above.
   await expect(summary(page)).toHaveText(
-    "In the week shown: no days below zero · lowest $1,015 on Dec 31 · no scheduled items",
+    "In the week shown: no days below zero · lowest $1,015 on Dec 31 · no payments",
   );
   await expect(panel(page).locator(".week-row.today")).toHaveCount(1);
   await expect(panel(page).locator(".week-row.outside")).toHaveCount(4);
@@ -312,7 +310,7 @@ test("a week with a shortfall is never skipped", async ({ page }) => {
   await view(page, "Week").click();
   await expect(heading(page)).toHaveText("Week of Dec 27");
   await expect(summary(page)).toHaveText(
-    "In the week shown: below zero Jan 1–2 · lowest −$335 on Jan 1 · no scheduled items",
+    "In the week shown: below zero Jan 1–2 · lowest −$335 on Jan 1 · no payments",
   );
 });
 
