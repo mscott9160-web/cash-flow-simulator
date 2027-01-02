@@ -133,10 +133,10 @@ export function movableReason(bill: Bill & { name: string }) {
   return `You told us ${bill.name} can be paid ${when}. If that is wrong, edit the bill.`;
 }
 
-/** Whether a bill can move, for a list. */
+/** When a bill can move, for a list, or "" for one that cannot: most cannot, so only those that can say so. */
 export function movability(bill: Bill) {
   if (bill.flexibility === "WINDOW") return `Can move ${between(bill)}`;
-  return bill.flexibility === "FLEXIBLE" ? "Can move within the month" : "Date cannot move";
+  return bill.flexibility === "FLEXIBLE" ? "Can move within the month" : "";
 }
 
 /** The answers to "Can this bill be paid on another day?" */

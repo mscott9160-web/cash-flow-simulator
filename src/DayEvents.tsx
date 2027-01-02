@@ -13,6 +13,7 @@ import {
   inBalanceToSend,
   latestPaidDate,
   markButtonName,
+  movedNote,
   paidHelp,
   paidNotice,
   paidQuestion,
@@ -29,6 +30,7 @@ import { saveFailure } from "./saveOnce";
  */
 export function DayEvents({
   events,
+  isMoved,
   amountOf,
   balance,
   disabled,
@@ -36,6 +38,8 @@ export function DayEvents({
   onSaving,
 }: {
   events: Event[];
+  /** Whether the weekend and holiday rule moved a payment, so its details say why. */
+  isMoved: (event: Event) => boolean;
   /** Such as "-$700". */
   amountOf: (event: Event) => string;
   /** The plan's starting balance, so a payment on its date can be asked about. */
@@ -73,6 +77,9 @@ export function DayEvents({
                 <p>
                   {event.name}: {amountOf(event)}
                   {tag && <span className="paid-tag">{tag}</span>}
+                  {isMoved(event) && (
+                    <span className="moved-note">{movedNote(event, shortDate)}</span>
+                  )}
                 </p>
                 {canMarkPaid(event) && open !== key && (
                   <button

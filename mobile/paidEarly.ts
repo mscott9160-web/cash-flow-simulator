@@ -1,4 +1,5 @@
-// Marking one bill payment as paid early. The website and the phone app keep identical copies of this file.
+// Marking one bill payment as paid early, and why a payment is counted on another day than its own.
+// The website and the phone app keep identical copies of this file.
 // The server checks every rule again and explains a refusal; these only choose what to show.
 
 /** How many days before its due date a payment can be marked paid, as the server allows. */
@@ -98,6 +99,42 @@ export function paidTag(event: Posted, short: ShortDate) {
     ? "Paid"
     : `Paid early (due ${short(event.source_date)})`;
 }
+
+type Dated = Posted & Shown & { name: string; item_id?: number | null };
+
+/**
+ * Whether the weekend and holiday rule moved this payment, as backend/core/projection.py does: money coming in on a
+ * day that is not a business day comes on the business day before, and a bill that cannot move is paid on the next
+ * business day. A bill that can move is counted on its own date, so only a suggestion moves it.
+ */
+export function movedByRule(
+  event: Dated,
+  bills: {
+    item_id: number;
+    kind?: string;
+    name: string;
+    enabled?: boolean;
+    flexibility?: string;
+  }[],
+) {
+  if (event.kind === "income") return event.posted_date < event.source_date;
+  if (event.paid_early || event.posted_date <= event.source_date) return false;
+  return billOf(event, bills)?.flexibility === "FIXED";
+}
+
+/** The tag beside a payment the weekend and holiday rule moved. */
+export const movedTag = (event: Posted, short: ShortDate) =>
+  `Moved from ${short(event.source_date)}`;
+
+/** Why it moved, in the day's details. */
+export const movedNote = (event: Dated, short: ShortDate) =>
+  event.kind === "income"
+    ? `${event.name} is due ${short(event.source_date)}, a weekend or holiday, so it comes in on the business day before.`
+    : `${event.name} is due ${short(event.source_date)}, a weekend or holiday, so it is paid on the next business day.`;
+
+/** Under a list of days that has a moved payment in it. */
+export const MOVED_RULE =
+  "Dates on a weekend or holiday move: a bill that cannot move is paid on the next business day, and money coming in arrives on the business day before.";
 
 /** Said once a mark is undone. `counted` is whether the balance already includes its due date. */
 export const unmarkedNote = (bill: string, due: string, short: ShortDate, counted: boolean) =>

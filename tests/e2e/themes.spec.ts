@@ -364,16 +364,15 @@ test("days below zero and paused items are not shown by color alone", async ({ p
   await expect(negative).toHaveCount(await page.locator(".day-row.danger").count());
   await expect(negative.first()).toContainText("-$");
 
+  // A paused item says so in words, not only in its grey color. An active one needs no label.
   await page.getByRole("button", { name: "Bills", exact: true }).click();
-  const status = page.locator(".item-status").first();
-  const active = await status.evaluate((element) => getComputedStyle(element).color);
-  await expect(status).toHaveText("Active");
+  const status = page.locator(".item-status");
+  await expect(status).toHaveCount(0);
   await page
     .getByRole("button", { name: /^Pause / })
     .first()
     .click();
-  await expect(status).toHaveText("Paused");
-  await expect(status).not.toHaveCSS("color", active);
+  await expect(status).toHaveText(["Paused"]);
   await page.getByRole("button", { name: /^Resume / }).click();
-  await expect(status).toHaveText("Active");
+  await expect(status).toHaveCount(0);
 });

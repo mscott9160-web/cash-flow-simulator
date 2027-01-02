@@ -13,6 +13,7 @@ import {
   inBalanceToSend,
   latestPaidDate,
   markButtonName,
+  movedNote,
   paidHelp,
   paidNotice,
   paidQuestion,
@@ -54,6 +55,7 @@ const usePaidStyles = themed((color) =>
       paddingVertical: spacing.xxs,
       marginTop: spacing.xs,
     },
+    moved: { color: color.muted, fontSize: fontSizes.sm, lineHeight: 19, marginTop: spacing.xs },
     form: {
       backgroundColor: color.tint,
       borderWidth: 1,
@@ -85,12 +87,15 @@ const usePaidStyles = themed((color) =>
  */
 export function DayEvents({
   events,
+  isMoved,
   balance,
   disabled,
   onSave,
   onSaving,
 }: {
   events: Event[];
+  /** Whether the weekend and holiday rule moved a payment, so its details say why. */
+  isMoved: (event: Event) => boolean;
   /** The plan's starting balance, so a payment on its date can be asked about. */
   balance: Balance | null;
   disabled: boolean;
@@ -135,6 +140,9 @@ export function DayEvents({
               </Text>
             </View>
             {tag ? <Text style={paidStyles.tag}>{tag}</Text> : null}
+            {isMoved(event) ? (
+              <Text style={paidStyles.moved}>{movedNote(event, dateLabel)}</Text>
+            ) : null}
             {canMarkPaid(event) && open !== key ? (
               <Pressable
                 ref={(button) => {

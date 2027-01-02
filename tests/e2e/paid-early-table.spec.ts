@@ -212,4 +212,59 @@ for (const [copy, paid] of Object.entries(copies))
       expect(paid.billOf({ name: "Gym" }, bills)).toBeUndefined();
       expect(paid.billOf({ name: "Rent" }, [bills[1]])?.item_id).toBe(2);
     });
+
+    test("only the weekend and holiday rule counts as a moved date, as on the server", () => {
+      // As backend/core/projection.py: pay comes the business day before, a fixed bill is paid the next one.
+      const bills = [
+        { item_id: 1, kind: "bill", name: "Rent", flexibility: "FIXED" },
+        { item_id: 2, kind: "bill", name: "Card", flexibility: "FLEXIBLE" },
+        { item_id: 3, kind: "bill", name: "Loan", flexibility: "WINDOW" },
+      ];
+      const rent = {
+        name: "Rent",
+        kind: "bill" as const,
+        item_id: 1,
+        source_date: "2026-12-26", // A Saturday.
+        posted_date: "2026-12-28",
+      };
+      const pay = {
+        name: "Paycheck",
+        kind: "income" as const,
+        item_id: null,
+        source_date: "2027-01-18", // Martin Luther King Jr. Day.
+        posted_date: "2027-01-15",
+      };
+      for (const [event, moved, why] of [
+        [rent, true, "a fixed bill paid the next business day"],
+        [{ ...rent, posted_date: rent.source_date }, false, "a bill on its own date"],
+        [{ ...rent, paid_early: true, posted_date: "2026-12-20" }, false, "paid early"],
+        [{ ...rent, paid_early: true }, false, "paid early, even on a later day"],
+        [
+          { ...rent, item_id: 2, name: "Card" },
+          false,
+          "a bill that can move, moved by a suggestion",
+        ],
+        [
+          { ...rent, item_id: 3, name: "Loan" },
+          false,
+          "a bill with a window, moved by a suggestion",
+        ],
+        [{ ...rent, item_id: 99 }, false, "a bill no longer in the plan"],
+        [{ ...rent, item_id: null }, true, "an older server without ids: the bill with that name"],
+        [pay, true, "pay that comes the business day before"],
+        [{ ...pay, posted_date: pay.source_date }, false, "pay on its own date"],
+      ] as const)
+        expect(paid.movedByRule(event, bills), why).toBe(moved);
+
+      expect(paid.movedTag(rent, short)).toBe("Moved from Dec 26");
+      expect(paid.movedNote(rent, short)).toBe(
+        "Rent is due Dec 26, a weekend or holiday, so it is paid on the next business day.",
+      );
+      expect(paid.movedNote(pay, short)).toBe(
+        "Paycheck is due Jan 18, a weekend or holiday, so it comes in on the business day before.",
+      );
+      expect(paid.MOVED_RULE).toBe(
+        "Dates on a weekend or holiday move: a bill that cannot move is paid on the next business day, and money coming in arrives on the business day before.",
+      );
+    });
   });

@@ -17,7 +17,7 @@ const PAGES = {
     addItem: false,
   },
   "How it works": {
-    eyebrow: "The rules",
+    eyebrow: "Good to know", // Not "The rules" over "The rules your plan follows" (Sage, PR #99).
     subheading: "How your plan counts dates, pay, and bills.",
     addItem: false,
   },
@@ -109,4 +109,61 @@ test("setup is called setup", async ({ page }) => {
   await expect(heading(page).getByRole("heading", { level: 1 })).toHaveText("Set up your plan");
   await expect(heading(page).locator(".eyebrow")).toHaveText("Getting started");
   await expect(page.locator(".subheading")).toHaveCount(0);
+});
+
+test("only a bill that can move says so, and a paused one says it is paused", async ({ page }) => {
+  await openUiPlan(page);
+  await openTab(page, "Bills");
+  const row = (name: string) => page.locator(".saved-item", { hasText: name });
+  await expect(page.locator(".item-moves")).toHaveText(["Can move within the month"]);
+  await expect(row("Card payment").locator(".item-moves")).toHaveCount(1);
+  for (const name of ["Phone", "Rent"]) await expect(row(name)).not.toContainText(/move/i);
+  // Name, how often and the date, then the amount: no "Active" on every row, and no arrow mark.
+  await expect(row("Rent")).toContainText("RentMonthly · Dec 26$700");
+  expect(await page.locator("body").innerText()).not.toMatch(/Active|Date cannot move|↗/);
+});
+
+test("Settings has one sign out, at the top, and no plan buttons", async ({ page }) => {
+  await openUiPlan(page);
+  await expect(page.getByRole("button", { name: "Apply this change" }).first()).toBeVisible();
+  await openTab(page, "Settings");
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toHaveCount(1);
+  await expect(page.locator(".topbar").getByRole("button", { name: "Sign out" })).toHaveText(
+    "Sign out",
+  );
+  await expect(page.getByRole("button", { name: "Sign out everywhere" })).toHaveCount(1);
+  await expect(heading(page).getByRole("button")).toHaveCount(0);
+  // The policy links come last, after the account actions.
+  const order = await page
+    .locator(".settings-panel h2, .settings-panel .policy-links")
+    .evaluateAll((parts) => parts.map((part) => part.textContent?.slice(0, 20)));
+  expect(order.at(-1)).toMatch(/^Privacy/);
+});
+
+test("a date moved off a weekend or holiday says why, where it is shown", async ({ page }) => {
+  await openUiPlan(page);
+  const rule =
+    "Dates on a weekend or holiday move: a bill that cannot move is paid on the next business day, and money coming in arrives on the business day before.";
+  // Not under the first week, which has no moved date.
+  await expect(page.locator(".moved-rule")).toHaveCount(0);
+  await page.getByRole("button", { name: /View all days/ }).click();
+  await expect(page.locator(".moved-rule")).toHaveText(rule);
+  const rent = page.locator(".day-row", { hasText: "Rent" });
+  await expect(rent.locator(".moved-tag")).toHaveText("Moved from Dec 26");
+  await expect(rent).toHaveAccessibleName(/Rent -\$700, Moved from Dec 26/);
+  // Phone is paid on its own date, and Card payment can move, so neither is tagged.
+  await expect(page.locator(".moved-tag")).toHaveCount(1);
+
+  await rent.click();
+  await expect(page.getByRole("dialog").locator(".moved-note")).toHaveText(
+    "Rent is due Dec 26, a weekend or holiday, so it is paid on the next business day.",
+  );
+});
+
+test("How it works names the rules once", async ({ page }) => {
+  await openUiPlan(page);
+  await openTab(page, "How it works");
+  const words = await page.locator(".content").innerText();
+  expect(words.match(/the rules/gi)).toHaveLength(1);
+  await expect(page.getByRole("heading", { name: "When money comes in" })).toBeVisible();
 });

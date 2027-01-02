@@ -66,6 +66,9 @@ import {
   marksOn,
   marksWarning,
   markWords,
+  movedByRule,
+  movedTag,
+  MOVED_RULE,
   paidTag,
   unmarkedNote,
   type Balance,
@@ -186,7 +189,9 @@ const useItemStyles = themed((color) =>
       gap: spacing.sm,
     },
     name: { color: color.ink, fontSize: fontSizes.lg, fontWeight: "700", flex: 1 },
-    state: { color: color.accent, fontSize: fontSizes.sm, fontWeight: "800" },
+    amount: { color: color.ink, fontFamily: fonts.serif, fontSize: fontSizes.lg },
+    moves: { color: color.ink },
+    state: { color: color.muted, fontSize: fontSizes.sm, fontWeight: "800", marginTop: spacing.xs },
     pausedText: { color: color.muted },
     details: { color: color.muted, fontSize: fontSizes.sm, lineHeight: 19, marginTop: spacing.xs },
     daysMissing: { color: color.ink, fontWeight: "700" },
@@ -1658,7 +1663,21 @@ function ProjectionTab({
           onOpen={setSelectedDay}
         />
       ) : (
-        days.map((day) => <DayRow day={day} key={day.date} onPress={setSelectedDay} />)
+        <>
+          {days.map((day) => (
+            <DayRow
+              day={day}
+              key={day.date}
+              isMoved={(event) => movedByRule(event, bills)}
+              onPress={setSelectedDay}
+            />
+          ))}
+          {days.some((day) => day.events.some((event) => movedByRule(event, bills))) ? (
+            <Text style={[styles.muted, { fontSize: fontSizes.sm, marginTop: spacing.sm }]}>
+              {MOVED_RULE}
+            </Text>
+          ) : null}
+        </>
       )}
       {daysView === "list" && upcoming.length > 5 && (
         <Pressable
@@ -1766,7 +1785,9 @@ function AssumptionsTab() {
         the end of the projection, and counts today's bills and income. What if I buy this? counts a
         purchase on the day you pick, even on a weekend, and never changes your plan.
       </Text>
-      <Text style={[styles.intro, { marginTop: spacing.xxl }]}>When pay and bills are counted</Text>
+      <Text style={[styles.intro, { marginTop: spacing.xxl }]}>
+        When money comes in and bills are paid
+      </Text>
       <Text style={[styles.muted, { lineHeight: 21, marginTop: spacing.sm }]}>
         Money due to come in on a day that is not a business day comes on the business day before. A
         fixed bill due on a day that is not a business day is paid on the next business day. A bill
@@ -1849,15 +1870,18 @@ function ItemRow({
       <View style={itemStyles.copy}>
         <View style={itemStyles.titleLine}>
           <Text style={[itemStyles.name, !item.enabled && itemStyles.pausedText]}>{item.name}</Text>
-          <Text style={[itemStyles.state, !item.enabled && itemStyles.pausedText]}>
-            {item.enabled ? "Active" : "Paused"}
+          <Text style={[itemStyles.amount, !item.enabled && itemStyles.pausedText]}>
+            {money(item.amount)}
           </Text>
         </View>
         <Text style={itemStyles.details}>
-          {item.kind === "income" ? "Income" : "Bill"} | {money(item.amount)} |{" "}
-          {repeats(item.recurrence)}
+          {repeats(item.recurrence)} · {dateLabel(item.recurrence.anchor)}
         </Text>
-        {item.kind === "bill" && <Text style={itemStyles.details}>{movability(item)}</Text>}
+        {/* Only a bill that can move says so; most cannot. */}
+        {item.kind === "bill" && movability(item) ? (
+          <Text style={[itemStyles.details, itemStyles.moves]}>{movability(item)}</Text>
+        ) : null}
+        {!item.enabled ? <Text style={itemStyles.state}>Paused</Text> : null}
         {needsDays(item.recurrence) ? (
           <Text style={[itemStyles.details, itemStyles.daysMissing]}>
             Days not chosen. Using the 1st and 15th.
@@ -2393,7 +2417,16 @@ function AddModal({
   );
 }
 
-function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedDay) => void }) {
+function DayRow({
+  day,
+  isMoved,
+  onPress,
+}: {
+  day: ProjectedDay;
+  /** Whether the weekend and holiday rule moved a payment off its own date. */
+  isMoved: (event: ProjectedDay["events"][number]) => boolean;
+  onPress: (day: ProjectedDay) => void;
+}) {
   const { color } = useTheme();
   const styles = useStyles();
   const negative = Number(day.closing_balance) < 0;
@@ -2420,9 +2453,9 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
               {money(event.amount).replace("-", "")}
             </Text>
           </View>
-          {event.paid_early ? (
+          {event.paid_early || isMoved(event) ? (
             <Text style={[styles.muted, { fontSize: fontSizes.sm, marginLeft: 15 }]}>
-              {paidTag(event, dateLabel)}
+              {paidTag(event, dateLabel) || movedTag(event, dateLabel)}
             </Text>
           ) : null}
         </View>
@@ -2431,7 +2464,7 @@ function DayRow({ day, onPress }: { day: ProjectedDay; onPress: (day: ProjectedD
   );
   // Any day opens its details, as in the calendar.
   const events = day.events.map((event) => {
-    const tag = paidTag(event, dateLabel);
+    const tag = paidTag(event, dateLabel) || (isMoved(event) ? movedTag(event, dateLabel) : "");
     return `${event.name} ${money(event.amount)}${tag ? `, ${tag}` : ""}`;
   });
   return (
@@ -2521,6 +2554,7 @@ function DayDetailsModal({
               <DayEvents
                 key={day.date}
                 events={day.events}
+                isMoved={(event) => movedByRule(event, bills)}
                 balance={balance}
                 disabled={!upToDate}
                 onSave={markPaid}

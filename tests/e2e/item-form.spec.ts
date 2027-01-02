@@ -105,9 +105,8 @@ test("an item without its days asks for them until they are saved", async ({ pag
   await expect(row(page, "Paycheck")).toContainText(`Twice a month · Dec 16${missing}`);
   await openList(page, "Bills");
   await expect(row(page, "Gym")).toContainText(missing);
-  await expect(row(page, "Loan")).toContainText(
-    "Twice a month, 5th and last day · Dec 16 · Date cannot move",
-  );
+  await expect(row(page, "Loan")).toContainText("Twice a month, 5th and last day · Dec 16");
+  await expect(row(page, "Loan")).not.toContainText(/move/i); // A fixed bill says nothing about moving.
   await expect(row(page, "Loan")).not.toContainText("Days not chosen");
 
   // Chosen days are shown again. Switching to monthly sends none of them.
@@ -159,12 +158,17 @@ test("a bill says whether it can be paid on another day", async ({ page }) => {
   });
   const { sent } = await mockPlan(page, base, { bills: [water, card, item("bill", 3, "Rent")] });
   await openList(page, "Bills");
+  // Only a bill that can move says so. Most cannot, so "Date cannot move" on every row was noise.
   for (const [name, words] of [
-    ["Water", "Once · Dec 28 · Can move within the month"],
-    ["Card", "Once · Dec 28 · Can move between the 15th and 22nd"],
-    ["Rent", "Once · Dec 28 · Date cannot move"],
-  ])
-    await expect(row(page, name)).toContainText(words);
+    ["Water", "Can move within the month"],
+    ["Card", "Can move between the 15th and 22nd"],
+  ]) {
+    await expect(row(page, name)).toContainText("Once · Dec 28");
+    await expect(row(page, name).locator(".item-moves")).toHaveText(words);
+  }
+  await expect(row(page, "Rent")).toContainText("Once · Dec 28");
+  await expect(row(page, "Rent").locator(".item-moves")).toHaveCount(0);
+  await expect(row(page, "Rent")).not.toContainText(/move/i);
 
   // A new bill cannot move until the person says so.
   await page.getByRole("button", { name: /Add bill/ }).click();
